@@ -17,11 +17,22 @@ export default function ResultsScreen({
 }: RoomProps) {
   const playing = [...state.players].filter((p) => p.playing).sort((a, b) => b.score - a.score);
   const topScore = Math.max(0, ...playing.map((p) => p.score));
+  const tied = playing.filter((p) => p.score === topScore).length > 1;
 
   return (
     <main className="results-page">
       <span className="results-eyebrow">
-        {state.phase === 'finished' ? 'THE CHAOS HAS A CHAMPION' : 'CHAOS INTERRUPTED'}
+        {state.phase !== 'finished'
+          ? lang === 'ar'
+            ? 'الماتش اتوقف'
+            : 'Match interrupted'
+          : tied
+            ? lang === 'ar'
+              ? 'صدارة مشتركة'
+              : 'Joint champions'
+            : lang === 'ar'
+              ? 'بطل الأوضة'
+              : 'Room champion'}
       </span>
       <h1>
         {state.phase === 'finished' ? t.finished : t.cancelled}
@@ -31,16 +42,16 @@ export default function ResultsScreen({
         <>
           <p>{t.finishHint}</p>
           <div className="podium">
-            {playing.map((p, i) => {
+            {playing.map((p) => {
               const rank = 1 + playing.filter((o) => o.score > p.score).length;
               return (
                 <div
                   key={p.id}
-                  className={`podium-player ${i === 0 ? 'first' : ''}`}
+                  className={`podium-player ${rank === 1 ? 'first' : ''}`}
                   style={{ '--player-color': COLORS[p.color] } as CSSProperties}
                 >
                   {p.score === topScore && <Crown size={27} />}
-                  <Avatar color={COLORS[p.color]} skin={p.skin} size={i === 0 ? 134 : 100} />
+                  <Avatar color={COLORS[p.color]} skin={p.skin} size={rank === 1 ? 134 : 100} />
                   <b className="podium-rank" dir="ltr">
                     #{rank}
                   </b>

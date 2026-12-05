@@ -1,6 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import {
+  Check,
   Copy,
   Keyboard,
   LoaderCircle,
@@ -42,6 +43,7 @@ export default function MatchScreen({
   command,
   leave,
   invite,
+  copied,
   socket,
   settings,
   clock,
@@ -51,6 +53,10 @@ export default function MatchScreen({
   const player = state.players.find((p) => p.id === identity?.id);
   const activePlayer = player?.playing && player.eligible && player.alive ? player : undefined;
   const zone = state.phase === 'vote' && activePlayer ? voteZone(activePlayer) : null;
+  const voters =
+    state.phase === 'vote'
+      ? state.players.filter((p) => p.playing && p.eligible && p.connected)
+      : [];
 
   return (
     <main className="match-page" data-arena={state.game}>
@@ -144,14 +150,26 @@ export default function MatchScreen({
 
           {state.phase === 'vote' && (
             <div className="vote-labels">
-              <div data-selected={zone === 0}>
-                <span>A</span>
-                {games[state.game].rules[0]}
-              </div>
-              <div data-selected={zone === 1}>
-                <span>B</span>
-                {games[state.game].rules[1]}
-              </div>
+              {([0, 1] as const).map((side) => {
+                const count = voters.filter((p) => voteZone(p) === side).length;
+                return (
+                  <div key={side} data-selected={zone === side} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+                    <span>{side === 0 ? 'A' : 'B'}</span>
+                    {games[state.game].rules[side]}
+                    <b
+                      className="vote-count"
+                      aria-label={lang === 'ar' ? `عدد الأصوات ${count}` : `Votes: ${count}`}
+                    >
+                      {count}
+                    </b>
+                    <i
+                      className="vote-fill"
+                      aria-hidden="true"
+                      style={{ width: `${(100 * count) / Math.max(1, voters.length)}%` }}
+                    />
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -281,8 +299,8 @@ export default function MatchScreen({
           <div className="room-mini-code">
             <span>{t.code}</span>
             <b>{state.code}</b>
-            <button aria-label={t.invite} onClick={() => void invite()}>
-              <Copy size={14} />
+            <button aria-label={copied ? t.copied : t.invite} onClick={() => void invite()}>
+              {copied ? <Check size={14} /> : <Copy size={14} />}
             </button>
           </div>
         </aside>

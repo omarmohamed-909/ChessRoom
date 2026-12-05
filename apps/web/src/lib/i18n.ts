@@ -104,6 +104,8 @@ const ar = {
   close: 'إغلاق',
   kick: 'إخراج اللاعب',
   back: 'رجوع للأوضة',
+  privacy: 'الخصوصية',
+  terms: 'الشروط',
 };
 const en: typeof ar = {
   play: 'Create a room',
@@ -210,6 +212,8 @@ const en: typeof ar = {
   close: 'Close',
   kick: 'Remove player',
   back: 'Back to room',
+  privacy: 'Privacy',
+  terms: 'Terms',
 };
 export const words = { ar, en };
 export const gameText: Record<

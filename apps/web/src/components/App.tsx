@@ -34,6 +34,7 @@ export default function App() {
   const t = words[lang],
     games = gameText[lang],
     dialog = useRef<HTMLDialogElement>(null),
+    wardrobeReturn = useRef<Modal>(null),
     toast = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     lastPhase = useRef('');
   const isHost = state?.hostId === identity?.id;
@@ -99,9 +100,10 @@ export default function App() {
   }, [connection.notice]);
 
   useEffect(() => {
+    if (!state || !['playing', 'vote', 'reveal', 'roundResults'].includes(state.phase)) return;
     const timer = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(timer);
-  }, []);
+  }, [state?.phase]);
 
   useEffect(() => {
     if (state?.phase !== lastPhase.current) {
@@ -215,7 +217,7 @@ export default function App() {
   const received = useRef({ server: 0, local: 0 });
   if (state && received.current.server !== state.serverTime)
     received.current = { server: state.serverTime, local: Date.now() };
-  const clock = received.current.server + (now - received.current.local),
+  const clock = received.current.server + Math.max(0, now - received.current.local),
     remaining = state ? Math.max(0, Math.ceil((state.endsAt - clock) / 1000)) : 0;
   const waiting = state && ['lobby'].includes(state.phase),
     results = state && ['finished', 'cancelled'].includes(state.phase);
@@ -382,6 +384,8 @@ export default function App() {
         <div>
           <button onClick={() => setModal('help')}>{t.help}</button>
           <button onClick={() => setModal('settings')}>{t.settings}</button>
+          <a href="/privacy">{t.privacy}</a>
+          <a href="/terms">{t.terms}</a>
           <button
             className={`server-status status-${connection.connection}`}
             onClick={connection.retry}
@@ -397,7 +401,15 @@ export default function App() {
         <ModalDialog
           dialog={dialog}
           modal={modal}
-          setModal={setModal}
+          setModal={(next) => {
+            if (next === 'wardrobe') wardrobeReturn.current = modal;
+            if (modal === 'wardrobe' && next === null) {
+              setModal(wardrobeReturn.current);
+              wardrobeReturn.current = null;
+            } else {
+              setModal(next);
+            }
+          }}
           lang={lang}
           t={t}
           name={name}

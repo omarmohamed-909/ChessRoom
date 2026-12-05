@@ -84,7 +84,10 @@ export default function ModalDialog({
       ref={dialog}
       className={`modal modal-${modal}`}
       aria-labelledby="modal-title"
-      onCancel={() => setModal(null)}
+      onCancel={(event) => {
+        event.preventDefault();
+        setModal(null);
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) setModal(null);
       }}

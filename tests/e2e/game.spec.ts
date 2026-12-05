@@ -27,6 +27,10 @@ test('two guests finish all three games, save results and rematch', async ({ bro
   await expect(host.getByRole('button', { name: 'Server connected' })).toBeVisible();
   await host.getByRole('button', { name: 'Create a room', exact: true }).click();
   await host.getByLabel('Your nickname').fill('Omar');
+  await host.getByRole('dialog').getByRole('button', { name: 'Your character' }).click();
+  await host.getByRole('button', { name: /Room royalty/ }).click();
+  await host.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(host.getByLabel('Your nickname')).toHaveValue('Omar');
   await host.getByRole('button', { name: 'Let’s go' }).click();
   await expect(host).toHaveURL(/\/room\/[A-Z2-9]{6}/);
   const url = host.url();
@@ -34,8 +38,10 @@ test('two guests finish all three games, save results and rematch', async ({ bro
   await guest.getByLabel('اسمك في الأوضة').fill('نور');
   await guest.getByRole('button', { name: 'ادخل الأوضة', exact: true }).click();
   await expect(host.locator('.crew-slot.occupied')).toHaveCount(2);
+  await expect(host.locator('.ready-summary')).toContainText('0/2');
   await host.getByRole('button', { name: 'I’m ready', exact: true }).click();
   await guest.getByRole('button', { name: 'أنا جاهز', exact: true }).click();
+  await expect(host.locator('.ready-summary')).toContainText('2/2');
   await host.getByRole('button', { name: 'Start the chaos' }).click();
   await Promise.all([
     (async () => {
@@ -45,6 +51,7 @@ test('two guests finish all three games, save results and rematch', async ({ bro
       await host.waitForTimeout(500);
       await host.keyboard.up('ArrowLeft');
       await expect(host.locator('.vote-labels > [data-selected="true"]')).toContainText('A');
+      await expect(host.locator('.vote-count').first()).toHaveText('1');
       await host.keyboard.press('Space');
       await expect(host.locator('.dash-status')).toContainText('s');
     })(),
@@ -62,12 +69,14 @@ test('two guests finish all three games, save results and rematch', async ({ bro
         ),
       ).toBe(true);
       await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb] });
-      await expect(guest.locator('.vote-labels > [data-selected="true"]')).toContainText('B');
+      // Press with the second finger while the first is still moving. Waiting
+      // for zone entry first can consume the eight-second voting window.
       await touch.send('Input.dispatchTouchEvent', {
         type: 'touchStart',
         touchPoints: [thumb, { id: 2, x: dash.x + dash.width / 2, y: dash.y + dash.height / 2 }],
       });
       await expect(guest.locator('.touch-dash small')).toHaveText(/^[1-4]s$/);
+      await expect(guest.locator('.vote-labels > [data-selected="true"]')).toContainText('B');
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     })(),
   ]);
@@ -138,4 +147,28 @@ test('mobile landing, language, cosmetics and settings', async ({ browser }) => 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
   await page.screenshot({ path: 'test-results/desktop-home.png', fullPage: true });
   await context.close();
+});
+test('branding assets, room preview metadata, privacy and terms pages', async ({ page, request }) => {
+  for (const [path, type] of [
+    ['/icon.svg', 'image/svg+xml'],
+    ['/manifest.webmanifest', 'application/manifest+json'],
+    ['/apple-icon', 'image/png'],
+    ['/opengraph-image', 'image/png'],
+    ['/room/DQQ224/opengraph-image', 'image/png'],
+  ] as const) {
+    const res = await request.get(path);
+    expect(res.status(), path).toBe(200);
+    expect(res.headers()['content-type'], path).toContain(type);
+  }
+  const inviteHtml = await (await request.get('/room/DQQ224')).text();
+  expect(inviteHtml).toContain('DQQ224');
+  await page.goto('/');
+  await page.getByRole('link', { name: 'الخصوصية' }).click();
+  await expect(page.getByRole('heading', { name: /سياسة الخصوصية/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Switch language' }).click();
+  await expect(page.getByRole('heading', { name: /Privacy Policy/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Terms of Use' }).click();
+  await expect(page.getByRole('heading', { name: /Terms of Use/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to game' }).click();
+  await expect(page.getByRole('heading', { name: /Chaos is better/ })).toBeVisible();
 });

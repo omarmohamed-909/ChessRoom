@@ -16,8 +16,7 @@
 body {
   background:
     radial-gradient(ellipse 60% 45% at 14% 10%, #8c6bd11c, transparent 55%),
-    radial-gradient(ellipse 55% 40% at 88% 12%, #c6fa6e10, transparent 52%),
-    var(--bg);
+    radial-gradient(ellipse 55% 40% at 88% 12%, #c6fa6e10, transparent 52%), var(--bg);
   overflow-x: clip;
 }
 .app-shell {
@@ -323,7 +322,9 @@ html[lang='ar'] .hero h1 {
 .admin-page input {
   background: #0e1118;
   border: 1px solid #ffffff1c;
-  transition: border-color 0.18s, box-shadow 0.18s;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
 }
 .modal input:not([type='checkbox']):focus,
 .modal textarea:focus {
@@ -474,7 +475,9 @@ html[lang='ar'] .hero h1 {
 }
 .phase-timer {
   background: #141720cc;
-  box-shadow: inset 0 1px 0 #ffffff14, 0 8px 20px #00000033;
+  box-shadow:
+    inset 0 1px 0 #ffffff14,
+    0 8px 20px #00000033;
 }
 .phase-timer strong {
   font-variant-numeric: tabular-nums;
@@ -501,7 +504,11 @@ html[lang='ar'] .hero h1 {
 
 /* Results Podium */
 .podium-player {
-  background: linear-gradient(180deg, #ffffff04, color-mix(in srgb, var(--player-color) 10%, #161922));
+  background: linear-gradient(
+    180deg,
+    #ffffff04,
+    color-mix(in srgb, var(--player-color) 10%, #161922)
+  );
   border: 1px solid color-mix(in srgb, var(--player-color) 28%, #ffffff10);
   border-bottom: 3px solid var(--player-color);
   box-shadow:
@@ -510,7 +517,11 @@ html[lang='ar'] .hero h1 {
 }
 .podium-player.first {
   background:
-    radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--player-color) 18%, transparent), transparent 72%),
+    radial-gradient(
+      ellipse at 50% 45%,
+      color-mix(in srgb, var(--player-color) 18%, transparent),
+      transparent 72%
+    ),
     linear-gradient(180deg, #ffffff08, #191d27);
   box-shadow:
     inset 0 1px 0 #ffffff22,
@@ -768,4 +779,150 @@ html[lang='ar'] .hero h1 {
   border-radius: 4px;
   padding-inline: 5px;
   white-space: nowrap;
+}
+
+.ready-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  font-size: 0.87rem;
+}
+.ready-summary b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  direction: ltr;
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
+}
+.vote-labels > div[dir] {
+  position: relative;
+  direction: inherit;
+  overflow: hidden;
+}
+.vote-labels > div[dir='rtl'] {
+  direction: rtl;
+}
+.vote-count {
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: auto;
+}
+.vote-fill {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 0;
+  height: 3px;
+  background: currentColor;
+  transition: width 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vote-fill {
+    transition: none;
+  }
+}
+[data-motion='reduced'] .vote-fill {
+  transition: none;
+}
+
+/* Footer legal links & Legal pages */
+.footer a {
+  font-size: 10px;
+  color: #99a58e;
+  transition: color 0.18s;
+}
+.footer a:hover {
+  color: var(--text);
+}
+.legal-page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: clamp(32px, 5vw, 64px) 0 72px;
+  min-height: calc(100vh - 190px);
+}
+.legal-header h1 {
+  margin-top: 10px;
+  font-size: clamp(32px, 4vw, 50px);
+}
+.legal-updated {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.legal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+.legal-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #c2c6d2;
+  background: #ffffff07;
+  border: 1px solid #ffffff14;
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    color 0.18s;
+}
+.legal-tab:hover {
+  background: #ffffff10;
+  color: var(--text);
+}
+.legal-tab.active {
+  background: #c6fa6e1a;
+  border-color: #c6fa6e55;
+  color: var(--lime);
+}
+.legal-intro {
+  margin-top: 28px;
+  font-size: 14px;
+  line-height: 1.9;
+  color: #cfd3df;
+}
+.legal-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 26px;
+}
+.legal-card {
+  padding: 24px 26px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, #212531, #161922 74%);
+  border: 1px solid #ffffff14;
+  box-shadow:
+    inset 0 1px 0 #ffffff12,
+    0 14px 34px #00000044;
+}
+.legal-card h2 {
+  font-size: 18px;
+  margin: 0 0 14px;
+  color: var(--lime);
+}
+.legal-card ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.legal-card li {
+  font-size: 13px;
+  line-height: 1.85;
+  color: #c5c9d6;
+}
+@media (max-width: 600px) {
+  .footer a {
+    font-size: 9px;
+  }
+  .legal-card {
+    padding: 18px;
+  }
 }

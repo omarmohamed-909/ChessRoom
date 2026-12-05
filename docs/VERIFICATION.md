@@ -27,3 +27,16 @@ Verified screenshots are kept in `docs/previews/`: Arabic desktop home, mobile h
 - `npm run check:deploy` correctly reports the six currently missing production settings: session/admin secrets, managed database URI, HTTPS web/API origins, and the web build's server URL. It does not print secret values or verify provider accounts.
 
 Managed MongoDB staging, real Google OAuth consent, public hosting/domains, backups, real-device/network validation and independent playtest gates remain open.
+
+## Local verification on 2026-11-17
+
+- Production web/server build and final typecheck passed after upgrading Zod to 4.6.7.
+- 37 core tests passed under Vitest 5.1.0. Seven isolated real-MongoDB tests also passed under the updated runner.
+- Three Playwright scenarios passed on the final rerun against the local MongoDB-backed app: the solo gap landing, a full Arabic/English keyboard-and-touch match with result save/share/rematch, and responsive language/motion/account settings.
+- Desktop 1280 × 800 and mobile 390 × 640 dialog checks passed for centering and closing. Desktop appearance selection also passed.
+- A 10-room / 60-client / 60-second local load smoke observed 47,718 snapshots, zero connection errors, and 60 connected clients at the end. Local acknowledgment p95 was 4 ms and event-loop p95 was 60 ms. The one-minute run did not finish a full match. These shared-host measurements do not establish production latency, mobile rendering performance, or the one-hour staging gate.
+- The local web and API readiness endpoints returned HTTP 200. The local MongoDB matches collection was reachable and contained saved results.
+- Zod was updated from 3.25.76 to 4.6.7 and Vitest from 3.2.7 to 5.1.0 in pinned manifests and the lockfile. The production-only dependency audit returned zero advisories.
+- The full development audit still reports five high-severity package findings through picomatch 4.0.7 and its dependents. The registry's latest published picomatch is 4.0.7, so this remains unresolved upstream. The package is part of the development toolchain.
+- One browser rerun missed the second-finger dash during the eight-second vote. The test now presses the second finger while moving, before waiting for zone entry, preserving the multitouch assertion within the voting deadline.
+- Production configuration remains incomplete. The checker reports missing session/admin secrets, managed database URI, HTTPS web/API origins and the public API build URL. Real Google consent, real-device testing, cross-network trials and public hosting remain unverified.

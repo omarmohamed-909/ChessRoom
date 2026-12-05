@@ -219,11 +219,13 @@ export default function GameBoard(props: Props) {
                 const age = serverNow - tile.fallsAt;
                 if (!reduceMotion && age < 320) {
                   const progress = age / 320;
-                  const cx = X + (x + 0.5) * T, cy = Y + (y + 0.5) * T;
-                  g.fillStyle(0xdbb5bb, (1-progress)*0.75);
-                  for (const side of [-1,1]) {
-                    const fx=cx+side*(12+progress*12), fy=cy+progress*19;
-                    g.fillTriangle(fx-5,fy-3,fx+6,fy-3,fx+side,fy+6);
+                  const cx = X + (x + 0.5) * T,
+                    cy = Y + (y + 0.5) * T;
+                  g.fillStyle(0xdbb5bb, (1 - progress) * 0.75);
+                  for (const side of [-1, 1]) {
+                    const fx = cx + side * (12 + progress * 12),
+                      fy = cy + progress * 19;
+                    g.fillTriangle(fx - 5, fy - 3, fx + 6, fy - 3, fx + side, fy + 6);
                   }
                 }
                 continue;
@@ -253,11 +255,12 @@ export default function GameBoard(props: Props) {
               g.fillRoundedRect(X + x * T + 6, Y + y * T + 3, 52, 4, 2);
               g.lineStyle(1.5, 0xffffff, warning ? 0.45 : 0.25);
               g.strokeRoundedRect(X + x * T + 2, Y + y * T + 1, 60, 58, 8);
-              if (!warning && state.phase === 'playing' && (x+2*y)%4===0) {
-                const edgeX=X+x*T+8, edgeY=Y+y*T+8;
-                g.lineStyle(2,0xf0d8ff,0.36);
-                g.lineBetween(edgeX,edgeY+7,edgeX+7,edgeY);
-                g.lineBetween(edgeX+7,edgeY,edgeX+19,edgeY);
+              if (!warning && state.phase === 'playing' && (x + 2 * y) % 4 === 0) {
+                const edgeX = X + x * T + 8,
+                  edgeY = Y + y * T + 8;
+                g.lineStyle(2, 0xf0d8ff, 0.36);
+                g.lineBetween(edgeX, edgeY + 7, edgeX + 7, edgeY);
+                g.lineBetween(edgeX + 7, edgeY, edgeX + 19, edgeY);
               }
               if (
                 state.phase === 'playing' &&

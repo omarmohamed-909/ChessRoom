@@ -1,5 +1,16 @@
 import type { CSSProperties } from 'react';
-import { Check, Copy, Crown, LogOut, Play, Plus, ShieldCheck, Sparkles, X, Zap } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Crown,
+  LogOut,
+  Play,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  X,
+  Zap,
+} from 'lucide-react';
 import { COLORS, GAMES } from '@chaos/shared';
 import Avatar from '../Avatar';
 import type { RoomProps } from './types';
@@ -20,6 +31,23 @@ export default function LobbyScreen({
   const connected = state.players.filter((p) => p.connected).length;
   const allReady = !state.players.some((p) => p.connected && !p.ready);
   const ar = lang === 'ar';
+  const readyCount = state.players.filter((p) => p.connected && p.ready).length;
+  const readyHint =
+    connected < 2
+      ? ar
+        ? 'ابعت الدعوة لصاحبك عشان تبدأوا.'
+        : 'Invite a friend to start.'
+      : !allReady
+        ? ar
+          ? 'مستنيين الكل يضغط «أنا جاهز».'
+          : 'Everyone needs to ready up.'
+        : isHost
+          ? ar
+            ? 'كلكم جاهزين. ابدأ الماتش!'
+            : 'Everyone’s ready. Start the match!'
+          : ar
+            ? 'كلكم جاهزين. مستنيين المضيف يبدأ.'
+            : 'Everyone’s ready. Waiting for the host.';
 
   return (
     <main className="room-page">
@@ -109,6 +137,14 @@ export default function LobbyScreen({
               );
             })}
           </div>
+          {!state.training && (
+            <p className="ready-summary" role="status">
+              <b>
+                <Check size={15} /> {readyCount}/{connected}
+              </b>
+              {readyHint}
+            </p>
+          )}
           <div className="lobby-bottom">
             <button
               className={`button ${player?.ready ? 'secondary' : 'primary'}`}
