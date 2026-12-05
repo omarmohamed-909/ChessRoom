@@ -8,6 +8,7 @@ import {
   LoaderCircle,
   ShieldCheck,
   Shirt,
+  Trophy,
   X,
 } from 'lucide-react';
 import { COLORS, SKINS, type Skin } from '@chaos/shared';
@@ -15,9 +16,18 @@ import { serverUrl, type Identity } from '../../lib/client';
 import type { Lang } from '../../lib/i18n';
 import Avatar from '../Avatar';
 import type { Settings } from '../GameBoard';
+import StatsView from './StatsView';
 import type { Connection, Words } from './types';
 
-export type Modal = 'create' | 'join' | 'settings' | 'wardrobe' | 'account' | 'help' | null;
+export type Modal =
+  | 'create'
+  | 'join'
+  | 'settings'
+  | 'wardrobe'
+  | 'account'
+  | 'help'
+  | 'stats'
+  | null;
 
 type Props = {
   dialog: RefObject<HTMLDialogElement | null>;
@@ -77,6 +87,7 @@ export default function ModalDialog({
     wardrobe: t.wardrobe,
     account: t.account,
     help: t.help,
+    stats: t.stats,
   }[modal];
 
   return (
@@ -226,8 +237,17 @@ export default function ModalDialog({
             ) : (
               <div className="info-note">{t.googleUnavailable}</div>
             ))}
+          <button
+            type="button"
+            className="button secondary full"
+            onClick={() => setModal('stats')}
+          >
+            <Trophy size={17} />
+            {t.stats}
+          </button>
         </div>
       )}
+      {modal === 'stats' && <StatsView lang={lang} t={t} />}
       {modal === 'help' && (
         <div className="help-content">
           <div className="help-rules">

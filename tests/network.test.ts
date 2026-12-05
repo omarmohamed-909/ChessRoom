@@ -125,6 +125,13 @@ describe('real Socket.IO sessions', () => {
     const { readFile } = await import('node:fs/promises');
     const content = await readFile(join(process.env.DATA_DIR!, 'matches.ndjson'), 'utf8');
     expect(content.trim().split('\n')).toHaveLength(1);
+    expect((await fetch(`${url}/api/history`)).status).toBe(401);
+    const fresh = await guest();
+    const emptyRes = await fetch(`${url}/api/history`, {
+      headers: { Cookie: fresh.cookie },
+    });
+    expect(emptyRes.status).toBe(200);
+    expect((await emptyRes.json()).stats.matches).toBe(0);
   });
   it('lets a guest leave an active match and create another room', async () => {
     const p = await guest();
@@ -214,6 +221,41 @@ describe('real Socket.IO sessions', () => {
         })
       ).ok,
     ).toBe(true);
+  });
+  it('lets only the host add and remove bots in the lobby and start a match with bots', async () => {
+    const host = await guest(),
+      other = await guest();
+    const created = await command(host.socket, {
+      type: 'create',
+      name: 'Host',
+      skin: 'sprout',
+      training: false,
+    });
+    const code = created.code!;
+    await command(other.socket, { type: 'join', code, name: 'Guest', skin: 'classic' });
+    expect((await command(other.socket, { type: 'addBot', lang: 'ar' })).error).toBe('HOST_ONLY');
+    expect((await command(host.socket, { type: 'addBot', lang: 'ar' })).ok).toBe(true);
+    const room = server.rooms.get(code)!;
+    const bot = room.players.find((p) => p.bot)!;
+    expect(bot).toBeDefined();
+    expect((await command(host.socket, { type: 'kick', playerId: bot.id })).ok).toBe(true);
+    expect(room.players.some((p) => p.bot)).toBe(false);
+    expect((await command(other.socket, { type: 'leave' })).ok).toBe(true);
+    expect((await command(host.socket, { type: 'addBot', lang: 'en' })).ok).toBe(true);
+    expect(
+      (await command(host.socket, { type: 'playlist', playlist: [] })).error,
+    ).toBe('INVALID_COMMAND');
+    expect(
+      (await command(host.socket, { type: 'playlist', playlist: ['doors', 'batteries'] })).ok,
+    ).toBe(true);
+    await command(host.socket, { type: 'ready', ready: true });
+    expect((await command(host.socket, { type: 'start' })).ok).toBe(true);
+    expect(room.phase).toBe('vote');
+    expect(room.game).toBe('doors');
+    expect(
+      (await command(host.socket, { type: 'playlist', playlist: ['tiles'] })).error,
+    ).toBe('MATCH_ACTIVE');
+    expect((await command(host.socket, { type: 'leave' })).ok).toBe(true);
   });
   it('drains active games before shutdown and rejects new admission', async () => {
     const actor = await guest();

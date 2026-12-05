@@ -16,6 +16,8 @@ import {
   type Player,
   type Skin,
 } from '../../../packages/shared/src/index.js';
+import { addBotToRoom, stepBots } from './bots.js';
+export { addBotToRoom };
 
 export function createRoom(
   code: string,
@@ -37,6 +39,7 @@ export function createRoom(
     updatedAt: now,
     seed: randomInt(1, 2147483647),
     training,
+    playlist: [...GAMES],
     game: 'tiles',
     players: [makePlayer(hostId, name, 0, skin, now)],
     vote: null,
@@ -92,7 +95,8 @@ export function beginVote(room: Room, now: number) {
   delete room.practiceGapX;
   room.phaseStartedAt = now;
   room.endsAt = now + CONFIG.voteMs;
-  room.game = GAMES[room.round];
+  const list = room.playlist?.length ? room.playlist : GAMES;
+  room.game = list[room.round] ?? GAMES[0];
   room.vote = null;
   room.tiles = [];
   room.batteries = [];
@@ -258,14 +262,19 @@ export function finishRound(room: Room, now: number) {
 export function step(room: Room, now: number, dt: number) {
   if (!['lobby', 'finished', 'cancelled'].includes(room.phase) && !room.training) {
     const connected = room.players.filter((p) => p.playing && p.connected && p.eligible);
-    const recent = room.players.some(
+    const connectedHumans = connected.filter((p) => !p.bot);
+    const recentHuman = room.players.some(
       (p) =>
+        !p.bot &&
         p.playing &&
         !p.connected &&
         p.disconnectedAt !== null &&
         now - p.disconnectedAt < CONFIG.reconnectMs,
     );
-    if (connected.length < 2 && !recent) {
+    if (
+      (connected.length < 2 && !recentHuman) ||
+      (connectedHumans.length === 0 && !recentHuman)
+    ) {
       room.phase = 'cancelled';
       room.reason = 'NOT_ENOUGH_CONNECTED';
       room.endsAt = 0;
@@ -279,10 +288,10 @@ export function step(room: Room, now: number, dt: number) {
       if (p.eliminatedAt === null) p.eliminatedAt = now;
     }
   }
-  if (!room.players.some((p) => p.id === room.hostId && p.connected)) {
+  if (!room.players.some((p) => p.id === room.hostId && p.connected && !p.bot)) {
     const old = room.players.find((p) => p.id === room.hostId);
     if (!old || old.disconnectedAt === null || now - old.disconnectedAt >= CONFIG.reconnectMs) {
-      const next = room.players.find((p) => p.connected);
+      const next = room.players.find((p) => p.connected && !p.bot);
       if (next) room.hostId = next.id;
     }
   }
@@ -295,7 +304,8 @@ export function step(room: Room, now: number, dt: number) {
     return;
   }
   if (room.phase === 'roundResults' && now >= room.endsAt) {
-    if (room.round === 2) {
+    const total = room.playlist?.length || GAMES.length;
+    if (room.round >= total - 1) {
       room.phase = 'finished';
       room.endsAt = 0;
       room.saved = 'pending';
@@ -306,6 +316,7 @@ export function step(room: Room, now: number, dt: number) {
     return;
   }
   if (room.phase !== 'vote' && room.phase !== 'playing') return;
+  stepBots(room, now, dash);
   for (const p of room.players) {
     if (!p.alive || !p.eligible || !p.playing || p.finishedAt !== null) continue;
     const dashing = now < p.dashUntil;

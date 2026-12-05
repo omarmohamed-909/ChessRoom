@@ -18,6 +18,7 @@ export const CONFIG = {
   tickRate: 30,
   snapshotRate: 15,
   maxPlayers: 6,
+  maxRounds: 5,
   tileGraceMs: 3500,
   footprintFuseMs: 1650,
   tileWarningMs: 1650,
@@ -38,6 +39,7 @@ export type Player = Point & {
   name: string;
   color: number;
   skin: Skin;
+  bot?: boolean;
   ready: boolean;
   connected: boolean;
   joinedAt: number;
@@ -128,6 +130,7 @@ export type Room = {
   seed: number;
   training: boolean;
   practiceGapX?: number;
+  playlist: GameKind[];
   game: GameKind;
   players: Player[];
   vote: VoteResult | null;
@@ -177,7 +180,7 @@ export const commandSchema = z.discriminatedUnion('type', [
     type: z.literal('dash'),
     id: z.string().uuid(),
     matchId: z.string().uuid(),
-    round: z.number().int().min(0).max(2),
+    round: z.number().int().min(0).max(4),
     phase: z.enum(['vote', 'playing']),
   }),
   z.object({ type: z.literal('rematch'), id: z.string().uuid() }),
@@ -188,6 +191,16 @@ export const commandSchema = z.discriminatedUnion('type', [
     emoji: z.enum(['🔥', '😂', '💚', '👀', '😎', '💀']),
   }),
   z.object({ type: z.literal('kick'), id: z.string().uuid(), playerId: z.string().uuid() }),
+  z.object({
+    type: z.literal('addBot'),
+    id: z.string().uuid(),
+    lang: z.enum(['ar', 'en']).default('ar'),
+  }),
+  z.object({
+    type: z.literal('playlist'),
+    id: z.string().uuid(),
+    playlist: z.array(z.enum(['tiles', 'batteries', 'doors'])).min(1).max(5),
+  }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 export const inputSchema = z.object({
@@ -195,7 +208,7 @@ export const inputSchema = z.object({
   y: z.number().finite().min(-1).max(1),
   seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   matchId: z.string().nullable(),
-  round: z.number().int().min(0).max(2),
+  round: z.number().int().min(0).max(4),
 });
 export type ServerEvents = {
   snapshot: (state: Snapshot) => void;
@@ -270,15 +283,17 @@ export function makePlayer(
   color: number,
   skin: Skin,
   now: number,
+  bot = false,
 ): Player {
   return {
     id,
     name,
     color,
     skin,
+    bot,
     x: 6,
     y: 3 + color * 0.24,
-    ready: false,
+    ready: bot,
     connected: true,
     joinedAt: now,
     disconnectedAt: null,

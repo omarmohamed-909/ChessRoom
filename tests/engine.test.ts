@@ -9,6 +9,7 @@ import {
   voteZone,
 } from '../packages/shared/src/index';
 import {
+  addBotToRoom,
   beginRound,
   closeVote,
   createRoom,
@@ -18,6 +19,7 @@ import {
   startMatch,
   step,
 } from '../apps/server/src/engine';
+import { buildHistory, summarize } from '../apps/server/src/history';
 const NOW = 1000000;
 describe('reconnect eligibility', () => {
   it('enforces the reservation deadline even if the next simulation tick has not run', () => {
@@ -386,5 +388,130 @@ describe('rounds, scoring and reconnects', () => {
     expect(snapshot(r, NOW + 14100, 'host').doors[1].clue).toBeNull();
     expect(snapshot(r, NOW + 14100, 'guest').doors[1].clue).not.toBeNull();
     expect(snapshot(r, NOW + 17101, 'guest').doors[1].clue).toBeNull();
+  });
+});
+
+describe('AI bots', () => {
+  it('fills up to six slots with ready bots and starts with one human host', () => {
+    const r = createRoom('BOT234', 'host', 'عمر', 'sprout', NOW);
+    r.players[0].ready = true;
+    for (let i = 0; i < 5; i++) {
+      const b = addBotToRoom(r, NOW, 'ar');
+      expect(b.bot).toBe(true);
+      expect(b.ready).toBe(true);
+    }
+    expect(() => addBotToRoom(r, NOW, 'ar')).toThrow('ROOM_FULL');
+    startMatch(r, NOW);
+    expect(r.phase).toBe('vote');
+  });
+
+  it('votes, collects and banks batteries, and clears doors autonomously', () => {
+    const r = createRoom('BOT567', 'host', 'Omar', 'classic', NOW);
+    r.players[0].ready = true;
+    const bot = addBotToRoom(r, NOW, 'en');
+    startMatch(r, NOW);
+    for (let t = NOW; t < NOW + 4500; t += 50) step(r, t, 0.05);
+    expect(voteZone(bot)).not.toBeNull();
+
+    // Batteries round
+    r.game = 'batteries';
+    closeVote(r, NOW + 8000);
+    beginRound(r, NOW + 9200);
+    for (let t = NOW + 9200; t < NOW + 28000; t += 50) step(r, t, 0.05);
+    expect(bot.roundValue).toBeGreaterThan(0);
+
+    // Doors round
+    r.game = 'doors';
+    closeVote(r, NOW + 30000);
+    beginRound(r, NOW + 31200);
+    for (let t = NOW + 31200; t < NOW + 48000; t += 50) {
+      if (r.phase !== 'playing') break;
+      step(r, t, 0.05);
+    }
+    expect(bot.doorStage).toBeGreaterThan(0);
+  });
+
+  it('never promotes a bot to host and cancels when no humans remain', () => {
+    const r = createRoom('BOT890', 'host', 'Omar', 'classic', NOW);
+    r.players[0].ready = true;
+    addBotToRoom(r, NOW, 'en');
+    addBotToRoom(r, NOW, 'en');
+    startMatch(r, NOW);
+    r.players[0].connected = false;
+    r.players[0].disconnectedAt = NOW;
+    step(r, NOW + 1000, 0.05);
+    expect(r.phase).toBe('vote');
+    expect(r.hostId).toBe('host');
+    step(r, NOW + CONFIG.reconnectMs + 50, 0.05);
+    expect(r.phase).toBe('cancelled');
+    expect(r.reason).toBe('NOT_ENOUGH_CONNECTED');
+    expect(r.hostId).toBe('host');
+  });
+});
+
+describe('custom host playlists', () => {
+  it('runs a custom two-round order and finishes after the second round', () => {
+    const r = room();
+    r.playlist = ['doors', 'batteries'];
+    startMatch(r, NOW);
+    expect(r.game).toBe('doors');
+    closeVote(r, NOW + 8000);
+    beginRound(r, NOW + 9200);
+    finishRound(r, NOW + 20000);
+    step(r, NOW + 20000 + CONFIG.resultsMs, 0.05);
+    expect(r.phase).toBe('vote');
+    expect(r.round).toBe(1);
+    expect(r.game).toBe('batteries');
+    closeVote(r, NOW + 30000);
+    beginRound(r, NOW + 31200);
+    finishRound(r, NOW + 45000);
+    step(r, NOW + 45000 + CONFIG.resultsMs, 0.05);
+    expect(r.phase).toBe('finished');
+    expect(r.history.map((h) => h.game)).toEqual(['doors', 'batteries']);
+  });
+
+  it('supports five-round marathon playlists through round index 4', () => {
+    const r = room();
+    r.playlist = ['tiles', 'batteries', 'doors', 'tiles', 'doors'];
+    startMatch(r, NOW);
+    let t = NOW;
+    for (let i = 0; i < 5; i++) {
+      expect(r.round).toBe(i);
+      expect(r.game).toBe(r.playlist[i]);
+      closeVote(r, (t += 8000));
+      beginRound(r, (t += 1200));
+      finishRound(r, (t += 5000));
+      step(r, (t += CONFIG.resultsMs), 0.05);
+    }
+    expect(r.phase).toBe('finished');
+    expect(r.history).toHaveLength(5);
+  });
+});
+
+describe('player history and stats summarizer', () => {
+  it('computes competition rank, wins, round wins, and favorite game from saved snapshots', () => {
+    const r = room();
+    startMatch(r, NOW);
+    closeVote(r, NOW + 8000);
+    beginRound(r, NOW + 9200);
+    r.players[0].eliminatedAt = NOW + 25000;
+    r.players[1].eliminatedAt = NOW + 15000;
+    finishRound(r, NOW + 25000);
+    const snap = snapshot(r, NOW + 26000);
+    const hostEntry = summarize(snap, 'host')!;
+    const guestEntry = summarize(snap, 'guest')!;
+    expect(hostEntry).toMatchObject({ rank: 1, score: 5, roundWins: 1, games: ['tiles'] });
+    expect(guestEntry).toMatchObject({ rank: 2, score: 3, roundWins: 0, games: ['tiles'] });
+    expect(summarize(snap, 'stranger')).toBeNull();
+    const history = buildHistory([hostEntry]);
+    expect(history.stats).toEqual({
+      matches: 1,
+      wins: 1,
+      podiums: 1,
+      points: 5,
+      bestScore: 5,
+      roundWins: 1,
+      favorite: 'tiles',
+    });
   });
 });

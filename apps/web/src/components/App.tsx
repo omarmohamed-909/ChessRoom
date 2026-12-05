@@ -260,6 +260,7 @@ export default function App() {
             {t.wardrobe}
             <span className="nav-new">{lang === 'ar' ? 'جديد' : 'NEW'}</span>
           </button>
+          <button onClick={() => setModal('stats')}>{t.stats}</button>
         </nav>
         <div className="header-actions">
           <button
@@ -369,6 +370,7 @@ export default function App() {
           leave={leave}
           invite={invite}
           copied={copied}
+          onOpenStats={() => setModal('stats')}
         />
       )}
 

@@ -21,13 +21,15 @@ export function resultCardSvg(state: Snapshot, lang: Lang) {
   const hero = minorityWin?.standings.find(
     (p) => p.rank === 1 && minorityWin.vote.minority.includes(p.id),
   );
+  const roundCount = state.history.length || state.playlist?.length || 3;
+  const arRounds = String(roundCount).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]);
   const fact = hero
     ? ar
       ? `${hero.name} كسب جولة البلاط من الأقلية!`
       : `${hero.name} won falling tiles from the minority!`
     : ar
-      ? `${top} نقطة في ٣ جولات`
-      : `${top} points across 3 rounds`;
+      ? `${top} نقطة في ${arRounds} ${roundCount === 1 ? 'جولة' : 'جولات'}`
+      : `${top} points across ${roundCount} ${roundCount === 1 ? 'round' : 'rounds'}`;
   const dir = ar ? 'rtl' : 'ltr';
   const ranked = [...playing].sort((a, b) => b.score - a.score).slice(0, 6);
   const ranking = ranked

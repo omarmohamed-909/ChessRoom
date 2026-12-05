@@ -2,6 +2,7 @@ import mongoose, { type Connection, type InferSchemaType, type Model } from 'mon
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { Snapshot, Skin } from '../../../packages/shared/src/index.js';
+import { buildHistory, summarize, type HistoryEntry } from './history.js';
 
 const resultSchema = new mongoose.Schema(
   {
@@ -11,6 +12,7 @@ const resultSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+resultSchema.index({ 'result.players.id': 1, createdAt: -1 });
 const userSchema = new mongoose.Schema(
   {
     id: { type: String, unique: true, required: true },
@@ -131,6 +133,38 @@ export class Store {
   }
   async user(id: string) {
     return this.mongo ? await this.users!.findOne({ id }).lean() : null;
+  }
+  /** Most recent saved matches the player took part in, plus lifetime aggregates. */
+  async history(playerId: string, limit = 10) {
+    const entries: HistoryEntry[] = [];
+    if (this.mongo) {
+      const rows = await this.results!.find({ 'result.players.id': playerId })
+        .sort({ createdAt: -1 })
+        .limit(200)
+        .lean();
+      for (const row of rows) {
+        const entry = summarize(row.result as Snapshot, playerId);
+        if (entry) entries.push(entry);
+      }
+    } else {
+      await this.queue.catch(() => {});
+      let text = '';
+      try {
+        text = await readFile(resolve(this.directory, 'matches.ndjson'), 'utf8');
+      } catch {
+        /* No matches recorded yet. */
+      }
+      for (const line of text.split('\n')) {
+        if (!line.trim()) continue;
+        try {
+          const entry = summarize(JSON.parse(line).result as Snapshot, playerId);
+          if (entry) entries.push(entry);
+        } catch {
+          /* Ignore an interrupted final record. */
+        }
+      }
+    }
+    return buildHistory(entries, limit);
   }
   async link(id: string, googleSub: string, email: string, name: string) {
     if (!this.mongo) throw new Error('ACCOUNT_UNAVAILABLE');

@@ -106,6 +106,14 @@ const ar = {
   back: 'رجوع للأوضة',
   privacy: 'الخصوصية',
   terms: 'الشروط',
+  addBot: 'ضيف بوت',
+  botTag: 'بوت',
+  addRound: 'ضيف جولة',
+  classic3: 'كلاسيك (٣)',
+  marathon5: 'ماراثون (٥)',
+  shuffle: 'عشوائي',
+  tapToSwap: 'اضغط لتبديل اللعبة',
+  stats: 'إحصائياتك',
 };
 const en: typeof ar = {
   play: 'Create a room',
@@ -214,6 +222,14 @@ const en: typeof ar = {
   back: 'Back to room',
   privacy: 'Privacy',
   terms: 'Terms',
+  addBot: 'Add bot',
+  botTag: 'BOT',
+  addRound: 'Add round',
+  classic3: 'Classic (3)',
+  marathon5: 'Marathon (5)',
+  shuffle: 'Shuffle',
+  tapToSwap: 'Tap a round to switch game',
+  stats: 'Your stats',
 };
 export const words = { ar, en };
 export const gameText: Record<

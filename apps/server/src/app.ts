@@ -19,7 +19,14 @@ import {
   type ClientEvents,
   type ServerEvents,
 } from '../../../packages/shared/src/index.js';
-import { createRoom, dash, restorePlayer, startMatch, step } from './engine.js';
+import {
+  addBotToRoom,
+  createRoom,
+  dash,
+  restorePlayer,
+  startMatch,
+  step,
+} from './engine.js';
 import { Store, type StoreOptions } from './store.js';
 import { configurationIssues } from './config.js';
 
@@ -147,6 +154,23 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     }
     await store.feedback(s.id, v.data.message, v.data.matchId);
     res.json({ ok: true });
+  });
+  app.get('/api/history', async (req, res) => {
+    const s = await session(req.headers.cookie);
+    if (!s) {
+      res.sendStatus(401);
+      return;
+    }
+    if (limited(`history:${s.id}`, 20, 60000)) {
+      res.sendStatus(429);
+      return;
+    }
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(await store.history(s.id, 10));
+    } catch {
+      res.status(503).json({ error: 'SERVICE_UNAVAILABLE' });
+    }
   });
   app.post('/api/skin', async (req, res) => {
     const s = await session(req.headers.cookie),
@@ -298,7 +322,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       return;
     }
     for (const player of room.players) {
-      if (player.connected && members.get(player.id) === room.code)
+      if (player.connected && !player.bot && members.get(player.id) === room.code)
         sockets.get(player.id)?.emit('snapshot', snapshot(room, now, player.id));
     }
   }
@@ -310,14 +334,28 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     p.disconnectedAt = explicit ? Date.now() - CONFIG.reconnectMs : Date.now();
     p.input = { x: 0, y: 0, seq: p.lastSeq };
     p.dashUntil = 0;
-    if (explicit && ['lobby', 'finished', 'cancelled'].includes(room.phase))
+    if (explicit && ['lobby', 'finished', 'cancelled'].includes(room.phase)) {
       room.players = room.players.filter((x) => x.id !== p.id);
+      if (room.hostId === p.id) {
+        const nextHost = room.players.find((x) => x.connected && !x.bot);
+        if (nextHost) room.hostId = nextHost.id;
+      }
+    }
     if (explicit) {
       p.eligible = false;
       p.alive = false;
       members.delete(p.id);
       socket.leave(room.code);
       socket.data.room = undefined;
+      const anyHumanRemaining = room.players.some(
+        (x) =>
+          !x.bot &&
+          (x.connected ||
+            (x.disconnectedAt !== null && Date.now() - x.disconnectedAt < CONFIG.reconnectMs)),
+      );
+      if (!anyHumanRemaining && ['lobby', 'finished', 'cancelled'].includes(room.phase)) {
+        room.players = room.players.filter((x) => !x.bot);
+      }
     }
     room.updatedAt = Date.now();
     publish(room);
@@ -408,21 +446,40 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       p.emojiUntil = now + 2200;
     }
     if (c.type === 'leave') leave(socket, true);
+    if (c.type === 'playlist') {
+      if (room.hostId !== id) throw new Error('HOST_ONLY');
+      if (room.phase !== 'lobby' || room.training) throw new Error('MATCH_ACTIVE');
+      room.playlist = c.playlist;
+    }
+    if (c.type === 'addBot') {
+      if (room.hostId !== id) throw new Error('HOST_ONLY');
+      if (room.phase !== 'lobby' || room.training) throw new Error('MATCH_ACTIVE');
+      room.players = room.players.filter(
+        (x) =>
+          x.bot ||
+          x.connected ||
+          x.disconnectedAt === null ||
+          now - x.disconnectedAt < CONFIG.reconnectMs,
+      );
+      addBotToRoom(room, now, c.lang);
+    }
     if (c.type === 'kick') {
       if (room.hostId !== id) throw new Error('HOST_ONLY');
       if (room.phase !== 'lobby' || c.playerId === id) throw new Error('CANNOT_KICK');
-      if (
-        !room.players.some((player) => player.id === c.playerId) ||
-        members.get(c.playerId) !== room.code
-      )
+      const targetPlayer = room.players.find((player) => player.id === c.playerId);
+      if (!targetPlayer || (!targetPlayer.bot && members.get(c.playerId) !== room.code))
         throw new Error('PLAYER_NOT_FOUND');
-      const target = sockets.get(c.playerId);
-      if (target) {
-        target.emit('notice', { message: 'REMOVED_BY_HOST' });
-        leave(target, true);
-      } else {
+      if (targetPlayer.bot) {
         room.players = room.players.filter((x) => x.id !== c.playerId);
-        members.delete(c.playerId);
+      } else {
+        const target = sockets.get(c.playerId);
+        if (target) {
+          target.emit('notice', { message: 'REMOVED_BY_HOST' });
+          leave(target, true);
+        } else {
+          room.players = room.players.filter((x) => x.id !== c.playerId);
+          members.delete(c.playerId);
+        }
       }
     }
     room.updatedAt = now;
@@ -505,7 +562,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         pendingResults.set(room.matchId!, { result: snapshot(room, now), retryAt: now });
       }
       if (before !== 'cancelled' && room.phase === 'cancelled') metrics.cancelled++;
-      if (!room.players.some((p) => p.connected) && now - room.updatedAt > 600000) {
+      if (!room.players.some((p) => p.connected && !p.bot) && now - room.updatedAt > 600000) {
         rooms.delete(room.code);
         for (const [id, code] of members) if (code === room.code) members.delete(id);
       }
@@ -528,7 +585,8 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     }
   }, 1000 / CONFIG.tickRate);
   const broadcast = setInterval(() => {
-    for (const room of rooms.values()) if (room.players.some((p) => p.connected)) publish(room);
+    for (const room of rooms.values())
+      if (room.players.some((p) => p.connected && !p.bot)) publish(room);
   }, 1000 / CONFIG.snapshotRate);
   const cleanup = setInterval(() => {
     const now = Date.now();
@@ -601,7 +659,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       while (Date.now() < deadline) {
         const active = [...rooms.values()].some(
           (room) =>
-            room.players.some((player) => player.connected) &&
+            room.players.some((player) => player.connected && !player.bot) &&
             !['lobby', 'finished', 'cancelled'].includes(room.phase),
         );
         if (!active && pendingResults.size === 0 && pending.size === 0) return true;

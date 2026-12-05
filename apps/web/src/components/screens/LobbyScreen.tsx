@@ -1,17 +1,21 @@
 import type { CSSProperties } from 'react';
 import {
+  Bot,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Crown,
   LogOut,
   Play,
   Plus,
   ShieldCheck,
+  Shuffle,
   Sparkles,
   X,
   Zap,
 } from 'lucide-react';
-import { COLORS, GAMES } from '@chaos/shared';
+import { COLORS, CONFIG, GAMES, type GameKind } from '@chaos/shared';
 import Avatar from '../Avatar';
 import type { RoomProps } from './types';
 
@@ -32,11 +36,53 @@ export default function LobbyScreen({
   const allReady = !state.players.some((p) => p.connected && !p.ready);
   const ar = lang === 'ar';
   const readyCount = state.players.filter((p) => p.connected && p.ready).length;
+  const playlist = state.playlist?.length ? state.playlist : GAMES;
+  const canEditPlaylist = isHost && !state.training;
+
+  function setPlaylist(next: GameKind[]) {
+    if (!canEditPlaylist || next.length < 1 || next.length > CONFIG.maxRounds) return;
+    void command({ type: 'playlist', playlist: next });
+  }
+
+  function cycleRoundGame(index: number) {
+    const current = playlist[index];
+    const nextGame = GAMES[(GAMES.indexOf(current) + 1) % GAMES.length];
+    const next = [...playlist];
+    next[index] = nextGame;
+    setPlaylist(next);
+  }
+
+  function moveRound(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= playlist.length) return;
+    const next = [...playlist];
+    [next[index], next[target]] = [next[target], next[index]];
+    setPlaylist(next);
+  }
+
+  function removeRound(index: number) {
+    if (playlist.length <= 1) return;
+    setPlaylist(playlist.filter((_, i) => i !== index));
+  }
+
+  function shufflePlaylist() {
+    const count = Math.max(2, playlist.length);
+    const next: GameKind[] = Array.from(
+      { length: count },
+      () => GAMES[Math.floor(Math.random() * GAMES.length)],
+    );
+    setPlaylist(next);
+  }
+
   const readyHint =
     connected < 2
-      ? ar
-        ? 'ابعت الدعوة لصاحبك عشان تبدأوا.'
-        : 'Invite a friend to start.'
+      ? isHost
+        ? ar
+          ? 'ابعت الدعوة لصاحبك أو ضيف بوت عشان تبدأوا.'
+          : 'Invite a friend or add a bot to start.'
+        : ar
+          ? 'ابعت الدعوة لصاحبك عشان تبدأوا.'
+          : 'Invite a friend to start.'
       : !allReady
         ? ar
           ? 'مستنيين الكل يضغط «أنا جاهز».'
@@ -98,6 +144,12 @@ export default function LobbyScreen({
                       </div>
                       <strong>
                         {p.name} {p.id === identity?.id && <small>({t.you})</small>}
+                        {p.bot && (
+                          <b className="bot-badge">
+                            <Bot size={11} />
+                            {t.botTag}
+                          </b>
+                        )}
                       </strong>
                       <span>
                         {p.id === state.hostId ? (
@@ -131,6 +183,16 @@ export default function LobbyScreen({
                         <Plus size={28} />
                       </div>
                       <span>{ar ? 'مكان لصاحبك' : 'Room for a friend'}</span>
+                      {isHost && !state.training && (
+                        <button
+                          type="button"
+                          className="add-bot-slot"
+                          onClick={() => void command({ type: 'addBot', lang })}
+                        >
+                          <Bot size={13} />
+                          {t.addBot}
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -165,21 +227,114 @@ export default function LobbyScreen({
             )}
           </div>
         </section>
+
         <aside className="lobby-sidebar">
-          <h3>
-            <Zap size={18} />
-            {ar ? 'الماتش عامل إزاي؟' : 'The chaos ahead'}
-          </h3>
-          {GAMES.map((g, i) => (
-            <div className="round-preview" data-game={g} key={g}>
-              <b>0{i + 1}</b>
-              <div>
-                <strong>{games[g].title}</strong>
-                <small>{games[g].tag} · 45s</small>
+          <div className="sidebar-heading">
+            <h3>
+              <Zap size={18} />
+              {ar ? 'الماتش عامل إزاي؟' : 'The chaos ahead'}
+            </h3>
+            <span className="playlist-count" dir="ltr">
+              {playlist.length}/{CONFIG.maxRounds}
+            </span>
+          </div>
+
+          {canEditPlaylist && (
+            <>
+              <div className="playlist-presets">
+                <button
+                  type="button"
+                  onClick={() => setPlaylist(['tiles', 'batteries', 'doors'])}
+                >
+                  {t.classic3}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPlaylist(['tiles', 'batteries', 'doors', 'tiles', 'batteries'])
+                  }
+                >
+                  {t.marathon5}
+                </button>
+                <button type="button" onClick={shufflePlaylist}>
+                  <Shuffle size={12} />
+                  {t.shuffle}
+                </button>
               </div>
-              <i className="round-dot" />
-            </div>
-          ))}
+              <small className="playlist-hint">{t.tapToSwap}</small>
+            </>
+          )}
+
+          <div className="playlist-list">
+            {playlist.map((g, i) => (
+              <div
+                className={`round-preview ${canEditPlaylist ? 'editable' : ''}`}
+                data-game={g}
+                key={`${i}-${g}`}
+              >
+                <b>0{i + 1}</b>
+                {canEditPlaylist ? (
+                  <button
+                    type="button"
+                    className="round-game-cycle"
+                    onClick={() => cycleRoundGame(i)}
+                    aria-label={`${ar ? 'تغيير لعبة الجولة' : 'Switch round game'} ${i + 1}: ${games[g].title}`}
+                  >
+                    <strong>{games[g].title}</strong>
+                    <small>{games[g].tag} · 45s</small>
+                  </button>
+                ) : (
+                  <div>
+                    <strong>{games[g].title}</strong>
+                    <small>{games[g].tag} · 45s</small>
+                  </div>
+                )}
+                {canEditPlaylist && (
+                  <div className="round-controls">
+                    <button
+                      type="button"
+                      disabled={i === 0}
+                      aria-label={`${ar ? 'طلع الجولة فوق' : 'Move round up'} ${i + 1}`}
+                      onClick={() => moveRound(i, -1)}
+                    >
+                      <ChevronUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={i === playlist.length - 1}
+                      aria-label={`${ar ? 'نزل الجولة تحت' : 'Move round down'} ${i + 1}`}
+                      onClick={() => moveRound(i, 1)}
+                    >
+                      <ChevronDown size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={playlist.length <= 1}
+                      aria-label={`${ar ? 'احذف الجولة' : 'Remove round'} ${i + 1}`}
+                      onClick={() => removeRound(i)}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                )}
+                <i className="round-dot" />
+              </div>
+            ))}
+          </div>
+
+          {canEditPlaylist && playlist.length < CONFIG.maxRounds && (
+            <button
+              type="button"
+              className="add-round-button"
+              onClick={() =>
+                setPlaylist([...playlist, GAMES[playlist.length % GAMES.length]])
+              }
+            >
+              <Plus size={14} />
+              {t.addRound} ({playlist.length}/{CONFIG.maxRounds})
+            </button>
+          )}
+
           <div className="minority-note">
             <Sparkles size={20} />
             <strong>{t.minority}</strong>

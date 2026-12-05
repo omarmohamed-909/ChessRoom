@@ -4,7 +4,7 @@ import { COLORS } from '@chaos/shared';
 import { errorText } from '../../lib/i18n';
 import { downloadResultCard } from '../../lib/resultCard';
 import Avatar from '../Avatar';
-import type { RoomProps } from './types';
+import { num, type RoomProps } from './types';
 
 export default function ResultsScreen({
   lang,
@@ -14,7 +14,8 @@ export default function ResultsScreen({
   isHost,
   command,
   leave,
-}: RoomProps) {
+  onOpenStats,
+}: RoomProps & { onOpenStats?: () => void }) {
   const playing = [...state.players].filter((p) => p.playing).sort((a, b) => b.score - a.score);
   const topScore = Math.max(0, ...playing.map((p) => p.score));
   const tied = playing.filter((p) => p.score === topScore).length > 1;
@@ -40,7 +41,13 @@ export default function ResultsScreen({
       </h1>
       {state.phase === 'finished' ? (
         <>
-          <p>{t.finishHint}</p>
+          <p>
+            {state.history.length === 3
+              ? t.finishHint
+              : lang === 'ar'
+                ? `${num(state.history.length, 'ar')} ${state.history.length === 1 ? 'جولة' : 'جولات'}. قوانينكم. فوضاكم.`
+                : `${state.history.length} ${state.history.length === 1 ? 'round' : 'rounds'}. Your rules. Your chaos.`}
+          </p>
           <div className="podium">
             {playing.map((p) => {
               const rank = 1 + playing.filter((o) => o.score > p.score).length;
@@ -55,7 +62,10 @@ export default function ResultsScreen({
                   <b className="podium-rank" dir="ltr">
                     #{rank}
                   </b>
-                  <strong>{p.name}</strong>
+                  <strong>
+                    {p.name}
+                    {p.bot && <em className="bot-pill">{t.botTag}</em>}
+                  </strong>
                   <span>
                     {p.score} {t.points}
                   </span>
@@ -63,7 +73,7 @@ export default function ResultsScreen({
               );
             })}
           </div>
-          <div className="results-breakdown">
+          <div className="results-breakdown" data-rounds={state.history.length}>
             {state.history.map((r, i) => (
               <div key={i}>
                 <span>0{i + 1}</span>
@@ -95,6 +105,12 @@ export default function ResultsScreen({
               <Download size={18} />
               {t.share}
             </button>
+            {onOpenStats && (
+              <button className="button secondary large" onClick={onOpenStats}>
+                <Trophy size={17} />
+                {t.stats}
+              </button>
+            )}
             <button className="button ghost" onClick={() => void leave()}>
               {t.leave}
             </button>

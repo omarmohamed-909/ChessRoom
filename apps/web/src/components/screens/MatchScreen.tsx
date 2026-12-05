@@ -64,10 +64,10 @@ export default function MatchScreen({
         <div>
           <div className="round-kicker-row">
             <span className="section-kicker">
-              {t.round} 0{state.round + 1} / 03
+              {t.round} 0{state.round + 1} / 0{state.playlist?.length || 3}
             </span>
             <span className="round-pips" aria-hidden="true">
-              {[0, 1, 2].map((i) => (
+              {Array.from({ length: state.playlist?.length || 3 }, (_, i) => (
                 <i
                   key={i}
                   className={i < state.round ? 'done' : i === state.round ? 'active' : undefined}
@@ -266,6 +266,7 @@ export default function MatchScreen({
                   <strong>
                     {p.name}
                     {p.id === identity?.id && <small> {t.you}</small>}
+                    {p.bot && <em className="bot-pill">{t.botTag}</em>}
                   </strong>
                   <span>
                     {!p.connected
