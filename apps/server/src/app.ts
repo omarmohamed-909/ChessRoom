@@ -9,6 +9,8 @@ import { z } from 'zod';
 import {
   CONFIG,
   PROTOCOL,
+  REWARDS,
+  SKINS,
   commandSchema,
   inputSchema,
   makePlayer,
@@ -167,14 +169,18 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     }
     try {
       res.setHeader('Cache-Control', 'no-store');
-      res.json(await store.history(s.id, 10));
+      const [history, leaderboard] = await Promise.all([
+        store.history(s.id, 10),
+        req.query.leaderboard === '1' ? store.leaderboard(s.id) : Promise.resolve([]),
+      ]);
+      res.json({ ...history, leaderboard });
     } catch {
       res.status(503).json({ error: 'SERVICE_UNAVAILABLE' });
     }
   });
   app.post('/api/skin', async (req, res) => {
     const s = await session(req.headers.cookie),
-      v = z.enum(['classic', 'sprout', 'crown', 'headphones', 'ninja']).safeParse(req.body?.skin);
+      v = z.enum(SKINS).safeParse(req.body?.skin);
     if (!s) {
       res.sendStatus(401);
       return;
@@ -183,8 +189,12 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       res.sendStatus(400);
       return;
     }
-    const user = await store.skin(s.id, v.data);
-    res.status(user ? 200 : 403).json({ ok: !!user });
+    try {
+      const user = await store.skin(s.id, v.data);
+      res.status(user ? 200 : 403).json({ ok: !!user });
+    } catch {
+      res.status(503).json({ error: 'SERVICE_UNAVAILABLE' });
+    }
   });
   const oauthStates = new Map<
     string,
@@ -364,10 +374,30 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     const id = socket.data.playerId,
       now = Date.now();
     let room = roomFor(id);
-    if (c.type === 'create' || c.type === 'join') {
-      if (room && room.code !== (c.type === 'join' ? c.code : ''))
+    if (c.type === 'create' || c.type === 'join' || c.type === 'quickMatch') {
+      if (room && !(c.type === 'join' && room.code === c.code))
         throw new Error('ALREADY_IN_ROOM');
-      if (c.type === 'create') {
+      const keepSeat = (p: Room['players'][number]) =>
+        p.connected || p.disconnectedAt === null || now - p.disconnectedAt < CONFIG.reconnectMs;
+      if (c.type === 'quickMatch') {
+        if (draining) throw new Error('MAINTENANCE');
+        if (!store.healthy()) throw new Error('SERVICE_UNAVAILABLE');
+        if (limited(`quickMatch:${id}`, 10, 60000)) throw new Error('RATE_LIMITED');
+        room = [...rooms.values()]
+          .filter((candidate) =>
+            candidate.publicRoom && candidate.phase === 'lobby' &&
+            candidate.players.some((p) => p.connected && !p.bot) &&
+            candidate.players.filter(keepSeat).length < CONFIG.maxPlayers,
+          )
+          .sort((a, b) =>
+            b.players.filter((p) => p.connected && !p.bot).length -
+            a.players.filter((p) => p.connected && !p.bot).length || a.createdAt - b.createdAt,
+          )[0];
+      } else if (c.type === 'join') {
+        room = rooms.get(c.code);
+        if (!room) throw new Error('ROOM_NOT_FOUND');
+      }
+      if (!room) {
         if (draining) throw new Error('MAINTENANCE');
         if (!store.healthy()) throw new Error('SERVICE_UNAVAILABLE');
         if (rooms.size >= Number(process.env.MAX_ROOMS || 10)) throw new Error('SERVER_FULL');
@@ -379,20 +409,17 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
             () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomBytes(1)[0] % 32],
           ).join('');
         } while (rooms.has(code));
-        room = createRoom(code, id, c.name, c.skin, now, c.training);
+        room = createRoom(code, id, c.name, c.skin, now, c.type === 'create' && c.training);
+        if (c.type === 'quickMatch') room.publicRoom = true;
         rooms.set(code, room);
         metrics.created++;
       } else {
-        room = rooms.get(c.code);
-        if (!room) throw new Error('ROOM_NOT_FOUND');
         if (room.training && room.hostId !== id) throw new Error('ROOM_FULL');
         let p = room.players.find((p) => p.id === id);
         if (!p) {
           room.players = room.players.filter(
             (p) =>
-              p.connected ||
-              p.disconnectedAt === null ||
-              now - p.disconnectedAt < CONFIG.reconnectMs ||
+              keepSeat(p) ||
               !['lobby', 'finished', 'cancelled'].includes(room!.phase),
           );
           if (room.players.length >= CONFIG.maxPlayers) throw new Error('ROOM_FULL');
@@ -444,6 +471,14 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       if (limited(`emoji:${id}`, 1, 2000)) throw new Error('RATE_LIMITED');
       p.emoji = c.emoji;
       p.emojiUntil = now + 2200;
+    }
+    if (c.type === 'lobbyChat') {
+      if (room.phase !== 'lobby' || room.training) throw new Error('CHAT_UNAVAILABLE');
+      if (limited(`lobbyChat:${id}`, 1, 1500)) throw new Error('RATE_LIMITED');
+      room.lobbyChat = [
+        ...(room.lobbyChat ?? []).slice(-11),
+        { id: randomUUID(), name: p.name, message: c.message },
+      ];
     }
     if (c.type === 'leave') leave(socket, true);
     if (c.type === 'playlist') {
@@ -504,7 +539,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       socket.data.room = room.code;
       publish(room);
     }
-    socket.on('command', (raw, ack) => {
+    socket.on('command', async (raw, ack) => {
       if (typeof ack !== 'function') return;
       if (limited(`command:${id}`, 100, 1000)) {
         ack({ ok: false, error: 'RATE_LIMITED' });
@@ -524,6 +559,17 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       }
       let result: Ack;
       try {
+        if ('skin' in c && c.skin in REWARDS) {
+          const currentRoom = roomFor(id);
+          if (limited(`reward:${id}`, 15, 60000)) throw new Error('RATE_LIMITED');
+          if (!await store.canEquip(id, c.skin)) throw new Error('SKIN_LOCKED');
+          if (!socket.connected || roomFor(id) !== currentRoom) throw new Error('STALE_COMMAND');
+          const replay = commands.get(key);
+          if (replay) {
+            ack(replay.result);
+            return;
+          }
+        }
         result = handle(socket, c);
       } catch (e) {
         result = { ok: false, error: e instanceof Error ? e.message : 'COMMAND_FAILED' };

@@ -9,6 +9,7 @@ type Props = ScreenProps & {
   connection: Connection;
   onCreate: () => void;
   onJoin: () => void;
+  onQuickMatch: () => void;
   onHelp: () => void;
   onTraining: () => void;
 };
@@ -21,6 +22,7 @@ export default function HomeScreen({
   connection,
   onCreate,
   onJoin,
+  onQuickMatch,
   onHelp,
   onTraining,
 }: Props) {
@@ -28,21 +30,31 @@ export default function HomeScreen({
   const ar = lang === 'ar';
 
   return (
-    <main className="home">
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="eyebrow">
-            <span className="live-dot" />
+    <main className="pt-8 sm:pt-[clamp(36px,4.2vw,72px)]">
+      <section className="flex flex-col md:grid md:grid-cols-2 items-center gap-7 md:gap-[5%] lg:gap-[6%] md:min-h-[440px]">
+        <div className="w-full min-w-0 relative z-[2] md:pb-4">
+          <div className="eyebrow inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/6 px-3.5 py-1.5 text-[10px] sm:text-[11px] text-[#d7ded0] mb-5">
+            <span className="w-1.5 h-1.5 rounded-full bg-lime shadow-[0_0_0_4px_#c6fa6e1f,0_0_10px_#c6fa6e99] shrink-0" />
             {ar ? 'لعبة واحدة. صحاب كتير. فوضى أكتر.' : 'ONE ROOM. YOUR CREW. TOTAL CHAOS.'}
           </div>
-          <h1>
+
+          <h1
+            className={
+              ar
+                ? 'font-black text-[clamp(40px,10.5vw,56px)] sm:text-[clamp(44px,4.85vw,78px)] leading-[1.34]'
+                : 'font-black text-[clamp(40px,10vw,52px)] sm:text-[clamp(42px,4.3vw,66px)] leading-[1.08] tracking-[-2.5px]'
+            }
+          >
             {ar ? (
               <>
                 الفوضى أحلى
                 <br />
-                <span>
+                <span className="text-lime relative">
                   مع صحابك
-                  <span className="heading-star" aria-hidden="true">
+                  <span
+                    className="inline-block ms-3.5 text-[0.47em] text-[#c1a5ff] align-middle -rotate-12"
+                    aria-hidden="true"
+                  >
                     ✳
                   </span>
                 </span>
@@ -51,57 +63,78 @@ export default function HomeScreen({
               <>
                 Chaos is better
                 <br />
-                <span>
+                <span className="text-lime relative">
                   with your crew
-                  <span className="heading-star" aria-hidden="true">
+                  <span
+                    className="inline-block ms-2 text-[0.47em] text-[#c1a5ff] align-middle -rotate-12"
+                    aria-hidden="true"
+                  >
                     ✳
                   </span>
                 </span>
               </>
             )}
           </h1>
-          <p className="hero-description">
+
+          <p className="mt-5 text-xs sm:text-[14px] leading-[1.95] text-[#c2c6d2]">
             {ar ? (
               <>
                 اجمع صحابك، صوّت برجليك، واقلب قوانين اللعبة.
-                <br />٣ جولات سريعة… ومفيش حد ضامن يكسب.
+                <br />٤ جولات سريعة… ومفيش حد ضامن يكسب.
               </>
             ) : (
               <>
                 Round up your friends. Vote with your feet. Rewrite the rules.
-                <br />3 quick rounds. Absolutely no guarantees.
+                <br />4 quick rounds. Absolutely no guarantees.
               </>
             )}
           </p>
-          <div className="hero-buttons">
-            <button className="button primary large" onClick={onCreate}>
+
+          <div className="flex flex-wrap gap-2.5 sm:gap-3 mt-6 sm:mt-7">
+            <button
+              className="btn btn-lg btn-primary basis-full sm:basis-auto hover:enabled:-translate-y-0.5"
+              disabled={busy || connection !== 'online'}
+              onClick={onQuickMatch}
+            >
+              <Zap size={20} />
+              {t.quickMatch}
+            </button>
+            <button
+              className="btn btn-lg btn-secondary flex-1 sm:flex-none hover:enabled:-translate-y-0.5"
+              onClick={onCreate}
+            >
               <Plus size={21} />
               {t.play}
               <Arrow size={20} />
             </button>
-            <button className="button secondary large" onClick={onJoin}>
+            <button
+              className="btn btn-lg btn-secondary flex-1 sm:flex-none hover:enabled:-translate-y-0.5"
+              onClick={onJoin}
+            >
               <Hash size={20} />
               {t.join}
             </button>
           </div>
-          <div className="hero-meta">
-            <span>
+
+          <div className="flex flex-wrap items-center gap-3 text-[10px] text-[#aeb2bb] mt-5">
+            <span className="inline-flex items-center gap-1.5">
               <Users size={15} />
               {ar ? '٢–٦ لاعبين' : '2–6 players'}
             </span>
-            <i />
-            <span>{ar ? '٣ دقايق للماتش' : '3-minute matches'}</span>
-            <i />
+            <i className="w-1 h-1 rounded-full bg-white/25" />
+            <span>{ar ? 'ماتشات سريعة' : 'Quick matches'}</span>
+            <i className="w-1 h-1 rounded-full bg-white/25" />
             <span>{ar ? 'من غير تحميل' : 'No downloads'}</span>
           </div>
+
           <button
-            className="training-link"
+            className="training-link mt-5 inline-flex flex-wrap items-center gap-2 rounded-full border border-purple/30 bg-purple/12 px-3.5 py-1.5 text-[11px] text-[#d8c7ff] hover:enabled:bg-purple/20 hover:enabled:border-purple/55 hover:enabled:text-[#f2ebff] max-w-full transition"
             onClick={onTraining}
             disabled={busy || connection !== 'online'}
           >
             <Play size={13} />
             {t.training}
-            <span>
+            <span className="text-[10px] text-[#b6b8c4] ms-1">
               {connection !== 'online'
                 ? t[connection]
                 : ar
@@ -111,64 +144,109 @@ export default function HomeScreen({
             <Arrow size={14} />
           </button>
         </div>
-        <div className="hero-visual">
+
+        <div className="w-[96%] sm:w-full min-w-0 self-center" dir="ltr">
           <DashScene arabic={ar} />
         </div>
       </section>
 
-      <section className="game-section">
-        <div className="section-heading">
+      <section className="mt-10 sm:mt-14 pt-6 sm:pt-7 border-t border-white/10">
+        <div className="flex items-start sm:items-end justify-between gap-4 mb-5">
           <div>
-            <span className="section-kicker">
+            <span className="section-kicker block text-[9px] font-semibold tracking-wider text-muted">
               {ar ? 'نفس الصحاب، تحديات مختلفة' : 'SAME CREW. DIFFERENT CHALLENGES.'}
             </span>
-            <h2>{ar ? '٣ جولات. مفيش أمان.' : '3 rounds. Trust nothing.'}</h2>
+            <h2 className="mt-2 text-[22px] sm:text-[26px] font-bold tracking-tight">
+              {ar ? '٤ ألعاب في ماتش واحد' : 'Four games in one match'}
+            </h2>
           </div>
-          <span className="section-note">
-            <Sparkles size={16} />
+          <span className="inline-flex items-center gap-1.5 text-[10px] text-[#aeb2bb]">
+            <Sparkles size={16} className="text-lime" />
             {ar ? 'إنتوا بتختاروا اللي يحصل' : 'You choose what happens'}
           </span>
         </div>
-        <div className="game-cards">
-          {GAMES.map((game, i) => (
-            <button key={game} className={`game-card card-${game}`} onClick={onHelp}>
-              <div className="card-image">
-                <ArenaArt kind={game} />
-                <span className="game-number">0{i + 1}</span>
-                <span className="game-tag">{games[game].tag}</span>
-              </div>
-              <div className="card-copy">
-                <div>
-                  <h3>{games[game].title}</h3>
-                  <p>{games[game].desc}</p>
-                  <div className="card-rules">
-                    <span>
-                      <b>A</b>
-                      {games[game].rules[0]}
-                    </span>
-                    <span>
-                      <b>B</b>
-                      {games[game].rules[1]}
-                    </span>
-                  </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {GAMES.map((game, i) => {
+            const hoverBorder =
+              game === 'tiles'
+                ? 'hover:border-lime/55 hover:shadow-[inset_0_1px_0_#ffffff1e,0_18px_40px_#c6fa6e14]'
+                : game === 'batteries'
+                  ? 'hover:border-cyan/55 hover:shadow-[inset_0_1px_0_#ffffff1e,0_18px_40px_#76e8d714]'
+                  : 'hover:border-purple/55 hover:shadow-[inset_0_1px_0_#ffffff1e,0_18px_40px_#b8a3ff14]';
+            const tagColor =
+              game === 'doors'
+                ? 'text-[#d6c4ee] border-[#77698f80]'
+                : game === 'batteries'
+                  ? 'text-[#e8dea3] border-[#60734b80]'
+                  : 'text-[#d4e6b5] border-[#60734b80]';
+            const arrowColor =
+              game === 'doors'
+                ? 'text-[#d1baff]'
+                : game === 'batteries'
+                  ? 'text-[#ffd696]'
+                  : 'text-lime';
+
+            return (
+              <button
+                key={game}
+                className={`group text-start grid grid-cols-[135px_1fr] md:block overflow-hidden rounded-[18px] bg-gradient-to-br from-[#222633] to-[#151821] border border-white/10 shadow-[inset_0_1px_0_#ffffff14,0_14px_32px_#00000044] hover:-translate-y-1 transition duration-200 ${hoverBorder}`}
+                onClick={onHelp}
+              >
+                <div className="relative h-full min-h-[145px] md:h-[165px] xl:h-[185px] overflow-hidden border-e md:border-e-0 md:border-b border-white/10">
+                  <ArenaArt kind={game} />
+                  <span className="absolute top-3 start-3.5 z-[4] font-mono text-[10px] text-white/65">
+                    0{i + 1}
+                  </span>
+                  <span
+                    className={`absolute bottom-2.5 start-3 z-[4] rounded bg-[#111a14d9] border px-2 py-1 text-[9px] ${tagColor}`}
+                  >
+                    {games[game].tag}
+                  </span>
                 </div>
-                <span className="card-arrow">
-                  <Arrow size={19} />
-                </span>
-              </div>
-            </button>
-          ))}
+                <div className="flex items-center justify-between gap-3 p-4 sm:p-[18px]">
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] lg:text-[19px] font-bold">{games[game].title}</h3>
+                    <p className="mt-2 text-[11px] sm:text-xs leading-relaxed text-[#aeb2bb]">
+                      {games[game].desc}
+                    </p>
+                    <div className="hidden sm:flex flex-wrap gap-1.5 mt-3">
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-[#d6dae4]">
+                        <b className="font-display text-[9px] rounded bg-lime/15 px-1.5 py-0.5 text-lime">
+                          A
+                        </b>
+                        {games[game].rules[0]}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-[#d6dae4]">
+                        <b className="font-display text-[9px] rounded bg-purple/15 px-1.5 py-0.5 text-purple">
+                          B
+                        </b>
+                        {games[game].rules[1]}
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    className={`hidden md:grid place-items-center w-8 h-8 rounded-full border border-white/15 shrink-0 transition-transform duration-200 group-hover:scale-110 ${arrowColor}`}
+                  >
+                    <Arrow size={18} />
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
 
-      <section className="how-strip">
-        <div className="how-title">
-          <span className="strip-icon">
-            <Zap size={23} />
+      <section className="glass-panel grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_1fr] items-center gap-5 rounded-2xl my-8 sm:my-10 p-5 sm:p-6">
+        <div className="flex items-center gap-3 pb-4 sm:pb-0 border-b sm:border-b-0 border-white/10">
+          <span className="grid place-items-center w-10 h-10 rounded-xl bg-lime/12 border border-lime/25 text-lime shrink-0">
+            <Zap size={22} />
           </span>
-          <strong>
+          <strong className="text-xs sm:text-[13px]">
             {ar ? 'من اللينك للفوضى' : 'From link to chaos'}
-            <small>{ar ? 'أسرع من «هنلعب إيه؟»' : 'Faster than “what should we play?”'}</small>
+            <small className="block font-normal text-[10px] text-muted mt-1">
+              {ar ? 'أسرع من «هنلعب إيه؟»' : 'Faster than “what should we play?”'}
+            </small>
           </strong>
         </div>
         {[
@@ -176,9 +254,11 @@ export default function HomeScreen({
           ar ? 'اختاروا القاعدة برجليكم' : 'Vote on the rule with your feet.',
           ar ? 'اكسب… أو اطلب ريماتش' : 'Win. Or demand a rematch.',
         ].map((text, i) => (
-          <div className="how-step" key={i}>
-            <span>0{i + 1}</span>
-            <p>{text}</p>
+          <div className="flex items-center gap-3" key={i}>
+            <span className="grid place-items-center w-6 h-6 rounded-full border border-white/15 font-mono text-[10px] text-muted shrink-0">
+              0{i + 1}
+            </span>
+            <p className="text-[11px] text-[#cfd4df] leading-relaxed">{text}</p>
           </div>
         ))}
       </section>

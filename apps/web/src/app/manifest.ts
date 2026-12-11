@@ -5,8 +5,10 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'CHAOS ROOM — أوضة الفوضى',
     short_name: 'CHAOS ROOM',
     description:
-      'لعبة حفلات جماعية في المتصفح لـ ٢–٦ صحاب. صوّت برجليك على القوانين والعب ٣ جولات سريعة.',
+      'لعبة حفلات جماعية لـ ٢–٦ لاعبين. صوّت برجليك والعب مع أصحابك.',
+    id: '/',
     start_url: '/',
+    scope: '/',
     display: 'standalone',
     orientation: 'any',
     background_color: '#0c0e13',
@@ -15,14 +17,20 @@ export default function manifest(): MetadataRoute.Manifest {
     dir: 'rtl',
     icons: [
       {
-        src: '/icon.svg',
-        sizes: 'any',
-        type: 'image/svg+xml',
+        src: '/pwa-192.png',
+        sizes: '192x192',
+        type: 'image/png',
       },
       {
-        src: '/apple-icon',
-        sizes: '180x180',
+        src: '/pwa-512.png',
+        sizes: '512x512',
         type: 'image/png',
+      },
+      {
+        src: '/pwa-maskable.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
       },
     ],
   };

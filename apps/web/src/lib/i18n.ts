@@ -2,6 +2,9 @@ import type { GameKind } from '@chaos/shared';
 export type Lang = 'ar' | 'en';
 const ar = {
   play: 'افتح أوضة',
+  quickMatch: 'ماتش سريع',
+  publicRoom: 'أوضة عامة',
+  publicWaiting: 'مستنيين لاعبين يدخلوا من «ماتش سريع».',
   join: 'ادخل بكود',
   training: 'جرّب لوحدك',
   name: 'اسمك في الأوضة',
@@ -64,7 +67,7 @@ const ar = {
   sound: 'المؤثرات الصوتية',
   music: 'الموسيقى',
   motion: 'تقليل الحركة',
-  mute: 'إخفاء الإيموجيز',
+  mute: 'إخفاء الشات والإيموجيز',
   report: 'بلّغ عن مشكلة',
   send: 'ابعت البلاغ',
   sent: 'وصل بلاغك، شكرًا!',
@@ -97,7 +100,7 @@ const ar = {
   alone: 'محتاجين لاعبين على الأقل',
   notReady: 'مستنيين الكل يجهز',
   matchActive: 'الماتش شغال',
-  finishHint: '٣ جولات. قوانينكم. فوضاكم.',
+  finishHint: 'قوانينكم. فوضاكم.',
   connected: 'متصل',
   disconnected: 'بيرجع…',
   draw: 'فوز مشترك!',
@@ -117,6 +120,9 @@ const ar = {
 };
 const en: typeof ar = {
   play: 'Create a room',
+  quickMatch: 'Quick match',
+  publicRoom: 'Public room',
+  publicWaiting: 'Waiting for players to join through Quick match.',
   join: 'Join with code',
   training: 'Try solo',
   name: 'Your nickname',
@@ -179,7 +185,7 @@ const en: typeof ar = {
   sound: 'Sound effects',
   music: 'Music',
   motion: 'Reduce motion',
-  mute: 'Hide reactions',
+  mute: 'Hide chat and reactions',
   report: 'Report a problem',
   send: 'Send report',
   sent: 'Report received. Thank you!',
@@ -213,7 +219,7 @@ const en: typeof ar = {
   alone: 'At least two players needed',
   notReady: 'Waiting for everyone to get ready',
   matchActive: 'Match in progress',
-  finishHint: '3 rounds. Your rules. Your chaos.',
+  finishHint: 'Your rules. Your chaos.',
   connected: 'Connected',
   disconnected: 'Reconnecting…',
   draw: 'Shared victory!',
@@ -240,6 +246,13 @@ export const gameText: Record<
   >
 > = {
   ar: {
+    zone: {
+      title: 'المنطقة الآمنة',
+      desc: 'المنطقة بتصغر وتتحرّك. الحقها عشان تفضل في الجولة.',
+      tag: 'نجاة',
+      rules: ['المنطقة تتحرك يمين وشمال', 'المنطقة تتحرك فوق وتحت'],
+      goal: 'خليك جوه الحدود الخضرا. ارجع فورًا لو خرجت!',
+    },
     tiles: {
       title: 'البلاط بيقع',
       desc: 'الأرض مش مضمونة. اختار خطتك وافضل واقف لآخر لحظة.',
@@ -263,6 +276,13 @@ export const gameText: Record<
     },
   },
   en: {
+    zone: {
+      title: 'Shrinking safe zone',
+      desc: 'The safe zone shrinks and moves. Keep up to stay in the round.',
+      tag: 'SURVIVAL',
+      rules: ['Zone moves side to side', 'Zone moves up and down'],
+      goal: 'Stay inside the green boundary. Get back in fast if you step out!',
+    },
     tiles: {
       title: 'Floor is falling',
       desc: 'Trust your feet, not the floor. Be the last one standing.',
@@ -286,7 +306,20 @@ export const gameText: Record<
     },
   },
 };
+export const achievementText = {
+  ar: {
+    champion: { title: 'أول فوز', skin: 'البطل الذهبي', goal: 'اكسب ماتش ضد لاعبين حقيقيين.' },
+    eclipse: { title: 'فوز من غير خسارة', skin: 'الكسوف', goal: 'اتصدّر لوحدك في كل جولة من ماتش فيه ٣ جولات على الأقل.' },
+  },
+  en: {
+    champion: { title: 'First win', skin: 'Gold champion', goal: 'Win a match against real players.' },
+    eclipse: { title: 'Clean sweep', skin: 'Eclipse', goal: 'Finish alone in first in every round of a match with at least 3 rounds.' },
+  },
+} as const;
+
 export const errors: Record<string, [string, string]> = {
+  CHAT_UNAVAILABLE: ['الشات السريع متاح في اللوبي قبل الماتش', 'Quick chat is available before the match'],
+  SKIN_LOCKED: ['لسه محتاج تحقق الإنجاز عشان تلبس السكين ده', 'Earn the achievement to equip this skin'],
   NEED_PLAYERS: ['محتاجين لاعبين على الأقل', 'At least two players needed'],
   NOT_READY: ['مستنيين كل اللاعبين يجهزوا', 'Everyone must be ready'],
   ROOM_NOT_FOUND: ['الأوضة مش موجودة أو انتهت', 'This room doesn’t exist or has expired'],

@@ -6,6 +6,9 @@ import {
   trapPhase,
   doorSymbols,
   GAMES,
+  safeZone,
+  ZONE_DURATION,
+  ZONE_GRACE,
   advancePosition,
   makePlayer,
   pointsForRank,
@@ -81,6 +84,7 @@ export function startMatch(room: Room, now: number): void {
   room.seed = randomInt(1, 2147483647);
   room.round = 0;
   room.history = [];
+  delete room.lobbyChat;
   room.saved = 'none';
   room.reason = undefined;
   for (const p of room.players) {
@@ -113,6 +117,7 @@ export function beginVote(room: Room, now: number) {
     p.finishedAt = null;
     p.feedback = null;
     p.eliminatedAt = null;
+    delete p.outsideZoneSince;
     p.x = 6;
     p.y = 2 + i * 0.55;
     stop(p);
@@ -132,7 +137,7 @@ export function closeVote(room: Room, now: number) {
 export function beginRound(room: Room, now: number) {
   room.phase = 'playing';
   room.phaseStartedAt = now;
-  room.endsAt = now + CONFIG.roundMs;
+  room.endsAt = now + (room.game === 'zone' ? ZONE_DURATION : CONFIG.roundMs);
   room.players.forEach((p, i) => {
     p.doorStageAt = now;
     p.x = 3 + (i % 3) * 3;
@@ -237,7 +242,7 @@ export function dash(room: Room, p: Player, now: number) {
 }
 export function finishRound(room: Room, now: number) {
   const value = (p: Player) =>
-    room.game === 'tiles'
+    room.game === 'tiles' || room.game === 'zone'
       ? (p.eliminatedAt ?? room.endsAt) - room.phaseStartedAt
       : room.game === 'batteries'
         ? p.roundValue
@@ -317,6 +322,9 @@ export function step(room: Room, now: number, dt: number) {
   }
   if (room.phase !== 'vote' && room.phase !== 'playing') return;
   stepBots(room, now, dash);
+  const zone = room.phase === 'playing' && room.game === 'zone'
+    ? safeZone(now - room.phaseStartedAt, room.vote!.selected)
+    : null;
   for (const p of room.players) {
     if (!p.alive || !p.eligible || !p.playing || p.finishedAt !== null) continue;
     const dashing = now < p.dashUntil;
@@ -355,6 +363,20 @@ export function step(room: Room, now: number, dt: number) {
     p.x = next.x;
     p.y = next.y;
     if (room.phase !== 'playing') continue;
+    if (zone) {
+      const outside = Math.abs(p.x - zone.x) > zone.halfWidth ||
+        Math.abs(p.y - zone.y) > zone.halfHeight;
+      if (outside) {
+        p.outsideZoneSince ??= now;
+        if (now - p.outsideZoneSince >= ZONE_GRACE) {
+          p.alive = false;
+          p.eliminatedAt = Math.min(now, room.endsAt);
+          stop(p);
+        }
+      } else {
+        delete p.outsideZoneSince;
+      }
+    }
     if (room.game === 'tiles') {
       const tile = room.tiles.find((t) => t.x === Math.floor(p.x) && t.y === Math.floor(p.y));
       if (tile && !dashing && now - room.phaseStartedAt >= CONFIG.tileGraceMs) {
@@ -445,7 +467,7 @@ export function step(room: Room, now: number, dt: number) {
       alive = active.filter((p) => p.alive);
     if (
       now >= room.endsAt ||
-      (room.game === 'tiles' && alive.length <= (room.training ? 0 : 1)) ||
+      ((room.game === 'tiles' || room.game === 'zone') && alive.length <= (room.training ? 0 : 1)) ||
       (room.game === 'doors' && active.every((p) => p.finishedAt !== null))
     )
       finishRound(room, now);

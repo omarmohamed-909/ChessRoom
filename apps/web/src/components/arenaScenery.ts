@@ -5,6 +5,14 @@ import type { GameKind } from '@chaos/shared';
 type Brush = CanvasRenderingContext2D;
 
 export const arenaPalette = {
+  zone: {
+    sky: '#1e1028',
+    horizon: '#873965',
+    rim: '#9ef4d4',
+    glow: '#9ef4d424',
+    base: '#30213a',
+    floor: [0x435c61, 0x354951],
+  },
   tiles: {
     sky: '#14132a',
     horizon: '#714a91',

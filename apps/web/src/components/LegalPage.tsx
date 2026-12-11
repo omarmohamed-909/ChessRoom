@@ -193,50 +193,63 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
   const BackArrow = ar ? ArrowRight : ArrowLeft;
 
   return (
-    <div className="app-shell">
-      <header className="header">
-        <Link href="/" className="brand" aria-label="CHAOS ROOM">
-          <span className="brand-mark">
-            <i />
-            <i />
-            <i />
-            <i />
+    <div className="min-h-screen max-w-[1600px] mx-auto px-[5%] sm:px-[5.4%] overflow-x-clip">
+      <header className="h-[72px] sm:h-[clamp(74px,6.3vw,92px)] flex items-center justify-between gap-4 border-b border-white/10">
+        <Link
+          href="/"
+          className="flex items-center gap-2.5 font-display text-[14px] sm:text-[16px] font-black leading-[1.05] tracking-wider"
+          dir="ltr"
+          aria-label="CHAOS ROOM"
+        >
+          <span className="grid grid-cols-2 gap-[3px] -rotate-9 drop-shadow-[0_0_12px_#c6fa6e33]">
+            <i className="w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-[5px_5px_2px_5px] bg-lime" />
+            <i className="w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-[5px_5px_2px_5px] bg-lime rotate-90" />
+            <i className="w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-[5px_5px_2px_5px] bg-lime -rotate-90" />
+            <i className="w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-[5px_5px_2px_5px] bg-lime rotate-180" />
           </span>
           <span>
             CHAOS
-            <span className="brand-room">
-              ROOM<span className="brand-dot">.</span>
+            <span className="block text-[16px] sm:text-[18px] tracking-[2px]">
+              ROOM<span className="text-lime">.</span>
             </span>
           </span>
         </Link>
-        <div className="header-actions">
+
+        <div className="flex items-center gap-2.5 sm:gap-3">
           <button
-            className="icon-button lang-button"
+            className="inline-flex items-center justify-center gap-1.5 h-[34px] px-2.5 rounded-lg border border-white/15 bg-white/5 text-xs text-[#cfd4e0] hover:bg-white/10 hover:text-white transition"
             onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
             aria-label="Switch language"
           >
             <Globe2 size={17} />
             <span>{ar ? 'EN' : 'عربي'}</span>
           </button>
-          <Link href="/" className="button secondary">
+          <Link href="/" className="btn btn-secondary px-3.5 py-2 text-xs min-h-[38px]">
             <BackArrow size={16} />
             {ar ? 'ارجع للعبة' : 'Back to game'}
           </Link>
         </div>
       </header>
 
-      <main className="legal-page">
-        <div className="legal-header">
-          <span className="section-kicker">{copy.kicker}</span>
-          <h1>
+      <main className="max-w-[860px] mx-auto py-8 sm:py-14 min-h-[calc(100vh-190px)]">
+        <div>
+          <span className="section-kicker block font-mono text-[10px] font-semibold tracking-widest text-muted" dir="ltr">
+            {copy.kicker}
+          </span>
+          <h1 className="mt-2.5 text-[32px] sm:text-[48px] font-extrabold tracking-tight">
             {copy.title}
-            <span className="accent">.</span>
+            <span className="text-lime">.</span>
           </h1>
-          <p className="legal-updated">{copy.updated}</p>
-          <div className="legal-tabs" role="navigation" aria-label="Legal pages">
+          <p className="mt-2 text-xs text-muted">{copy.updated}</p>
+
+          <div className="flex flex-wrap gap-2.5 mt-6" role="navigation" aria-label="Legal pages">
             <Link
               href="/privacy"
-              className={`legal-tab ${kind === 'privacy' ? 'active' : ''}`}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition ${
+                kind === 'privacy'
+                  ? 'border-lime/55 bg-lime/15 text-lime'
+                  : 'border-white/12 bg-white/5 text-[#c2c6d2] hover:bg-white/10 hover:text-ink'
+              }`}
               aria-current={kind === 'privacy' ? 'page' : undefined}
             >
               <ShieldCheck size={16} />
@@ -244,7 +257,11 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
             </Link>
             <Link
               href="/terms"
-              className={`legal-tab ${kind === 'terms' ? 'active' : ''}`}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition ${
+                kind === 'terms'
+                  ? 'border-lime/55 bg-lime/15 text-lime'
+                  : 'border-white/12 bg-white/5 text-[#c2c6d2] hover:bg-white/10 hover:text-ink'
+              }`}
               aria-current={kind === 'terms' ? 'page' : undefined}
             >
               <FileText size={16} />
@@ -253,15 +270,17 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
           </div>
         </div>
 
-        <p className="legal-intro">{copy.intro}</p>
+        <p className="mt-7 text-sm leading-[1.9] text-[#cfd3df]">{copy.intro}</p>
 
-        <div className="legal-sections">
+        <div className="flex flex-col gap-4 mt-6">
           {copy.sections.map((section, idx) => (
-            <section className="legal-card" key={idx}>
-              <h2>{section.title}</h2>
-              <ul>
+            <section className="glass-panel rounded-2xl p-5 sm:p-6" key={idx}>
+              <h2 className="text-lg font-bold text-lime mb-3.5">{section.title}</h2>
+              <ul className="list-disc ps-5 flex flex-col gap-2.5">
                 {section.items.map((item, j) => (
-                  <li key={j}>{item}</li>
+                  <li key={j} className="text-[13px] leading-[1.85] text-[#c5c9d6]">
+                    {item}
+                  </li>
                 ))}
               </ul>
             </section>
@@ -269,17 +288,25 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
         </div>
       </main>
 
-      <footer className="footer">
-        <span>
-          <span className="footer-logo">CHAOS ROOM.</span>
+      <footer className="flex flex-wrap items-center justify-between gap-5 py-6 border-t border-white/10 text-[10px] text-muted">
+        <span className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
+          <span className="font-display font-extrabold text-[11px] tracking-wider text-[#c5ced8]" dir="ltr">
+            CHAOS ROOM.
+          </span>
           <span>
             {ar ? 'الخناقة الوحيدة اللي آخرها ريماتش.' : 'A little rivalry. A lot of rematches.'}
           </span>
         </span>
-        <div>
-          <Link href="/privacy">{ar ? 'الخصوصية' : 'Privacy'}</Link>
-          <Link href="/terms">{ar ? 'الشروط' : 'Terms'}</Link>
-          <small>v0.2 · BETA</small>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link className="hover:text-ink transition" href="/privacy">
+            {ar ? 'الخصوصية' : 'Privacy'}
+          </Link>
+          <Link className="hover:text-ink transition" href="/terms">
+            {ar ? 'الشروط' : 'Terms'}
+          </Link>
+          <small className="font-mono text-[9px] text-[#6d7485]" dir="ltr">
+            v0.2 · BETA
+          </small>
         </div>
       </footer>
     </div>

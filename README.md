@@ -46,7 +46,7 @@ To configure services, copy each app's `.env.example` to `.env` (server) or `.en
 - Arabic/English home, nickname entry, private room invite, lobby, readiness, host controls, 2–6 players, and solo practice.
 - Phaser arena, eight-direction movement, keyboard and multitouch controls, local prediction, reconciliation, and remote interpolation.
 - Eight-second positional voting, neutral abstention zone, seeded tie resolution, a normal dash and one minority bonus.
-- Falling tiles, battery pickup/deposit/traps, and three-stage symbol doors, followed by competition-rank scoring and rematch.
+- Falling tiles, battery pickup/deposit/traps, three-stage symbol doors, and a shrinking safe zone, followed by competition-rank scoring and rematch.
 - Signed HttpOnly guest sessions, duplicate-command protection, reconnect snapshots, 20-second reservation, host transfer, mid-match waiting, and room capacity limits.
 - Cosmetics preview, persistent local preferences, sound, optional music, reduced motion, emoji mute, factual SVG result cards, and issue reports.
 - MongoDB result upserts and optional Google account linking with state, PKCE, nonce, signature and audience checks. OAuth needs real credentials to run.

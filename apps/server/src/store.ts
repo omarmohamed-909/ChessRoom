@@ -1,8 +1,8 @@
 import mongoose, { type Connection, type InferSchemaType, type Model } from 'mongoose';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { Snapshot, Skin } from '../../../packages/shared/src/index.js';
-import { buildHistory, summarize, type HistoryEntry } from './history.js';
+import { REWARDS, type Snapshot, type Skin, type RewardSkin, type LeaderboardEntry } from '../../../packages/shared/src/index.js';
+import { buildHistory, earnedRewards, rankedMatch, summarize, type HistoryEntry } from './history.js';
 
 const resultSchema = new mongoose.Schema(
   {
@@ -47,6 +47,7 @@ export class Store {
   private seen = new Set<string>();
   private queue: Promise<void> = Promise.resolve();
   private directory: string;
+  private ranking?: { until: number; rows: Promise<Map<string, Omit<LeaderboardEntry, 'you'> & { at: number }>> };
   constructor(private options: StoreOptions = {}) {
     this.directory = resolve(options.dataDir || process.env.DATA_DIR || '.local-data');
   }
@@ -106,6 +107,7 @@ export class Store {
         if (!duplicateKey(error) || !(await this.results!.exists({ matchId: result.matchId })))
           throw error;
       }
+      this.ranking = undefined;
       return;
     }
     const id = result.matchId;
@@ -119,6 +121,7 @@ export class Store {
           'utf8',
         );
         this.seen.add(id);
+        this.ranking = undefined;
       });
     this.queue = write;
     await write;
@@ -134,37 +137,79 @@ export class Store {
   async user(id: string) {
     return this.mongo ? await this.users!.findOne({ id }).lean() : null;
   }
-  /** Most recent saved matches the player took part in, plus lifetime aggregates. */
-  async history(playerId: string, limit = 10) {
-    const entries: HistoryEntry[] = [];
+  private async *matches(playerId?: string): AsyncGenerator<Snapshot> {
     if (this.mongo) {
-      const rows = await this.results!.find({ 'result.players.id': playerId })
-        .sort({ createdAt: -1 })
-        .limit(200)
-        .lean();
-      for (const row of rows) {
-        const entry = summarize(row.result as Snapshot, playerId);
-        if (entry) entries.push(entry);
-      }
+      const filter = playerId ? { 'result.players.id': playerId } : {};
+      for await (const row of this.results!.find(filter).select('result').lean().cursor())
+        yield row.result as Snapshot;
     } else {
       await this.queue.catch(() => {});
       let text = '';
       try {
         text = await readFile(resolve(this.directory, 'matches.ndjson'), 'utf8');
-      } catch {
-        /* No matches recorded yet. */
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
       for (const line of text.split('\n')) {
         if (!line.trim()) continue;
         try {
-          const entry = summarize(JSON.parse(line).result as Snapshot, playerId);
-          if (entry) entries.push(entry);
+          const result = JSON.parse(line).result as Snapshot | undefined;
+          if (result && (!playerId || result.players?.some((p) => p.id === playerId)))
+            yield result;
         } catch {
           /* Ignore an interrupted final record. */
         }
       }
     }
-    return buildHistory(entries, limit);
+  }
+  async history(playerId: string, limit = 10) {
+    const entries: HistoryEntry[] = [];
+    const unlocked = new Set<RewardSkin>();
+    for await (const result of this.matches(playerId)) {
+      const entry = summarize(result, playerId);
+      if (entry) entries.push(entry);
+      for (const reward of earnedRewards(result, playerId)) unlocked.add(reward);
+    }
+    return { ...buildHistory(entries, limit), unlocked: [...unlocked] };
+  }
+  async canEquip(playerId: string, skin: Skin) {
+    if (!(skin in REWARDS)) return true;
+    for await (const result of this.matches(playerId)) {
+      if (earnedRewards(result, playerId).includes(skin as RewardSkin)) return true;
+    }
+    return false;
+  }
+  private async calculateRanking() {
+    const rows = new Map<string, Omit<LeaderboardEntry, 'you'> & { at: number }>();
+    for await (const result of this.matches()) {
+      const players = rankedMatch(result);
+      const top = Math.max(...players.map((p) => p.score));
+      for (const player of players) {
+        const row = rows.get(player.id) ?? { name: player.name, wins: 0, points: 0, matches: 0, at: 0 };
+        if (result.serverTime >= row.at) {
+          row.at = result.serverTime;
+          row.name = player.name;
+        }
+        row.matches++;
+        row.points += player.score;
+        if (player.score === top) row.wins++;
+        rows.set(player.id, row);
+      }
+    }
+    return rows;
+  }
+  async leaderboard(playerId: string): Promise<LeaderboardEntry[]> {
+    if (!this.ranking || Date.now() >= this.ranking.until) {
+      const rows = this.calculateRanking().catch((error) => {
+        if (this.ranking?.rows === rows) this.ranking = undefined;
+        throw error;
+      });
+      this.ranking = { rows, until: Date.now() + 30000 };
+    }
+    return [...await this.ranking.rows]
+      .sort(([aId, a], [bId, b]) => b.wins - a.wins || b.points - a.points || aId.localeCompare(bId))
+      .slice(0, 10)
+      .map(([id, { name, wins, points, matches }]) => ({ name, wins, points, matches, you: id === playerId }));
   }
   async link(id: string, googleSub: string, email: string, name: string) {
     if (!this.mongo) throw new Error('ACCOUNT_UNAVAILABLE');
@@ -196,7 +241,8 @@ export class Store {
   async skin(id: string, skin: Skin) {
     if (!this.mongo) throw new Error('ACCOUNT_UNAVAILABLE');
     const existing = await this.users!.findOne({ id });
-    if (existing && !existing.owned.includes(skin)) return null;
+    if (skin in REWARDS ? !await this.canEquip(id, skin) : existing && !existing.owned.includes(skin))
+      return null;
     return this.users!.findOneAndUpdate(
       { id },
       { $set: { skin }, $setOnInsert: { id } },

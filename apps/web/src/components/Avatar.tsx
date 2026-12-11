@@ -1,4 +1,4 @@
-import type { Skin } from '@chaos/shared';
+import { REWARDS, type RewardSkin, type Skin } from '@chaos/shared';
 export default function Avatar({
   color = '#b9ff66',
   skin = 'classic',
@@ -82,6 +82,14 @@ export default function Avatar({
           <path d="M22 35H78V44H22Z" fill="#353d49" />
           <path d="M77 37L91 30L88 45Z" fill="#353d49" />
         </>
+      )}
+      {skin in REWARDS && (
+        <g fill={REWARDS[skin as RewardSkin].color} stroke="#242138" strokeWidth="3">
+          {skin === 'champion'
+            ? <path d="M29 29L25 13L39 17L50 3L61 17L75 13L71 29Z" />
+            : <path d="M37 20A13 13 0 0 1 54 5A10 10 0 0 0 65 22A14 14 0 0 1 37 20Z" />}
+          <path d="M40 75L50 67L60 75L50 83Z" />
+        </g>
       )}
     </svg>
   );

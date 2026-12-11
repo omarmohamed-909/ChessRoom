@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import '@fontsource-variable/cairo/wght.css';
 import '@fontsource-variable/space-grotesk/wght.css';
 import './globals.css';
-import './arcade.css';
 
 function resolveWebBase() {
   const raw =

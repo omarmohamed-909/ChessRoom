@@ -5,6 +5,11 @@ import {
   batteryDock,
   COLORS,
   CONFIG,
+  GAMES,
+  REWARDS,
+  type RewardSkin,
+  safeZone,
+  ZONE_GRACE,
   SYMBOLS,
   advancePosition,
   normalize,
@@ -14,8 +19,10 @@ import {
 } from '@chaos/shared';
 import type { GameSocket } from '../lib/client';
 import { arenaPalette, paintArena } from './arenaScenery';
+import { playSfx, tone } from '../lib/audio';
 import { words, type Lang } from '../lib/i18n';
 import { Zap, MoveUpRight } from 'lucide-react';
+export { tone };
 export type Settings = { sound: boolean; music: boolean; motion: boolean; mute: boolean };
 type Props = {
   state: Snapshot;
@@ -28,27 +35,6 @@ type Props = {
 const X = 96,
   Y = 44,
   T = 64;
-let audio: AudioContext | undefined;
-export function tone(freq = 440, duration = 0.12, volume = 0.04, delay = 0) {
-  try {
-    audio ??= new AudioContext();
-    if (audio.state === 'suspended') void audio.resume();
-    const oscillator = audio.createOscillator(),
-      gain = audio.createGain();
-    oscillator.connect(gain);
-    gain.connect(audio.destination);
-    oscillator.type = 'sine';
-    const start = audio.currentTime + delay;
-    oscillator.frequency.setValueAtTime(freq, start);
-    gain.gain.setValueAtTime(0.001, start);
-    gain.gain.exponentialRampToValueAtTime(volume, start + 0.009);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-    oscillator.start(start);
-    oscillator.stop(start + duration);
-  } catch {
-    /* Audio is optional. */
-  }
-}
 export default function GameBoard(props: Props) {
   const mount = useRef<HTMLDivElement>(null),
     localLabel = useRef<HTMLSpanElement>(null),
@@ -68,7 +54,7 @@ export default function GameBoard(props: Props) {
       return;
     if (p.state.serverTime < me.dashReadyAt && me.bonus === 0) return;
     dashSignal.current++;
-    if (p.settings.sound) tone(720, 0.14);
+    if (p.settings.sound) playSfx('dash');
     await p.onDash();
   }
   const dashAction = useRef(triggerDash);
@@ -109,12 +95,13 @@ export default function GameBoard(props: Props) {
         dashSeen = 0;
         localDash = 0;
         lastWarning = 0;
+        lastVoteZone: 0 | 1 | null = null;
         dashDirection = { x: 0, y: 1 };
         predicted = { x: 6, y: 4 };
         pending: { seq: number; x: number; y: number; at: number }[] = [];
         positions = new Map<string, { x: number; y: number }>();
         create() {
-          for (const kind of ['tiles', 'batteries', 'doors'] as const) {
+          for (const kind of GAMES) {
             const texture = this.textures.createCanvas('arena-' + kind, 960, 600);
             if (!texture) continue;
             paintArena(texture.context, kind);
@@ -151,6 +138,7 @@ export default function GameBoard(props: Props) {
               this.phase = phase;
               this.pending = [];
               this.localDash = 0;
+              this.lastVoteZone = null;
               this.positions.clear();
             }
             this.pending = this.pending.filter((input) => input.seq > p.lastSeq);
@@ -204,6 +192,24 @@ export default function GameBoard(props: Props) {
           g.clear();
           const backdrop = 'arena-' + state.game;
           if (this.scenery.texture.key !== backdrop) this.scenery.setTexture(backdrop);
+          if (state.phase === 'playing' && state.game === 'zone' && state.vote) {
+            const zone = safeZone(phaseAge, state.vote.selected);
+            const left = (zone.x - zone.halfWidth) * T;
+            const right = (zone.x + zone.halfWidth) * T;
+            const top = (zone.y - zone.halfHeight) * T;
+            const bottom = (zone.y + zone.halfHeight) * T;
+            const exposure = p.outsideZoneSince === undefined ? 0 :
+              Math.min(1, Math.max(0, serverNow - p.outsideZoneSince) / ZONE_GRACE);
+            g.fillStyle(0x7b2249, 0.62 + exposure * 0.24);
+            g.fillRect(X, Y, left, CONFIG.rows * T);
+            g.fillRect(X + right, Y, CONFIG.cols * T - right, CONFIG.rows * T);
+            g.fillRect(X + left, Y, right - left, top);
+            g.fillRect(X + left, Y + bottom, right - left, CONFIG.rows * T - bottom);
+            g.fillStyle(0x74ffc8, 0.14);
+            g.fillRect(X + left, Y + top, right - left, bottom - top);
+            g.lineStyle(4, 0x90ffda, 0.95);
+            g.strokeRect(X + left, Y + top, right - left, bottom - top);
+          }
           const showTiles =
             state.game === 'tiles' || state.phase === 'vote' || state.phase === 'reveal';
           for (let y = 0; showTiles && y < 8; y++)
@@ -287,11 +293,17 @@ export default function GameBoard(props: Props) {
               }
               if (warning && settings.sound && serverNow - this.lastWarning > 800) {
                 this.lastWarning = serverNow;
-                tone(200, 0.08, 0.015);
+                playSfx('tileCrack');
               }
             }
           if (state.phase === 'vote' || state.phase === 'reveal') {
             const myZone = state.phase === 'vote' && active ? voteZone(this.predicted) : null;
+            if (state.phase === 'vote' && myZone !== this.lastVoteZone) {
+              this.lastVoteZone = myZone;
+              if (myZone !== null && settings.sound) {
+                playSfx(myZone === 0 ? 'voteZoneA' : 'voteZoneB');
+              }
+            }
             if (myZone === 0) {
               g.fillStyle(0xb9ff66, 0.1);
               g.fillRoundedRect(X + 0.5 * T, Y + T, 4.7 * T, 5.4 * T, 15);
@@ -522,6 +534,18 @@ export default function GameBoard(props: Props) {
               g.lineStyle(2, 0xff987a);
               g.strokeCircle(px, py - 8, 26);
             }
+            if (person.skin in REWARDS) {
+              const accent = Number.parseInt(REWARDS[person.skin as RewardSkin].color.slice(1), 16);
+              g.fillStyle(accent);
+              g.fillTriangle(px - 15, py - 28 + bob, px, py - 46 + bob, px + 15, py - 28 + bob);
+              if (person.skin === 'eclipse') {
+                g.fillCircle(px, py - 37 + bob, 10);
+                g.fillStyle(0x242138);
+                g.fillCircle(px + 5, py - 42 + bob, 7);
+              }
+              g.fillStyle(accent);
+              g.fillCircle(px, py + 5 + bob, 4);
+            }
           }
           if (p.playing && p.alive) {
             const px = X + this.predicted.x * T,
@@ -588,42 +612,51 @@ export default function GameBoard(props: Props) {
   const feedback = me?.feedback;
   const dock = batteryDock(props.state.serverTime - props.state.phaseStartedAt);
   const heard = useRef(0);
+  const prevCarried = useRef(0);
+  useEffect(() => {
+    const count = me?.carried.length ?? 0;
+    if (
+      props.state.phase === 'playing' &&
+      props.state.game === 'batteries' &&
+      count > prevCarried.current &&
+      props.settings.sound
+    ) {
+      playSfx('pickup');
+    }
+    prevCarried.current = count;
+  }, [me?.carried.length, props.state.phase, props.state.game, props.settings.sound]);
   useEffect(() => {
     if (!feedback || feedback.at === heard.current) return;
     heard.current = feedback.at;
     if (!props.settings.sound || props.state.serverTime - feedback.at > 600) return;
-    const notes = {
-      deposit: [523, 784, 1047],
-      gapCleared: [587, 880],
-      correctDoor: [494, 622, 740],
-      lostBattery: [330, 196],
-      wrongDoor: [247, 185],
-      fellThrough: [262, 131],
-    }[feedback.kind];
-    notes.forEach((hz, i) => tone(hz, 0.12, 0.027, i * 0.085));
+    playSfx(feedback.kind);
   }, [feedback, props.settings.sound, props.state.serverTime]);
   return (
-    <div className="board-wrap">
+    <div className="board-wrap relative w-full aspect-[960/600] bg-[#111713]" dir="ltr">
       <div
         ref={mount}
-        className="phaser-mount"
+        className="phaser-mount absolute inset-0 [&_canvas]:block [&_canvas]:max-w-full [&_canvas]:max-h-full [&_canvas]:touch-none"
         role="img"
         aria-label={props.lang === 'ar' ? 'ساحة اللعبة' : 'Game arena'}
       />
       {!ready && (
-        <div className="board-loading">
-          <span className="spinner" />
+        <div className="board-loading absolute inset-0 flex items-center justify-center gap-2.5 bg-[#111713] text-xs text-lime">
+          <span className="spin w-6 h-6 rounded-full border-2 border-lime/30 border-t-lime" />
           {t.connecting}
         </div>
       )}
-      <div className="board-labels" aria-hidden="true">
+      <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
         {props.state.players
           .filter((p) => p.playing && p.alive)
           .map((p) => (
             <span
               key={p.id}
               ref={p.id === props.playerId ? localLabel : undefined}
-              className={p.id === props.playerId ? 'player-label local-player' : 'player-label'}
+              className={
+                p.id === props.playerId
+                  ? 'player-label local-player absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap flex flex-col items-center rounded-[5px] border border-[#ccf59e] bg-[#172019ed] px-1.5 text-[clamp(8px,0.85vw,11px)] font-extrabold leading-snug !text-[#f4ffdb] z-[1]'
+                  : 'player-label absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap flex flex-col items-center text-[clamp(7px,0.8vw,11px)] [text-shadow:0_2px_4px_#000]'
+              }
               style={{
                 left: p.id === props.playerId ? undefined : `${(X + p.x * T) / 9.6}%`,
                 top: p.id === props.playerId ? undefined : `${(Y + p.y * T - 48) / 6}%`,
@@ -631,7 +664,9 @@ export default function GameBoard(props: Props) {
               }}
             >
               {!props.settings.mute && p.emoji && p.emojiUntil > props.state.serverTime ? (
-                <b className="emoji-bubble">{p.emoji}</b>
+                <b className="emoji-bubble absolute bottom-full mb-2 rounded-lg bg-[#eff2e7] p-1 text-[22px] [text-shadow:none]">
+                  {p.emoji}
+                </b>
               ) : null}
               {p.id === props.playerId ? t.you : p.name}
             </span>
@@ -641,7 +676,7 @@ export default function GameBoard(props: Props) {
         feedback &&
         props.state.serverTime - feedback.at < 1200 && (
           <div
-            className="action-feedback"
+            className="action-feedback absolute top-[17%] left-1/2 -translate-x-1/2 pointer-events-none whitespace-nowrap rounded-lg border border-[#a694ca] bg-[#161923ed] px-3 py-1 text-[clamp(10px,1.2vw,16px)] font-bold text-[#fff2d3]"
             key={feedback.at}
             role="status"
             dir={props.lang === 'ar' ? 'rtl' : 'ltr'}
@@ -651,7 +686,9 @@ export default function GameBoard(props: Props) {
         )}
       {props.state.phase === 'playing' && props.state.game === 'batteries' && (
         <div
-          className="deposit-label"
+          className={`deposit-label absolute top-[85.5%] -translate-x-1/2 pointer-events-none text-[10px] font-bold ${
+            me?.carried.length ? 'rounded bg-lime px-2 py-0.5 text-[#152018]' : 'text-lime'
+          }`}
           style={{ left: `${(X + dock.x * T) / 9.6}%` }}
           data-loaded={!!me?.carried.length}
         >
@@ -662,26 +699,31 @@ export default function GameBoard(props: Props) {
         props.state.phase === 'playing' &&
         dock.remainingMs <= 2500 && (
           <div
-            className="deposit-label next-dock"
+            className="deposit-label absolute top-[85.5%] -translate-x-1/2 pointer-events-none whitespace-nowrap rounded bg-[#3f3528] px-1.5 text-[10px] font-bold text-[#ffe1a4]"
             style={{ left: `${(X + dock.nextX * T) / 9.6}%` }}
           >
             {t.nextDock} · {Math.ceil(dock.remainingMs / 1000)}
           </div>
         )}
       {props.state.phase === 'playing' && props.state.game === 'doors' && me && stage && canAct && (
-        <div className="clue-label" dir={props.lang === 'ar' ? 'rtl' : 'ltr'}>
+        <div
+          className="clue-label absolute top-1 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-lg border border-lime/40 bg-[#17211bee] px-3 py-1 text-[11px] text-[#b9c8a8]"
+          dir={props.lang === 'ar' ? 'rtl' : 'ltr'}
+        >
           {stage.clue === null ? t.rememberClue : t.clue}
-          {stage.clue !== null && <b>{SYMBOLS[stage.clue]}</b>}
+          {stage.clue !== null && <b className="text-[22px] leading-none text-lime">{SYMBOLS[stage.clue]}</b>}
           {props.state.vote?.selected === 1 &&
             props.state.serverTime - me.doorStageAt < CONFIG.doorSwapMs && (
               <small>⇄ {t.doorsMoving}</small>
             )}
-          <span dir="ltr">{me.doorStage + 1} / 3</span>
+          <span dir="ltr" className="font-mono text-[9px] text-muted">
+            {me.doorStage + 1} / 3
+          </span>
         </div>
       )}
-      <div className="touch-controls">
+      <div className="touch-controls hidden absolute inset-0 pointer-events-none">
         <div
-          className="joystick"
+          className="joystick absolute bottom-[9%] left-[3.5%] w-[86px] h-[86px] sm:w-[98px] sm:h-[98px] rounded-full border border-[#c7e5a060] bg-[#101b1466] pointer-events-auto touch-none grid place-items-center"
           role="group"
           aria-label={props.lang === 'ar' ? 'عصا الحركة' : 'Movement joystick'}
           onPointerDown={(e) => {
@@ -695,12 +737,17 @@ export default function GameBoard(props: Props) {
           onPointerCancel={release}
           onLostPointerCapture={release}
         >
-          <span style={{ transform: `translate(${stick.x}px,${stick.y}px)` }}>
+          <span
+            className="w-12 h-12 rounded-full border border-[#d1eab570] bg-[#cee6b533] grid place-items-center text-[#d1eab5] pointer-events-none"
+            style={{ transform: `translate(${stick.x}px,${stick.y}px)` }}
+          >
             <MoveUpRight size={22} />
           </span>
         </div>
         <button
-          className={`touch-dash ${dashAvailable ? 'available' : ''}`}
+          className={`touch-dash absolute bottom-[11%] right-[3.5%] w-[68px] h-[68px] sm:w-[74px] sm:h-[74px] rounded-full border-2 border-lime/50 bg-[#334e23cc] text-lime pointer-events-auto touch-none flex flex-col items-center justify-center ${
+            dashAvailable ? 'opacity-100 shadow-[0_0_24px_#b9f56d2a]' : 'opacity-50'
+          }`}
           disabled={!dashAvailable}
           onPointerDown={(e) => {
             e.preventDefault();
@@ -708,15 +755,22 @@ export default function GameBoard(props: Props) {
           }}
           aria-label={t.dash}
         >
-          <Zap size={27} />
-          <small>{canAct && !dashAvailable ? `${dashWait}s` : t.dash}</small>
-          {me && me.bonus > 0 && <b>+1</b>}
+          <Zap size={26} />
+          <small className="text-[9px] mt-0.5">{canAct && !dashAvailable ? `${dashWait}s` : t.dash}</small>
+          {me && me.bonus > 0 && (
+            <b className="absolute -right-1 -top-1 rounded-full bg-purple text-[#241a38] px-1.5 py-0.5 text-[10px]">
+              +1
+            </b>
+          )}
         </button>
       </div>
-      <div className="rotate-overlay">
+      <div
+        className="rotate-overlay hidden flex-col items-center justify-center gap-4 bg-[#101a13f5] p-9 text-center text-lime"
+        dir={props.lang === 'ar' ? 'rtl' : 'ltr'}
+      >
         <MoveUpRight size={38} />
-        <strong>{t.rotate}</strong>
-        <span>{t.rotateHint}</span>
+        <strong className="text-[26px]">{t.rotate}</strong>
+        <span className="text-[13px] leading-relaxed text-muted">{t.rotateHint}</span>
       </div>
     </div>
   );

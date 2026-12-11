@@ -23,8 +23,13 @@ function Platform({ x, y, falling = false }: { x: number; y: number; falling?: b
 
 export default function DashScene({ arabic }: { arabic: boolean }) {
   return (
-    <figure className="dash-scene">
-      <svg viewBox="0 0 520 355" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <figure className="dash-scene relative isolate m-0 overflow-hidden rounded-[26px_26px_10px_26px] border border-[#9683b4] bg-[#2e243d] -rotate-2 shadow-[inset_0_1px_0_#ffffff22,0_6px_0_#373044,0_7px_0_#766684,0_26px_56px_-18px_#000e]">
+      <svg
+        className="block w-full h-auto"
+        viewBox="0 0 520 355"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+      >
         <defs>
           <radialGradient id="arena-sky" cx=".66" cy=".37" r=".84">
             <stop stopColor="#604582" />
@@ -75,8 +80,13 @@ export default function DashScene({ arabic }: { arabic: boolean }) {
           </g>
         </g>
       </svg>
-      <figcaption dir={arabic ? 'rtl' : 'ltr'}>
-        <b dir="ltr">⚡ +1</b>
+      <figcaption
+        dir={arabic ? 'rtl' : 'ltr'}
+        className="absolute inset-x-[3.5%] bottom-[4%] flex items-center gap-2.5 rounded-xl border border-white/15 bg-[#12101dcc] backdrop-blur-md px-3 py-1.5 text-[clamp(10px,1vw,14px)] font-semibold text-[#f2e9fe]"
+      >
+        <b dir="ltr" className="rounded-md bg-lime px-2 py-0.5 text-[#172313] font-bold">
+          ⚡ +1
+        </b>
         {arabic
           ? 'صوّتّ مع الأقلية؟ ليك Dash إضافية.'
           : 'Voted with the minority? Get an extra dash.'}

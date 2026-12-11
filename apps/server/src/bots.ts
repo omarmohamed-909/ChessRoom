@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import {
   BATTERY_TRAPS,
   CONFIG,
-  SKINS,
+  FREE_SKINS,
   batteryDock,
   doorSymbols,
   makePlayer,
   normalize,
   seeded,
+  safeZone,
   trapPhase,
   type Player,
   type Point,
@@ -32,7 +33,7 @@ export function addBotToRoom(room: Room, now: number, lang: 'ar' | 'en' = 'ar'):
     pool.find((candidate) => !existingNames.has(candidate)) ||
     `${lang === 'ar' ? 'بوت' : 'Bot'} ${color + 1}`;
   const usedSkins = new Set(room.players.map((p) => p.skin));
-  const skin = SKINS.find((s) => !usedSkins.has(s)) || SKINS[color % SKINS.length];
+  const skin = FREE_SKINS.find((s) => !usedSkins.has(s)) || FREE_SKINS[color % FREE_SKINS.length];
   const bot = makePlayer(randomUUID(), name, color, skin, now, true);
   room.players.push(bot);
   return bot;
@@ -90,6 +91,15 @@ export function stepBots(
     }
 
     // Playing phase per mini-game
+    if (room.game === 'zone') {
+      const zone = safeZone(elapsed + 180 - bot.color * 120, room.vote!.selected);
+      const angle = elapsed / 700 + bot.color * Math.PI / 3;
+      steerTo(bot, {
+        x: zone.x + Math.cos(angle) * Math.min(0.24, zone.halfWidth * 0.3),
+        y: zone.y + Math.sin(angle) * Math.min(0.24, zone.halfHeight * 0.3),
+      }, now, 0.08);
+      continue;
+    }
     if (room.game === 'tiles') {
       const bucket = Math.floor(elapsed / 240);
       const rng = seeded(room.seed + room.round * 59 + bot.color * 41 + bucket);

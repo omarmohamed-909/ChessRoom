@@ -1,4 +1,20 @@
-import type { GameKind, Snapshot } from '../../../packages/shared/src/index.js';
+import type { GameKind, RewardSkin, Snapshot } from '../../../packages/shared/src/index.js';
+
+export function rankedMatch(result: Snapshot) {
+  const players = (result.players ?? []).filter((p) => p.playing);
+  return result.phase === 'finished' && !result.training && players.length >= 2 &&
+    players.every((p) => !p.bot) && result.history.length > 0 ? players : [];
+}
+
+export function earnedRewards(result: Snapshot, playerId: string): RewardSkin[] {
+  if (!rankedMatch(result).some((p) => p.id === playerId)) return [];
+  const entry = summarize(result, playerId);
+  if (entry?.rank !== 1) return [];
+  return entry.games.length >= 3 && result.history.every(({ standings }) => {
+    const winners = standings.filter((p) => p.rank === 1);
+    return winners.length === 1 && winners[0].id === playerId;
+  }) ? ['champion', 'eclipse'] : ['champion'];
+}
 
 export type HistoryEntry = {
   matchId: string;

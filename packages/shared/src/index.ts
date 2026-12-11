@@ -26,10 +26,33 @@ export const CONFIG = {
 } as const;
 export const COLORS = ['#b9ff66', '#ab9dff', '#ff9776', '#77ddff', '#ffce62', '#f599d8'];
 export const SYMBOLS = ['●', '◆', '▲', '★', '✚', '☾'];
-export const SKINS = ['classic', 'sprout', 'crown', 'headphones', 'ninja'] as const;
+export const LOBBY_MESSAGES = ['hello', 'readyUp', 'oneMinute', 'goodLuck', '🔥', '😂', '👋', '💚'] as const;
+export type LobbyMessage = (typeof LOBBY_MESSAGES)[number];
+export type LobbyChatEntry = { id: string; name: string; message: LobbyMessage };
+export const FREE_SKINS = ['classic', 'sprout', 'crown', 'headphones', 'ninja'] as const;
+export const REWARDS = {
+  champion: { color: '#ffb34d', achievement: 'firstWin' },
+  eclipse: { color: '#f18bff', achievement: 'sweep' },
+} as const;
+export const SKINS = [...FREE_SKINS, 'champion', 'eclipse'] as const;
 export type Skin = (typeof SKINS)[number];
-export type GameKind = 'tiles' | 'batteries' | 'doors';
-export const GAMES: GameKind[] = ['tiles', 'batteries', 'doors'];
+export type RewardSkin = keyof typeof REWARDS;
+export type LeaderboardEntry = { name: string; wins: number; points: number; matches: number; you: boolean };
+export const GAMES = ['tiles', 'batteries', 'doors', 'zone'] as const;
+export type GameKind = (typeof GAMES)[number];
+export const ZONE_DURATION = 30000;
+export const ZONE_GRACE = 1200;
+
+export function safeZone(elapsed: number, rule: 0 | 1) {
+  const progress = Math.min(1, Math.max(0, elapsed) / ZONE_DURATION);
+  const drift = Math.sin(progress * Math.PI * 5) * Math.min(1, progress * 5);
+  return {
+    x: 6 + (rule === 0 ? drift * 3.8 * progress : 0),
+    y: 4 + (rule === 1 ? drift * 2.5 * progress : 0),
+    halfWidth: 6 - progress * 5.4,
+    halfHeight: 4 - progress * 3.4,
+  };
+}
 export type Phase =
   'lobby' | 'vote' | 'reveal' | 'playing' | 'roundResults' | 'finished' | 'cancelled';
 export type Point = { x: number; y: number };
@@ -63,6 +86,7 @@ export type Player = Point & {
   inputAt: number;
   lastSeq: number;
   eliminatedAt: number | null;
+  outsideZoneSince?: number;
   carried: number[];
   doorStage: number;
   doorStageAt: number;
@@ -129,6 +153,8 @@ export type Room = {
   updatedAt: number;
   seed: number;
   training: boolean;
+  publicRoom?: boolean;
+  lobbyChat?: LobbyChatEntry[];
   practiceGapX?: number;
   playlist: GameKind[];
   game: GameKind;
@@ -173,7 +199,14 @@ export const commandSchema = z.discriminatedUnion('type', [
     name: nameSchema,
     skin: z.enum(SKINS),
   }),
+  z.object({
+    type: z.literal('quickMatch'),
+    id: z.string().uuid(),
+    name: nameSchema,
+    skin: z.enum(SKINS),
+  }),
   z.object({ type: z.literal('ready'), id: z.string().uuid(), ready: z.boolean() }),
+  z.object({ type: z.literal('lobbyChat'), id: z.string().uuid(), message: z.enum(LOBBY_MESSAGES) }),
   z.object({ type: z.literal('appearance'), id: z.string().uuid(), skin: z.enum(SKINS) }),
   z.object({ type: z.literal('start'), id: z.string().uuid() }),
   z.object({
@@ -199,7 +232,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('playlist'),
     id: z.string().uuid(),
-    playlist: z.array(z.enum(['tiles', 'batteries', 'doors'])).min(1).max(5),
+    playlist: z.array(z.enum(GAMES)).min(1).max(5),
   }),
 ]);
 export type Command = z.infer<typeof commandSchema>;

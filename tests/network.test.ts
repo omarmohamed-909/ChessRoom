@@ -257,6 +257,60 @@ describe('real Socket.IO sessions', () => {
     ).toBe('MATCH_ACTIVE');
     expect((await command(host.socket, { type: 'leave' })).ok).toBe(true);
   });
+  it('matches simultaneous guests in a public lobby and skips private and active rooms', async () => {
+    const privateHost = await guest();
+    const [a, b, newcomer] = await Promise.all([guest(), guest(), guest()]);
+    const skin = 'classic';
+    const quickMatch = (socket: Socket, name: string) =>
+      command(socket, { type: 'quickMatch', name, skin });
+    try {
+      const privateRoom = await command(privateHost.socket, { type: 'create', name: 'Private', skin });
+      const [first, second] = await Promise.all([quickMatch(a.socket, 'Ada'), quickMatch(b.socket, 'Sam')]);
+      expect(first.ok).toBe(true);
+      expect(second).toEqual(first);
+      expect(first.code).not.toBe(privateRoom.code);
+      await Promise.all([a, b].map(({ socket }) => command(socket, { type: 'ready', ready: true })));
+      const starts = await Promise.all([a, b].map(({ socket }) => command(socket, { type: 'start' })));
+      expect(starts.filter((ack) => ack.ok)).toHaveLength(1);
+      const next = await quickMatch(newcomer.socket, 'Jo');
+      expect(next.ok).toBe(true);
+      expect(next.code).not.toBe(first.code);
+    } finally {
+      await Promise.all([privateHost, a, b, newcomer].map(({ socket }) => command(socket, { type: 'leave' })));
+    }
+  });
+  it('ranks human matches and enforces achievement cosmetics at room admission', async () => {
+    const [winner, rival, outsider] = await Promise.all([guest(), guest(), guest()]);
+    const create = (socket: Socket, skin: string) => command(socket, { type: 'create', name: 'Ranked', skin });
+    expect((await create(winner.socket, 'eclipse')).error).toBe('SKIN_LOCKED');
+    const players = [
+      { id: winner.id, name: 'Champion', playing: true, score: 15 },
+      { id: rival.id, name: 'Rival', playing: true, score: 9 },
+    ];
+    const result = {
+      matchId: randomUUID(), code: 'ABC234', phase: 'finished', serverTime: Date.now(), players,
+      history: ['tiles', 'batteries', 'doors'].map((game) => ({
+        game, standings: [{ id: winner.id, rank: 1 }, { id: rival.id, rank: 2 }],
+      })),
+    } as Snapshot;
+    await server.store.save({
+      ...result, matchId: randomUUID(),
+      players: [{ ...result.players[0], id: outsider.id }, { ...result.players[1], bot: true }],
+    });
+    await server.store.save(result);
+    await server.store.save(result);
+    expect((await create(outsider.socket, 'champion')).error).toBe('SKIN_LOCKED');
+    const room = [...server.rooms.values()].find((r) => !r.training && r.players.length < CONFIG.maxPlayers)!;
+    expect(await command(winner.socket, {
+      type: 'join', code: room.code, name: 'Champion', skin: 'eclipse',
+    })).toMatchObject({ ok: true });
+    const response = await fetch(`${url}/api/history?leaderboard=1`, { headers: { Cookie: winner.cookie } });
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    expect(data.unlocked).toEqual(['champion', 'eclipse']);
+    expect(data.leaderboard[0]).toEqual({ name: 'Champion', wins: 1, points: 15, matches: 1, you: true });
+    await command(winner.socket, { type: 'leave' });
+  });
   it('drains active games before shutdown and rejects new admission', async () => {
     const actor = await guest();
     let drained = false;

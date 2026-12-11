@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Globe2, LoaderCircle, Volume2, VolumeX, X } from 'lucide-react';
+import { Globe2, LoaderCircle, Music, Volume2, VolumeX, X } from 'lucide-react';
 import { COLORS, SKINS, type Skin } from '@chaos/shared';
+import { playSfx, startArcadeMusic } from '../lib/audio';
 import { useConnection, serverUrl } from '../lib/client';
 import { errorText, gameText, words, type Lang } from '../lib/i18n';
 import Avatar from './Avatar';
@@ -11,6 +12,7 @@ import LobbyScreen from './screens/LobbyScreen';
 import MatchScreen from './screens/MatchScreen';
 import ResultsScreen from './screens/ResultsScreen';
 import ModalDialog, { type Modal } from './screens/ModalDialog';
+import InstallGame from './InstallGame';
 
 const defaults: Settings = { sound: true, music: false, motion: false, mute: false };
 
@@ -79,7 +81,7 @@ export default function App() {
   useEffect(() => {
     if (state) {
       history.replaceState(null, '', `/room/${state.code}`);
-      setModal((m) => (m === 'create' || m === 'join' ? null : m));
+      setModal((m) => (m === 'create' || m === 'join' || m === 'quickMatch' ? null : m));
     }
   }, [state?.code]);
 
@@ -107,42 +109,44 @@ export default function App() {
 
   useEffect(() => {
     if (state?.phase !== lastPhase.current) {
+      const prev = lastPhase.current;
       lastPhase.current = state?.phase || '';
-      if (settings.sound && state && ['reveal', 'finished', 'roundResults'].includes(state.phase))
-        import('./GameBoard').then((m) => m.tone(state.phase === 'finished' ? 880 : 520, 0.2));
+      if (settings.sound && state && prev !== '') {
+        if (state.phase === 'reveal') playSfx('reveal');
+        else if (state.phase === 'playing') playSfx('roundStart');
+        else if (state.phase === 'roundResults') playSfx('roundEnd');
+        else if (state.phase === 'finished') playSfx('fanfare');
+      }
     }
   }, [state?.phase, settings.sound]);
 
   useEffect(() => {
-    if (!settings.music || !state || !['vote', 'playing'].includes(state.phase)) return;
-    const notes = [220, 277, 330, 277];
-    let i = 0;
-    const timer = setInterval(() => {
-      import('./GameBoard').then((m) => m.tone(notes[i++ % 4], 0.5, 0.008));
-    }, 1200);
-    return () => clearInterval(timer);
-  }, [settings.music, state?.phase]);
+    if (!settings.music || !state || !['lobby', 'vote', 'playing'].includes(state.phase)) return;
+    return startArcadeMusic({ phase: state.phase, game: state.game });
+  }, [settings.music, state?.phase, state?.game]);
 
   async function command(data: Record<string, unknown>, silent = false) {
     const ack = await connection.send(data);
     if (!ack.ok && !silent) setError(errorText(ack.error || '', lang));
+    if (ack.ok && settings.sound) {
+      if (data.type === 'ready') playSfx(data.ready ? 'ready' : 'click');
+      else if (data.type === 'addBot' || data.type === 'playlist') playSfx('click');
+      else if (data.type === 'emoji' && !settings.mute) playSfx('emoji');
+    }
     return ack;
   }
 
-  async function enter(type: 'create' | 'join', training = false) {
+  async function enter(type: 'create' | 'join' | 'quickMatch', training = false) {
     setBusy(true);
     setError('');
     try {
-      const ack = await command(
-        type === 'create'
-          ? { type, name: name.trim() || (lang === 'ar' ? 'لاعب' : 'Player'), skin, training }
-          : {
-              type,
-              name: name.trim() || (lang === 'ar' ? 'لاعب' : 'Player'),
-              skin,
-              code: code.trim().toUpperCase(),
-            },
-      );
+      const player = { name: name.trim() || (lang === 'ar' ? 'لاعب' : 'Player'), skin };
+      const ack = await command({
+        type,
+        ...player,
+        ...(type === 'join' && { code: code.trim().toUpperCase() }),
+        ...(type === 'create' && { training }),
+      });
       if (ack.ok) {
         setModal(null);
         if (training) await command({ type: 'start' });
@@ -173,8 +177,8 @@ export default function App() {
   }
 
   async function saveSkin(value: Skin) {
+    if (state && !(await command({ type: 'appearance', skin: value })).ok) return;
     setSkin(value);
-    if (state) await command({ type: 'appearance', skin: value });
     if (identity?.storage === 'mongo') {
       try {
         const response = await fetch(`${serverUrl()}/api/skin`, {
@@ -221,13 +225,32 @@ export default function App() {
     remaining = state ? Math.max(0, Math.ceil((state.endsAt - clock) / 1000)) : 0;
   const waiting = state && ['lobby'].includes(state.phase),
     results = state && ['finished', 'cancelled'].includes(state.phase);
+  const lastTick = useRef(-1);
+
+  useEffect(() => {
+    if (
+      !settings.sound ||
+      !state ||
+      !['vote', 'playing'].includes(state.phase) ||
+      remaining < 1 ||
+      remaining > 3
+    ) {
+      lastTick.current = -1;
+      return;
+    }
+    if (lastTick.current !== remaining) {
+      lastTick.current = remaining;
+      playSfx(remaining === 1 ? 'countdownFinal' : 'countdown');
+    }
+  }, [remaining, state?.phase, settings.sound]);
 
   return (
-    <div className="app-shell">
-      <header className="header">
+    <div className="app-shell min-h-screen max-w-[1600px] mx-auto px-[5%] sm:px-[5.4%] overflow-x-clip">
+      <header className="header h-[72px] sm:h-[clamp(74px,6.3vw,92px)] flex items-center justify-between gap-4 sm:gap-6 border-b border-white/10">
         <a
           href="/"
-          className="brand"
+          className="flex items-center gap-2.5 font-display text-[14px] sm:text-[16px] font-black leading-[1.05] tracking-wider"
+          dir="ltr"
           onClick={(e) => {
             if (state) {
               e.preventDefault();
@@ -236,35 +259,50 @@ export default function App() {
           }}
           aria-label="CHAOS ROOM"
         >
-          <span className="brand-mark">
-            <i />
-            <i />
-            <i />
-            <i />
+          <span className="grid grid-cols-2 gap-[3px] -rotate-9 drop-shadow-[0_0_12px_#c6fa6e33]">
+            <i className="w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-[5px_5px_2px_5px] bg-lime" />
+            <i className="w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-[5px_5px_2px_5px] bg-lime rotate-90" />
+            <i className="w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-[5px_5px_2px_5px] bg-lime -rotate-90" />
+            <i className="w-[11px] h-[11px] sm:w-[13px] sm:h-[13px] rounded-[5px_5px_2px_5px] bg-lime rotate-180" />
           </span>
           <span>
             CHAOS
-            <span className="brand-room">
-              ROOM<span className="brand-dot">.</span>
+            <span className="block text-[16px] sm:text-[18px] tracking-[2px]">
+              ROOM<span className="text-lime">.</span>
             </span>
           </span>
         </a>
+
         <nav
-          className="nav-links"
+          className="nav-links hidden sm:flex items-center gap-2 text-[13px] text-[#b5bdae]"
           aria-label={lang === 'ar' ? 'القائمة الرئيسية' : 'Main navigation'}
         >
-          <button onClick={() => setModal('help')}>
+          <button
+            className="px-3.5 py-1.5 rounded-full hover:bg-white/10 hover:text-ink transition"
+            onClick={() => setModal('help')}
+          >
             {lang === 'ar' ? 'إزاي تلعب؟' : 'How to play'}
           </button>
-          <button onClick={() => setModal('wardrobe')}>
-            {t.wardrobe}
-            <span className="nav-new">{lang === 'ar' ? 'جديد' : 'NEW'}</span>
-          </button>
-          <button onClick={() => setModal('stats')}>{t.stats}</button>
-        </nav>
-        <div className="header-actions">
           <button
-            className="icon-button lang-button"
+            className="px-3.5 py-1.5 rounded-full hover:bg-white/10 hover:text-ink transition"
+            onClick={() => setModal('wardrobe')}
+          >
+            {t.wardrobe}
+            <span className="ms-2 rounded-md border border-lime/30 bg-lime/15 px-1.5 py-0.5 text-[9px] font-semibold text-lime">
+              {lang === 'ar' ? 'جديد' : 'NEW'}
+            </span>
+          </button>
+          <button
+            className="px-3.5 py-1.5 rounded-full hover:bg-white/10 hover:text-ink transition"
+            onClick={() => setModal('stats')}
+          >
+            {t.stats}
+          </button>
+        </nav>
+
+        <div className="flex items-center gap-2.5 sm:gap-3.5">
+          <button
+            className="inline-flex items-center justify-center gap-1.5 h-[34px] px-2.5 rounded-lg border border-white/15 bg-white/5 text-xs text-[#cfd4e0] hover:bg-white/10 hover:text-white transition"
             onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
             aria-label="Switch language"
           >
@@ -272,7 +310,19 @@ export default function App() {
             <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
           </button>
           <button
-            className="icon-button sound-button"
+            className={`hidden sm:inline-flex items-center justify-center w-[34px] h-[34px] rounded-lg border transition ${
+              settings.music
+                ? 'text-lime bg-lime/15 border-lime/40'
+                : 'text-[#b9c1b3] border-transparent hover:bg-white/10 hover:border-white/15 hover:text-white'
+            }`}
+            onClick={() => setSettings((s) => ({ ...s, music: !s.music }))}
+            aria-label={t.music}
+            aria-pressed={settings.music}
+          >
+            <Music size={18} />
+          </button>
+          <button
+            className="inline-flex items-center justify-center w-[34px] h-[34px] rounded-lg border border-transparent text-[#b9c1b3] hover:bg-white/10 hover:border-white/15 hover:text-white transition"
             onClick={() => setSettings((s) => ({ ...s, sound: !s.sound }))}
             aria-label={t.sound}
             aria-pressed={settings.sound}
@@ -280,7 +330,7 @@ export default function App() {
             {settings.sound ? <Volume2 size={19} /> : <VolumeX size={19} />}
           </button>
           <button
-            className="profile-button"
+            className="w-[38px] h-[38px] rounded-full border border-lime/45 bg-[radial-gradient(circle_at_50%_35%,#2b3526,#171c19)] shadow-[0_0_18px_#c6fa6e1c] flex items-center justify-center overflow-hidden [&_svg]:mt-0.5"
             onClick={() => setModal('account')}
             aria-label={t.account}
           >
@@ -290,19 +340,31 @@ export default function App() {
       </header>
 
       {error && (
-        <div role="alert" className="toast">
-          <span>{error}</span>
-          <button className="icon-button" aria-label={t.close} onClick={() => setError('')}>
+        <div
+          role="alert"
+          className="fixed z-50 top-4 left-1/2 -translate-x-1/2 flex items-center gap-4 rounded-xl border border-[#8d6546] bg-[#3b2e21] px-4 py-2.5 text-xs leading-relaxed shadow-2xl max-w-[min(600px,92vw)]"
+        >
+          <span className="break-words">{error}</span>
+          <button
+            className="inline-flex items-center justify-center w-7 h-7 rounded-lg hover:bg-white/10"
+            aria-label={t.close}
+            onClick={() => setError('')}
+          >
             <X size={17} />
           </button>
         </div>
       )}
 
       {connection.connection !== 'online' && state && (
-        <div role="status" className="connection-banner">
+        <div
+          role="status"
+          className="flex items-center justify-center gap-2.5 py-2.5 px-3 text-xs text-[#edc88a] bg-[#51401a50] rounded-b-xl"
+        >
           <LoaderCircle size={16} className="spin" />
           {t[connection.connection]}
-          <button onClick={connection.retry}>{t.retry}</button>
+          <button className="underline font-semibold" onClick={connection.retry}>
+            {t.retry}
+          </button>
         </div>
       )}
 
@@ -315,6 +377,10 @@ export default function App() {
           connection={connection.connection}
           onCreate={() => setModal('create')}
           onJoin={() => setModal('join')}
+          onQuickMatch={() => {
+            if (name.trim()) void enter('quickMatch');
+            else setModal('quickMatch');
+          }}
           onHelp={() => setModal('help')}
           onTraining={() => {
             if (!name) setName(lang === 'ar' ? 'لاعب' : 'Player');
@@ -335,6 +401,7 @@ export default function App() {
           leave={leave}
           invite={invite}
           copied={copied}
+          mute={settings.mute}
         />
       )}
 
@@ -374,28 +441,49 @@ export default function App() {
         />
       )}
 
-      <footer className="footer">
-        <span>
-          <span className="footer-logo">CHAOS ROOM.</span>
+      <footer className="footer flex flex-wrap items-center justify-between gap-5 py-6 border-t border-white/10 text-[10px] text-muted">
+        <InstallGame lang={lang} />
+        <span className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
+          <span className="font-display font-extrabold text-[11px] tracking-wider text-[#c5ced8]" dir="ltr">
+            CHAOS ROOM.
+          </span>
           <span>
             {lang === 'ar'
               ? 'الخناقة الوحيدة اللي آخرها ريماتش.'
               : 'A little rivalry. A lot of rematches.'}
           </span>
         </span>
-        <div>
-          <button onClick={() => setModal('help')}>{t.help}</button>
-          <button onClick={() => setModal('settings')}>{t.settings}</button>
-          <a href="/privacy">{t.privacy}</a>
-          <a href="/terms">{t.terms}</a>
+        <div className="flex flex-wrap items-center gap-4">
+          <button className="hover:text-ink transition" onClick={() => setModal('help')}>
+            {t.help}
+          </button>
+          <button className="hover:text-ink transition" onClick={() => setModal('settings')}>
+            {t.settings}
+          </button>
+          <a className="hover:text-ink transition" href="/privacy">
+            {t.privacy}
+          </a>
+          <a className="hover:text-ink transition" href="/terms">
+            {t.terms}
+          </a>
           <button
-            className={`server-status status-${connection.connection}`}
+            className={`server-status status-${connection.connection} inline-flex items-center gap-1.5 hover:text-ink transition`}
             onClick={connection.retry}
           >
-            <i />
+            <i
+              className={`w-1.5 h-1.5 rounded-full ${
+                connection.connection === 'online'
+                  ? 'bg-lime'
+                  : connection.connection === 'offline'
+                    ? 'bg-orange'
+                    : 'bg-[#f2b570]'
+              }`}
+            />
             {t[connection.connection]}
           </button>
-          <small>v0.2 · BETA</small>
+          <small className="font-mono text-[9px] text-[#6d7485]" dir="ltr">
+            v0.2 · BETA
+          </small>
         </div>
       </footer>
 

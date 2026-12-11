@@ -1,7 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
 import {
-  Check,
   Copy,
   Keyboard,
   LoaderCircle,
@@ -20,7 +19,7 @@ import type { RoomProps } from './types';
 const GameBoard = dynamic(() => import('../GameBoard'), {
   ssr: false,
   loading: () => (
-    <div className="board-loading">
+    <div className="absolute inset-0 flex items-center justify-center gap-2.5 bg-[#111713] text-xs text-lime">
       <LoaderCircle className="spin" />
     </div>
   ),
@@ -43,7 +42,6 @@ export default function MatchScreen({
   command,
   leave,
   invite,
-  copied,
   socket,
   settings,
   clock,
@@ -57,67 +55,91 @@ export default function MatchScreen({
     state.phase === 'vote'
       ? state.players.filter((p) => p.playing && p.eligible && p.connected)
       : [];
+  const totalRounds = state.playlist?.length || 3;
 
   return (
-    <main className="match-page" data-arena={state.game}>
-      <div className="match-top">
-        <div>
-          <div className="round-kicker-row">
-            <span className="section-kicker">
-              {t.round} 0{state.round + 1} / 0{state.playlist?.length || 3}
+    <main className="match-page py-5 sm:py-7" data-arena={state.game}>
+      <div className="match-top flex items-center justify-between gap-2.5 sm:gap-4 mb-4 sm:mb-5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
+            <span className="section-kicker font-mono text-[9px] sm:text-[10px] font-semibold tracking-wider text-[var(--arena-accent)]">
+              {t.round} 0{state.round + 1} / 0{totalRounds}
             </span>
-            <span className="round-pips" aria-hidden="true">
-              {Array.from({ length: state.playlist?.length || 3 }, (_, i) => (
+            <span className="inline-flex gap-1" aria-hidden="true">
+              {Array.from({ length: totalRounds }, (_, i) => (
                 <i
                   key={i}
-                  className={i < state.round ? 'done' : i === state.round ? 'active' : undefined}
+                  className={`h-1 rounded-full ${
+                    i === state.round
+                      ? 'w-5 bg-[var(--arena-accent)] shadow-[0_0_10px_var(--arena-accent)]'
+                      : i < state.round
+                        ? 'w-3.5 bg-[var(--arena-accent)] opacity-55'
+                        : 'w-3.5 bg-white/20'
+                  }`}
                 />
               ))}
             </span>
           </div>
-          <h1>{games[state.game].title}</h1>
+          <h1 className="mt-1.5 text-[20px] sm:text-[28px] font-extrabold tracking-tight">
+            {games[state.game].title}
+          </h1>
           {state.phase === 'playing' && state.vote && (
-            <p className="active-rule">
+            <p className="mt-1 text-[clamp(10px,1vw,13px)] leading-snug text-[var(--arena-accent)]">
               {t.roundRule} · {games[state.game].rules[state.vote.selected]}
             </p>
           )}
         </div>
-        <div className={`phase-timer phase-${state.phase}`}>
-          <span>{t[state.phase as 'vote' | 'playing' | 'reveal' | 'roundResults']}</span>
+
+        <div className="flex items-center gap-2.5 sm:gap-4 rounded-xl border border-[var(--arena-accent)] bg-[#141720cc] px-3 sm:px-4 py-1.5 text-lime shadow-[inset_0_1px_0_#ffffff14,0_8px_20px_#00000033]">
+          <span className="text-[10px] sm:text-xs max-w-[85px] sm:max-w-none leading-tight">
+            {t[state.phase as 'vote' | 'playing' | 'reveal' | 'roundResults']}
+          </span>
           <strong
+            dir="ltr"
             key={state.phase === 'vote' && remaining <= 3 ? remaining : 'clock'}
-            className={state.phase === 'vote' && remaining <= 3 ? 'final-tick' : undefined}
+            className={`font-display text-[21px] sm:text-[28px] min-w-[42px] sm:min-w-[52px] tabular-nums ${
+              state.phase === 'vote' && remaining <= 3 ? 'final-tick text-[#ffbf86]' : ''
+            }`}
           >
             {remaining.toString().padStart(2, '0')}
-            <small>s</small>
+            <small className="text-xs text-muted ms-1">s</small>
           </strong>
         </div>
-        <div className="match-actions">
-          <button className="icon-button" onClick={onOpenSettings} aria-label={t.settings}>
-            <Settings2 size={21} />
+
+        <div className="flex items-center gap-1 sm:gap-2">
+          <button
+            className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg text-muted hover:bg-white/10 hover:text-ink transition"
+            onClick={onOpenSettings}
+            aria-label={t.settings}
+          >
+            <Settings2 size={20} />
           </button>
-          <button className="icon-button" onClick={() => void leave()} aria-label={t.leave}>
-            <LogOut size={20} />
+          <button
+            className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg text-muted hover:bg-white/10 hover:text-ink transition"
+            onClick={() => void leave()}
+            aria-label={t.leave}
+          >
+            <LogOut size={19} />
           </button>
         </div>
       </div>
 
-      <div className="match-layout">
-        <section className="arena-panel">
-          <div className="arena-message">
+      <div className="match-layout grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_210px] lg:grid-cols-[minmax(0,1fr)_235px] gap-4">
+        <section className="arena-panel relative overflow-hidden self-start rounded-[17px] border border-[color-mix(in_srgb,var(--arena-accent)_42%,#171721)] bg-[#151e17] shadow-[0_14px_44px_#00000055]">
+          <div className="arena-message flex items-center justify-center gap-2 px-3 py-2.5 sm:py-3.5 min-h-[42px] sm:min-h-[47px] border-b border-white/10 bg-[linear-gradient(115deg,var(--arena-panel),#191c25)] text-[10px] sm:text-xs text-[#f3ebf7]">
             {state.phase === 'vote' ? (
               <>
-                <span className="live-dot" />
+                <span className="w-1.5 h-1.5 rounded-full bg-lime shadow-[0_0_0_4px_#c6fa6e1f,0_0_10px_#c6fa6e99] shrink-0" />
                 {activePlayer ? t.chooseZone : t.nextMatch}
                 {activePlayer && (
-                  <b className="vote-readout" role="status">
+                  <b className="vote-readout shrink-0 text-ink border-s border-white/15 ps-2.5" role="status">
                     {t.yourVote} · {zone === null ? t.noVote : zone === 0 ? 'A' : 'B'}
                   </b>
                 )}
               </>
             ) : state.phase === 'reveal' ? (
               <>
-                <Zap size={17} />
+                <Zap size={17} className="text-lime" />
                 {state.vote?.counts.every((count) => count === 0)
                   ? t.emptyVote
                   : state.vote?.tied
@@ -126,11 +148,14 @@ export default function MatchScreen({
               </>
             ) : (
               <>
-                <Radio size={16} />
+                <Radio size={16} className="text-[var(--arena-accent)]" />
                 {state.phase === 'playing' &&
                 state.game === 'doors' &&
                 activePlayer?.finishedAt != null
                   ? t.doorsDone
+                  : state.phase === 'playing' && state.game === 'zone' &&
+                      activePlayer?.outsideZoneSince !== undefined
+                    ? (lang === 'ar' ? 'ارجع للمنطقة الآمنة بسرعة!' : 'Get back inside the safe zone!')
                   : state.practiceGapX !== undefined &&
                       state.phase === 'playing' &&
                       activePlayer &&
@@ -140,7 +165,7 @@ export default function MatchScreen({
                     ? t.firstJump
                     : games[state.game].goal}
                 {state.phase === 'playing' && state.game === 'batteries' && activePlayer && (
-                  <b className="vote-readout">
+                  <b className="vote-readout shrink-0 text-ink border-s border-white/15 ps-2.5">
                     {t.carrying} {activePlayer.carried.length}/3
                   </b>
                 )}
@@ -149,22 +174,35 @@ export default function MatchScreen({
           </div>
 
           {state.phase === 'vote' && (
-            <div className="vote-labels">
+            <div className="vote-labels absolute top-[22%] sm:top-[24%] inset-x-0 z-[2] flex justify-around pointer-events-none" dir="ltr">
               {([0, 1] as const).map((side) => {
                 const count = voters.filter((p) => voteZone(p) === side).length;
+                const selected = zone === side;
                 return (
-                  <div key={side} data-selected={zone === side} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                    <span>{side === 0 ? 'A' : 'B'}</span>
-                    {games[state.game].rules[side]}
+                  <div
+                    key={side}
+                    data-selected={selected}
+                    dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                    className={`relative overflow-hidden w-[40%] sm:w-[36%] rounded-xl border p-2 sm:p-2.5 flex items-center gap-2 text-[clamp(8px,1vw,13px)] backdrop-blur-md shadow-[0_10px_26px_#00000055] transition duration-200 ${
+                      side === 0
+                        ? 'text-[#d9ebbf] border-lime/45'
+                        : 'text-[#d8cbee] border-purple/45'
+                    } ${selected ? 'outline-2 outline-current bg-[#1a1e2bf5] scale-[1.03]' : 'bg-[#131620e0]'}`}
+                  >
+                    <span className="font-mono text-[10px] rounded border border-current/45 px-1.5 py-0.5 shrink-0">
+                      {side === 0 ? 'A' : 'B'}
+                      {selected ? ' ✓' : ''}
+                    </span>
+                    <span className="truncate">{games[state.game].rules[side]}</span>
                     <b
-                      className="vote-count"
+                      className="vote-count ms-auto font-mono tabular-nums"
                       aria-label={lang === 'ar' ? `عدد الأصوات ${count}` : `Votes: ${count}`}
                     >
                       {count}
                     </b>
                     <i
-                      className="vote-fill"
                       aria-hidden="true"
+                      className="absolute inset-s-0 bottom-0 h-[3px] bg-current transition-[width] duration-150"
                       style={{ width: `${(100 * count) / Math.max(1, voters.length)}%` }}
                     />
                   </div>
@@ -194,15 +232,48 @@ export default function MatchScreen({
           />
 
           {state.phase === 'reveal' && (
-            <div className="reveal-overlay" data-choice={state.vote!.selected}>
-              <span>{t.reveal}</span>
-              <h2>{games[state.game].rules[state.vote!.selected]}</h2>
-              <div>
-                <b>A {state.vote!.counts[0]}</b>
-                <b>B {state.vote!.counts[1]}</b>
+            <div
+              className={`reveal-overlay absolute inset-x-0 top-[42px] sm:top-[47px] bottom-[38px] sm:bottom-[45px] z-[4] isolate overflow-hidden flex flex-col items-center justify-center p-5 text-center backdrop-blur-sm ${
+                state.vote!.selected === 1
+                  ? 'bg-[radial-gradient(ellipse_at_center,#292036f2_8%,#272033cf_40%,#14131940_78%)]'
+                  : 'bg-[radial-gradient(ellipse_at_center,#192314f2_8%,#182411cf_40%,#10131840_78%)]'
+              }`}
+              data-choice={state.vote!.selected}
+            >
+              <i
+                aria-hidden="true"
+                className="reveal-ring absolute -z-10 w-[48%] aspect-square rounded-full border-2 border-[#eee9ff30]"
+              />
+              <span className="text-xs tracking-wider text-[#b7c5a3]">{t.reveal}</span>
+              <h2
+                className={`text-[22px] sm:text-[30px] font-bold my-3.5 ${
+                  state.vote!.selected === 1 ? 'text-[#d6bcff]' : 'text-lime'
+                }`}
+              >
+                {games[state.game].rules[state.vote!.selected]}
+              </h2>
+              <div className="flex gap-4 font-mono" dir="ltr">
+                <b
+                  className={`rounded-lg px-4 py-2 text-lime ${
+                    state.vote!.selected === 0
+                      ? 'border-2 border-lime bg-white/12'
+                      : 'border border-lime/40'
+                  }`}
+                >
+                  A {state.vote!.counts[0]}
+                </b>
+                <b
+                  className={`rounded-lg px-4 py-2 text-purple ${
+                    state.vote!.selected === 1
+                      ? 'border-2 border-purple bg-white/12'
+                      : 'border border-purple/40'
+                  }`}
+                >
+                  B {state.vote!.counts[1]}
+                </b>
               </div>
               {player?.bonus ? (
-                <p>
+                <p className="mt-4 flex items-center gap-2 text-[13px] text-[#dec2ff]">
                   <Zap size={20} />
                   {t.bonus} +1
                 </p>
@@ -211,64 +282,80 @@ export default function MatchScreen({
           )}
 
           {state.phase === 'roundResults' && (
-            <div className="round-overlay">
-              <Trophy size={36} />
-              <h2>{t.roundResults}</h2>
-              {player?.feedback?.kind === 'fellThrough' && <small>{t.fellThrough}</small>}
+            <div className="round-overlay absolute inset-x-0 top-[42px] sm:top-[47px] bottom-[38px] sm:bottom-[45px] z-[4] flex flex-col items-center justify-center bg-[#101b14ee] backdrop-blur-sm p-4">
+              <Trophy size={34} className="hidden sm:block text-[#e4c67e] mb-2" />
+              <h2 className="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">{t.roundResults}</h2>
+              {player?.feedback?.kind === 'fellThrough' && (
+                <small className="mb-2 text-xs text-orange">{t.fellThrough}</small>
+              )}
               {state.history.at(-1)?.standings.map((p) => (
-                <div key={p.id}>
-                  <b>#{p.rank}</b>
+                <div
+                  key={p.id}
+                  className="flex items-center gap-5 min-w-[75%] sm:min-w-[50%] py-2 px-2.5 border-b border-white/10 text-xs sm:text-[13px]"
+                >
+                  <b className="font-mono text-muted">#{p.rank}</b>
                   <span>{p.name}</span>
-                  <strong>+{p.points}</strong>
+                  <strong className="ms-auto font-mono text-lime">+{p.points}</strong>
                 </div>
               ))}
             </div>
           )}
 
           {player && (!player.playing || !player.alive) && state.phase === 'playing' && (
-            <div className="spectator-label">
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-[2] whitespace-nowrap rounded-lg border border-lime/40 bg-[#121c13e6] px-4 py-2.5 text-xs">
               {player.playing && player.eligible ? t.spectating : t.nextMatch}
             </div>
           )}
 
-          <div className="arena-footer">
-            <span>
-              <Keyboard size={16} />
+          <div className="flex items-center justify-between gap-2.5 min-h-[36px] sm:min-h-[45px] px-3 sm:px-4 py-2 border-t border-white/10 bg-[linear-gradient(115deg,var(--arena-panel),#191c25)] text-[9px] sm:text-[10px] text-[#f3ebf7]">
+            <span className="controls-hint flex items-center gap-1.5 text-muted">
+              <Keyboard size={15} />
               {t.controls}
             </span>
-            <div className="dash-status">
-              <Zap size={16} />
+            <div className="dash-status ms-auto flex items-center gap-1.5 text-[10px] text-[#d6e5c3]">
+              <Zap size={15} className="text-lime" />
               {t.dash}
-              <b>
+              <b className="font-mono rounded border border-lime/35 px-2 py-0.5 text-lime">
                 {player && clock >= player.dashReadyAt
                   ? t.dashReady
                   : Math.max(0, Math.ceil(((player?.dashReadyAt || 0) - clock) / 1000)) + 's'}
               </b>
-              {player?.bonus ? <span>+1 {t.bonus}</span> : null}
+              {player?.bonus ? <span className="text-[#e0c6fa]">+1 {t.bonus}</span> : null}
             </div>
           </div>
         </section>
 
-        <aside className="score-panel">
-          <h3>
+        <aside className="score-panel glass-panel rounded-[17px] p-3 sm:p-4 self-start flex flex-wrap md:block items-center gap-2">
+          <h3 className="w-full flex items-center justify-between text-[13px] font-bold mb-1 md:mb-3.5">
             {t.players}
-            <span>{state.players.length}/6</span>
+            <span className="font-mono text-[10px] text-muted">{state.players.length}/6</span>
           </h3>
+
           {[...state.players]
             .sort((a, b) => b.score - a.score)
             .map((p) => (
               <div
                 key={p.id}
-                className={`score-player ${p.id === identity?.id ? 'is-you' : ''} ${!p.alive ? 'is-out' : ''}`}
+                className={`flex-1 min-w-[105px] md:min-w-0 flex items-center gap-2 py-1.5 md:py-2 px-1.5 md:border-b md:border-white/10 ${
+                  p.id === identity?.id
+                    ? 'rounded-lg bg-gradient-to-r from-lime/12 to-transparent border-s-2 border-s-lime ps-2'
+                    : ''
+                } ${!p.alive ? 'opacity-55' : ''}`}
               >
-                <Avatar color={COLORS[p.color]} skin={p.skin} size={47} />
-                <div>
-                  <strong>
+                <div className="[&_svg]:w-[32px] [&_svg]:h-[35px] md:[&_svg]:w-[44px] md:[&_svg]:h-[44px]">
+                  <Avatar color={COLORS[p.color]} skin={p.skin} size={44} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <strong className="block truncate text-[10px]">
                     {p.name}
-                    {p.id === identity?.id && <small> {t.you}</small>}
-                    {p.bot && <em className="bot-pill">{t.botTag}</em>}
+                    {p.id === identity?.id && <small className="text-[8px] text-lime"> {t.you}</small>}
+                    {p.bot && (
+                      <em className="not-italic ms-1 rounded-full border border-purple/40 bg-purple/15 px-1.5 py-0.5 text-[8px] font-bold text-purple">
+                        {t.botTag}
+                      </em>
+                    )}
                   </strong>
-                  <span>
+                  <span className="block text-[8px] text-muted mt-1">
                     {!p.connected
                       ? t.disconnected
                       : state.game === 'batteries'
@@ -280,16 +367,22 @@ export default function MatchScreen({
                             : '—'}
                   </span>
                 </div>
-                <b>{p.score}</b>
+                <b className="font-mono text-[15px] md:text-[17px] font-normal text-[#d8e6c8] tabular-nums">
+                  {p.score}
+                </b>
               </div>
             ))}
-          <div className="reactions">
-            <span>{lang === 'ar' ? 'قولها بإيموجي' : 'Say it with a reaction'}</span>
-            <div>
+
+          <div className="w-full md:w-auto pt-2 md:pt-5 border-t md:border-t-0 border-white/10 flex md:block justify-center">
+            <span className="hidden md:block text-[9px] text-muted mb-2.5">
+              {lang === 'ar' ? 'قولها بإيموجي' : 'Say it with a reaction'}
+            </span>
+            <div className="flex md:grid md:grid-cols-3 gap-2">
               {['🔥', '😂', '💚', '👀', '😎', '💀'].map((emoji) => (
                 <button
                   key={emoji}
                   aria-label={emoji}
+                  className="text-lg sm:text-xl rounded-xl border border-white/12 bg-[#0f1219] p-1.5 sm:p-2 hover:bg-[#252b3b] hover:border-white/25 transition"
                   onClick={() => void command({ type: 'emoji', emoji }, true)}
                 >
                   {emoji}
@@ -297,11 +390,18 @@ export default function MatchScreen({
               ))}
             </div>
           </div>
-          <div className="room-mini-code">
+
+          <div className="hidden md:flex items-center justify-between gap-2 mt-5 pt-3.5 border-t border-white/10 text-[9px] text-muted">
             <span>{t.code}</span>
-            <b>{state.code}</b>
-            <button aria-label={copied ? t.copied : t.invite} onClick={() => void invite()}>
-              {copied ? <Check size={14} /> : <Copy size={14} />}
+            <b className="font-mono text-[11px] tracking-[2px] text-[#cfd8c4]" dir="ltr">
+              {state.code}
+            </b>
+            <button
+              className="text-muted hover:text-ink transition"
+              aria-label={t.invite}
+              onClick={() => void invite()}
+            >
+              <Copy size={14} />
             </button>
           </div>
         </aside>

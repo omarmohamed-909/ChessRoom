@@ -15,8 +15,9 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { COLORS, CONFIG, GAMES, type GameKind } from '@chaos/shared';
+import { COLORS, CONFIG, GAMES, ZONE_DURATION, type GameKind } from '@chaos/shared';
 import Avatar from '../Avatar';
+import LobbyChat from './LobbyChat';
 import type { RoomProps } from './types';
 
 export default function LobbyScreen({
@@ -30,7 +31,8 @@ export default function LobbyScreen({
   leave,
   invite,
   copied,
-}: RoomProps) {
+  mute,
+}: RoomProps & { mute: boolean }) {
   const player = state.players.find((p) => p.id === identity?.id);
   const connected = state.players.filter((p) => p.connected).length;
   const allReady = !state.players.some((p) => p.connected && !p.ready);
@@ -76,7 +78,7 @@ export default function LobbyScreen({
 
   const readyHint =
     connected < 2
-      ? isHost
+      ? state.publicRoom ? t.publicWaiting : isHost
         ? ar
           ? 'ابعت الدعوة لصاحبك أو ضيف بوت عشان تبدأوا.'
           : 'Invite a friend or add a bot to start.'
@@ -96,65 +98,88 @@ export default function LobbyScreen({
             : 'Everyone’s ready. Waiting for the host.';
 
   return (
-    <main className="room-page">
-      <div className="room-title">
+    <main className="py-8 sm:py-12 min-h-[calc(100vh-180px)]">
+      <div className="flex items-start sm:items-center justify-between gap-4 mb-7 sm:mb-8">
         <div>
-          <span className="section-kicker">PRIVATE ROOM / {state.code}</span>
-          <h1>
+          <span className="section-kicker block font-mono text-[10px] font-semibold tracking-widest text-muted" dir="ltr">
+            {state.publicRoom ? t.publicRoom : ar ? 'أوضة خاصة' : 'Private room'} / {state.code}
+          </span>
+          <h1 className="mt-2.5 text-[28px] sm:text-[38px] font-extrabold tracking-tight">
             {state.training ? t.training : t.waiting}
-            <span className="accent">.</span>
+            <span className="text-lime">.</span>
           </h1>
-          <p>{state.training ? t.trainingHint : t.lobbyHint}</p>
+          <p className="mt-2.5 text-xs text-muted leading-relaxed">
+            {state.training ? t.trainingHint : t.lobbyHint}
+          </p>
         </div>
-        <button className="button secondary" onClick={() => void leave()}>
-          <LogOut size={17} />
+        <button className="btn btn-secondary px-3.5 py-2 text-xs min-h-[38px]" onClick={() => void leave()}>
+          <LogOut size={16} />
           {t.leave}
         </button>
       </div>
-      <div className="lobby-grid">
-        <section className="lobby-stage">
-          <div className="room-code">
-            <span>{t.code}</span>
-            <strong dir="ltr">{state.code}</strong>
-            <span className="room-count" dir="ltr">
+
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_295px] gap-5">
+        <section className="rounded-2xl border border-white/10 bg-[radial-gradient(ellipse_at_50%_0%,#c6fa6e0e,transparent_62%),linear-gradient(165deg,#1d212c,#141720)] shadow-[inset_0_1px_0_#ffffff12,0_20px_52px_#00000044] p-4 sm:p-7">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-5 rounded-xl border border-white/10 bg-[#0e111899] px-4 py-3.5">
+            <span className="text-[11px] text-muted">{t.code}</span>
+            <strong dir="ltr" className="font-mono text-[22px] sm:text-[26px] tracking-[5px] text-lime">
+              {state.code}
+            </strong>
+            <span
+              dir="ltr"
+              className="font-display text-[11px] text-[#d6dae4] rounded-full border border-white/12 bg-white/6 px-2.5 py-1"
+            >
               {connected}/6
             </span>
-            <button className="button primary" onClick={() => void invite()}>
-              {copied ? <Check size={18} /> : <Copy size={18} />} {copied ? t.copied : t.invite}
+            <button
+              className="btn btn-primary ms-auto px-3.5 py-2 text-xs min-h-[38px]"
+              onClick={() => void invite()}
+            >
+              {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? t.copied : t.invite}
             </button>
           </div>
-          <div className="lobby-crew">
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 py-6">
             {Array.from({ length: 6 }, (_, i) => {
               const p = state.players[i];
               return (
                 <div
-                  className={`crew-slot ${p ? 'occupied' : ''} ${p?.ready ? 'is-ready' : ''}`}
+                  className={`crew-slot ${p ? 'occupied' : ''} relative min-h-[142px] sm:min-h-[155px] flex flex-col items-center justify-center rounded-2xl p-3.5 transition ${
+                    p
+                      ? p.ready
+                        ? 'border border-[color-mix(in_srgb,var(--slot-color)_58%,#ffffff22)] bg-[radial-gradient(ellipse_at_50%_85%,color-mix(in_srgb,var(--slot-color)_12%,transparent),#14172099_75%)] shadow-[inset_0_1px_0_#ffffff18,0_10px_26px_color-mix(in_srgb,var(--slot-color)_14%,transparent)]'
+                        : 'border border-[color-mix(in_srgb,var(--slot-color)_28%,#ffffff10)] bg-[radial-gradient(ellipse_at_50%_85%,color-mix(in_srgb,var(--slot-color)_10%,transparent),#14172099_75%)] shadow-[inset_0_1px_0_#ffffff12]'
+                      : 'border border-dashed border-white/12 bg-white/[0.02]'
+                  }`}
                   style={p ? ({ '--slot-color': COLORS[p.color] } as CSSProperties) : undefined}
                   key={i}
                 >
                   {p ? (
                     <>
-                      <div className="crew-person">
+                      <div className="relative [&_svg]:w-[84px] [&_svg]:h-[88px] sm:[&_svg]:w-[100px] sm:[&_svg]:h-[100px]">
                         <Avatar color={COLORS[p.color]} skin={p.skin} size={100} />
                         {p.ready && (
-                          <span className="ready-check">
+                          <span className="ready-check absolute bottom-1 right-1.5 w-[22px] h-[22px] rounded-full grid place-items-center bg-lime text-[#213516] border-[3px] border-[#161922]">
                             <Check size={13} />
                           </span>
                         )}
                       </div>
-                      <strong>
-                        {p.name} {p.id === identity?.id && <small>({t.you})</small>}
+                      <strong className="mt-2 text-xs text-center">
+                        {p.name}{' '}
+                        {p.id === identity?.id && (
+                          <small className="text-[10px] text-lime">({t.you})</small>
+                        )}
                         {p.bot && (
-                          <b className="bot-badge">
+                          <b className="bot-badge inline-flex items-center gap-1 ms-1.5 rounded-full border border-purple/40 bg-purple/15 px-1.5 py-0.5 text-[9px] font-bold text-purple align-middle">
                             <Bot size={11} />
                             {t.botTag}
                           </b>
                         )}
                       </strong>
-                      <span>
+                      <span className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-muted">
                         {p.id === state.hostId ? (
                           <>
-                            <Crown size={12} />
+                            <Crown size={12} className="text-[#ffd16a]" />
                             {t.host}
                           </>
                         ) : p.connected ? (
@@ -169,7 +194,7 @@ export default function LobbyScreen({
                       </span>
                       {isHost && p.id !== identity?.id && (
                         <button
-                          className="kick-button"
+                          className="absolute top-2.5 end-2.5 w-6 h-6 rounded-full grid place-items-center bg-white/6 text-muted hover:bg-white/15 hover:text-ink transition"
                           aria-label={`${t.kick}: ${p.name}`}
                           onClick={() => void command({ type: 'kick', playerId: p.id })}
                         >
@@ -179,14 +204,16 @@ export default function LobbyScreen({
                     </>
                   ) : (
                     <>
-                      <div className="empty-person">
-                        <Plus size={28} />
+                      <div className="w-[54px] h-[66px] sm:w-[64px] sm:h-[76px] rounded-[32px_32px_20px_20px] border border-dashed border-white/20 text-white/35 grid place-items-center mb-2.5">
+                        <Plus size={26} />
                       </div>
-                      <span>{ar ? 'مكان لصاحبك' : 'Room for a friend'}</span>
+                      <span className="text-[10px] text-muted">
+                        {ar ? 'مكان لصاحبك' : 'Room for a friend'}
+                      </span>
                       {isHost && !state.training && (
                         <button
                           type="button"
-                          className="add-bot-slot"
+                          className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-full border border-purple/35 bg-purple/15 px-2.5 py-1 text-[10px] font-semibold text-[#d8c7ff] hover:bg-purple/25 hover:border-purple/60 hover:text-white transition"
                           onClick={() => void command({ type: 'addBot', lang })}
                         >
                           <Bot size={13} />
@@ -199,17 +226,23 @@ export default function LobbyScreen({
               );
             })}
           </div>
+
           {!state.training && (
-            <p className="ready-summary" role="status">
-              <b>
+            <p className="ready-summary flex items-center gap-2.5 my-3 text-[13px] text-[#cfd4df]" role="status">
+              <b dir="ltr" className="inline-flex items-center gap-1 text-lime tabular-nums">
                 <Check size={15} /> {readyCount}/{connected}
               </b>
               {readyHint}
             </p>
           )}
-          <div className="lobby-bottom">
+
+          {!state.training && !mute && (
+            <LobbyChat lang={lang} messages={state.lobbyChat ?? []} command={command} />
+          )}
+
+          <div className="pt-5 border-t border-white/10 flex flex-wrap items-center justify-center gap-3.5">
             <button
-              className={`button ${player?.ready ? 'secondary' : 'primary'}`}
+              className={`btn ${player?.ready ? 'btn-secondary' : 'btn-primary'}`}
               onClick={() => void command({ type: 'ready', ready: !player?.ready })}
             >
               <Check size={18} />
@@ -217,7 +250,7 @@ export default function LobbyScreen({
             </button>
             {isHost && (
               <button
-                className="button primary"
+                className="btn btn-primary"
                 disabled={!state.training && (connected < 2 || !allReady)}
                 onClick={() => void command({ type: 'start' })}
               >
@@ -228,125 +261,153 @@ export default function LobbyScreen({
           </div>
         </section>
 
-        <aside className="lobby-sidebar">
-          <div className="sidebar-heading">
-            <h3>
-              <Zap size={18} />
+        <aside className="glass-panel rounded-2xl p-5 sm:p-6 self-start">
+          <div className="flex items-center justify-between gap-2 mb-3.5">
+            <h3 className="flex items-center gap-2 text-sm font-bold">
+              <Zap size={18} className="text-lime" />
               {ar ? 'الماتش عامل إزاي؟' : 'The chaos ahead'}
             </h3>
-            <span className="playlist-count" dir="ltr">
+            <span
+              className="playlist-count font-display text-[11px] text-lime rounded-full border border-lime/35 bg-lime/12 px-2.5 py-0.5"
+              dir="ltr"
+            >
               {playlist.length}/{CONFIG.maxRounds}
             </span>
           </div>
 
           {canEditPlaylist && (
             <>
-              <div className="playlist-presets">
+              <div className="flex flex-wrap gap-1.5 mb-2">
                 <button
                   type="button"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/6 px-2.5 py-1 text-[10px] font-semibold text-[#cfd3df] hover:bg-white/12 hover:text-ink transition"
+                  onClick={() => setPlaylist([...GAMES])}
+                >
+                  {lang === 'ar' ? 'كل الألعاب (٤)' : 'All games (4)'}
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/6 px-2.5 py-1 text-[10px] font-semibold text-[#cfd3df] hover:bg-white/12 hover:text-ink transition"
                   onClick={() => setPlaylist(['tiles', 'batteries', 'doors'])}
                 >
                   {t.classic3}
                 </button>
                 <button
                   type="button"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/6 px-2.5 py-1 text-[10px] font-semibold text-[#cfd3df] hover:bg-white/12 hover:text-ink transition"
                   onClick={() =>
-                    setPlaylist(['tiles', 'batteries', 'doors', 'tiles', 'batteries'])
+                    setPlaylist([...GAMES, 'tiles'])
                   }
                 >
                   {t.marathon5}
                 </button>
-                <button type="button" onClick={shufflePlaylist}>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/6 px-2.5 py-1 text-[10px] font-semibold text-[#cfd3df] hover:bg-white/12 hover:text-ink transition"
+                  onClick={shufflePlaylist}
+                >
                   <Shuffle size={12} />
                   {t.shuffle}
                 </button>
               </div>
-              <small className="playlist-hint">{t.tapToSwap}</small>
+              <small className="block text-[10px] text-muted mb-1.5">{t.tapToSwap}</small>
             </>
           )}
 
-          <div className="playlist-list">
-            {playlist.map((g, i) => (
-              <div
-                className={`round-preview ${canEditPlaylist ? 'editable' : ''}`}
-                data-game={g}
-                key={`${i}-${g}`}
-              >
-                <b>0{i + 1}</b>
-                {canEditPlaylist ? (
-                  <button
-                    type="button"
-                    className="round-game-cycle"
-                    onClick={() => cycleRoundGame(i)}
-                    aria-label={`${ar ? 'تغيير لعبة الجولة' : 'Switch round game'} ${i + 1}: ${games[g].title}`}
-                  >
-                    <strong>{games[g].title}</strong>
-                    <small>{games[g].tag} · 45s</small>
-                  </button>
-                ) : (
-                  <div>
-                    <strong>{games[g].title}</strong>
-                    <small>{games[g].tag} · 45s</small>
-                  </div>
-                )}
-                {canEditPlaylist && (
-                  <div className="round-controls">
+          <div className="divide-y divide-white/10">
+            {playlist.map((g, i) => {
+              const dotColor =
+                g === 'batteries'
+                  ? 'bg-cyan text-cyan'
+                  : g === 'doors'
+                    ? 'bg-purple text-purple'
+                    : 'bg-lime text-lime';
+              return (
+                <div className="flex items-center gap-2.5 py-3" key={`${i}-${g}`}>
+                  <b className="font-mono text-xs text-muted">0{i + 1}</b>
+                  {canEditPlaylist ? (
                     <button
                       type="button"
-                      disabled={i === 0}
-                      aria-label={`${ar ? 'طلع الجولة فوق' : 'Move round up'} ${i + 1}`}
-                      onClick={() => moveRound(i, -1)}
+                      className="flex-1 min-w-0 text-start rounded-lg border border-transparent bg-white/[0.03] px-2 py-1.5 hover:bg-white/10 hover:border-white/15 transition"
+                      onClick={() => cycleRoundGame(i)}
+                      aria-label={`${ar ? 'تغيير لعبة الجولة' : 'Switch round game'} ${i + 1}: ${games[g].title}`}
                     >
-                      <ChevronUp size={13} />
+                      <strong className="block text-xs">{games[g].title}</strong>
+                      <small className="block text-[9px] text-muted mt-1">
+                        {games[g].tag} · {(g === 'zone' ? ZONE_DURATION : CONFIG.roundMs) / 1000}s
+                      </small>
                     </button>
-                    <button
-                      type="button"
-                      disabled={i === playlist.length - 1}
-                      aria-label={`${ar ? 'نزل الجولة تحت' : 'Move round down'} ${i + 1}`}
-                      onClick={() => moveRound(i, 1)}
-                    >
-                      <ChevronDown size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={playlist.length <= 1}
-                      aria-label={`${ar ? 'احذف الجولة' : 'Remove round'} ${i + 1}`}
-                      onClick={() => removeRound(i)}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                )}
-                <i className="round-dot" />
-              </div>
-            ))}
+                  ) : (
+                    <div className="flex-1 min-w-0">
+                      <strong className="block text-xs">{games[g].title}</strong>
+                      <small className="block text-[9px] text-muted mt-1">
+                        {games[g].tag} · {(g === 'zone' ? ZONE_DURATION : CONFIG.roundMs) / 1000}s
+                      </small>
+                    </div>
+                  )}
+                  {canEditPlaylist && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={i === 0}
+                        className="w-[22px] h-[22px] rounded-md grid place-items-center border border-white/10 bg-white/6 text-[#b6bccb] hover:enabled:bg-white/15 hover:enabled:text-ink disabled:opacity-25"
+                        aria-label={`${ar ? 'طلع الجولة فوق' : 'Move round up'} ${i + 1}`}
+                        onClick={() => moveRound(i, -1)}
+                      >
+                        <ChevronUp size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={i === playlist.length - 1}
+                        className="w-[22px] h-[22px] rounded-md grid place-items-center border border-white/10 bg-white/6 text-[#b6bccb] hover:enabled:bg-white/15 hover:enabled:text-ink disabled:opacity-25"
+                        aria-label={`${ar ? 'نزل الجولة تحت' : 'Move round down'} ${i + 1}`}
+                        onClick={() => moveRound(i, 1)}
+                      >
+                        <ChevronDown size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={playlist.length <= 1}
+                        className="w-[22px] h-[22px] rounded-md grid place-items-center border border-white/10 bg-white/6 text-[#b6bccb] hover:enabled:bg-white/15 hover:enabled:text-ink disabled:opacity-25"
+                        aria-label={`${ar ? 'احذف الجولة' : 'Remove round'} ${i + 1}`}
+                        onClick={() => removeRound(i)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  )}
+                  <i className={`w-2 h-2 rounded-full ms-auto shrink-0 shadow-[0_0_10px_currentColor] ${dotColor}`} />
+                </div>
+              );
+            })}
           </div>
 
           {canEditPlaylist && playlist.length < CONFIG.maxRounds && (
             <button
               type="button"
-              className="add-round-button"
-              onClick={() =>
-                setPlaylist([...playlist, GAMES[playlist.length % GAMES.length]])
-              }
+              className="w-full mt-3 py-2 px-3 rounded-xl border border-dashed border-lime/45 bg-lime/8 text-lime text-[11px] font-semibold flex items-center justify-center gap-1.5 hover:bg-lime/15 hover:border-lime/75 transition"
+              onClick={() => setPlaylist([...playlist, GAMES[playlist.length % GAMES.length]])}
             >
               <Plus size={14} />
               {t.addRound} ({playlist.length}/{CONFIG.maxRounds})
             </button>
           )}
 
-          <div className="minority-note">
-            <Sparkles size={20} />
-            <strong>{t.minority}</strong>
-            <p>
+          <div className="rounded-xl border border-lime/30 bg-gradient-to-br from-lime/10 to-purple/8 p-4 my-5">
+            <Sparkles size={19} className="text-lime mb-2" />
+            <strong className="text-xs text-[#e2ecd4]">{t.minority}</strong>
+            <p className="mt-2 text-[11px] leading-relaxed text-[#b4c1aa]">
               {ar
                 ? 'القاعدة بتاعة الأغلبية، بس اللي اختاروا التانية معاهم اندفاع إضافي. استخدمه صح.'
                 : 'The majority makes the rule. The other side gets a bonus dash. Make it count.'}
             </p>
           </div>
-          <span className="privacy-note">
-            <ShieldCheck size={14} />
-            {ar ? 'أوضة خاصة. بالرابط بس.' : 'Private room. Invite only.'}
+
+          <span className="flex items-center gap-1.5 text-[10px] text-muted">
+            <ShieldCheck size={14} className="text-lime" />
+            {state.publicRoom
+              ? (ar ? 'أي لاعب يقدر يدخل من «ماتش سريع».' : 'Anyone can join through Quick match.')
+              : (ar ? 'أوضة خاصة. بالرابط بس.' : 'Private room. Invite only.')}
           </span>
         </aside>
       </div>

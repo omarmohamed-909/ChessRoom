@@ -5,8 +5,10 @@ import {
   makePlayer,
   rankings,
   resolveVote,
+  safeZone,
   snapshot,
   voteZone,
+  ZONE_GRACE,
 } from '../packages/shared/src/index';
 import {
   addBotToRoom,
@@ -167,14 +169,44 @@ describe('movement and dash', () => {
   });
 });
 describe('rounds, scoring and reconnects', () => {
+  it.each([0, 1] as const)('runs safe zone rule %i with escape grace and bot steering', (rule) => {
+    const r = room();
+    const bot = addBotToRoom(r, NOW);
+    r.playlist = ['zone'];
+    startMatch(r, NOW);
+    closeVote(r, NOW + CONFIG.voteMs);
+    r.vote!.selected = rule;
+    const start = r.endsAt;
+    beginRound(r, start);
+    const [host, guest] = r.players;
+    const elapsed = 15000;
+    const zone = safeZone(elapsed, rule);
+    expect(rule === 0 ? zone.y : zone.x).toBe(rule === 0 ? 4 : 6);
+    expect(rule === 0 ? zone.x : zone.y).not.toBe(rule === 0 ? 6 : 4);
+    Object.assign(host, { x: zone.x, y: zone.y });
+    Object.assign(bot, { x: 1, y: 1 });
+    Object.assign(guest, { x: 11.7, y: 7.7 });
+    step(r, start + elapsed, 1 / 30);
+    expect(bot.input.x).toBeGreaterThan(0);
+    expect(guest.alive).toBe(true);
+    Object.assign(guest, { x: zone.x, y: zone.y });
+    step(r, start + elapsed + 100, 1 / 30);
+    expect(guest.outsideZoneSince).toBeUndefined();
+    Object.assign(guest, { x: 11.7, y: 7.7 });
+    step(r, start + elapsed + 200, 1 / 30);
+    step(r, start + elapsed + 200 + ZONE_GRACE, 1 / 30);
+    expect(guest.alive).toBe(false);
+    expect(host.alive).toBe(true);
+  });
+
   it('uses competition ranks for ties', () => {
     expect(rankings([10, 10, 5, 3], (n) => n).map((x) => x.rank)).toEqual([1, 1, 3, 4]);
   });
-  it('completes three games and resets rematch totals', () => {
+  it('completes four games and resets rematch totals', () => {
     const r = room();
     startMatch(r, NOW);
     let time = NOW;
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 4; round++) {
       closeVote(r, time + 8000);
       beginRound(r, time + 9200);
       finishRound(r, time + 54000);
@@ -182,8 +214,8 @@ describe('rounds, scoring and reconnects', () => {
       time += 60000;
     }
     expect(r.phase).toBe('finished');
-    expect(r.history.map((h) => h.game)).toEqual(['tiles', 'batteries', 'doors']);
-    expect(r.players.every((p) => p.score === 15)).toBe(true);
+    expect(r.history.map((h) => h.game)).toEqual(['tiles', 'batteries', 'doors', 'zone']);
+    expect(r.players.every((p) => p.score === 20)).toBe(true);
     const oldId = r.matchId;
     startMatch(r, time);
     expect(r.matchId).not.toBe(oldId);
