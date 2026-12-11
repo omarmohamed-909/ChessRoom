@@ -139,21 +139,28 @@ test('two guests finish all four games, save results and rematch', async ({ brow
       await expect(guest.locator('canvas')).toBeVisible();
       await guest.locator('.joystick').scrollIntoViewIfNeeded();
       const touch = await b.newCDPSession(guest);
-      const stick = (await guest.locator('.joystick').boundingBox())!;
-      const dash = (await guest.locator('.touch-dash').boundingBox())!;
-      const thumb = { id: 1, x: stick.x + stick.width * 0.8, y: stick.y + stick.height / 2 };
-      expect(
-        await guest.evaluate(
-          ({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.joystick')),
-          thumb,
-        ),
-      ).toBe(true);
+      const controls = await guest.waitForFunction(() => {
+        const point = (selector: string, fraction: number) => {
+          const rect = document.querySelector(selector)?.getBoundingClientRect();
+          if (!rect) return null;
+          const x = rect.left + rect.width * fraction;
+          const y = rect.top + rect.height / 2;
+          return document.elementFromPoint(x, y)?.closest(selector) ? { x, y } : null;
+        };
+        const stick = point('.joystick', 0.8);
+        const dash = point('.touch-dash', 0.5);
+        return stick && dash ? { stick, dash } : null;
+      }, undefined, { timeout: 5000 });
+      const points = await controls.jsonValue();
+      if (!points) throw new Error('Touch controls did not settle inside the viewport');
+      const { stick, dash } = points;
+      const thumb = { id: 1, ...stick };
       await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb] });
       // Press with the second finger while the first is still moving. Waiting
       // for zone entry first can consume the eight-second voting window.
       await touch.send('Input.dispatchTouchEvent', {
         type: 'touchStart',
-        touchPoints: [thumb, { id: 2, x: dash.x + dash.width / 2, y: dash.y + dash.height / 2 }],
+        touchPoints: [thumb, { id: 2, ...dash }],
       });
       await expect(guest.locator('.touch-dash small')).toHaveText(/^[1-4]s$/);
       await expect(guest.locator('.vote-labels > [data-selected="true"]')).toContainText('B');

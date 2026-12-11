@@ -1,4 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const isolated = process.env.CHAOS_E2E_ISOLATED === '1';
+const webUrl = isolated ? 'http://localhost:3100' : 'http://localhost:3000';
+const serverUrl = isolated ? 'http://localhost:4100' : 'http://localhost:4000';
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 240000,
@@ -7,7 +14,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: webUrl,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -15,14 +22,19 @@ export default defineConfig({
   webServer: [
     {
       command: 'npm run dev -w @chaos/server',
-      url: 'http://localhost:4000/health',
-      reuseExistingServer: !process.env.CI,
+      url: `${serverUrl}/health`,
+      reuseExistingServer: !isolated && !process.env.CI,
+      ...(isolated && { env: {
+        PORT: '4100', WEB_ORIGIN: webUrl, MONGODB_URI: '',
+        DATA_DIR: mkdtempSync(join(tmpdir(), 'chaos-e2e-')),
+      } }),
       timeout: 30000,
     },
     {
-      command: 'npm run dev -w @chaos/web',
-      url: 'http://localhost:3000',
-      reuseExistingServer: !process.env.CI,
+      command: isolated ? 'npm run dev -w @chaos/web -- --port 3100' : 'npm run dev -w @chaos/web',
+      url: webUrl,
+      reuseExistingServer: !isolated && !process.env.CI,
+      ...(isolated && { env: { CHAOS_E2E_ISOLATED: '1', NEXT_PUBLIC_SERVER_URL: serverUrl } }),
       timeout: 60000,
     },
   ],
