@@ -3,7 +3,7 @@ services:
     name: chaos-room-game-server
     runtime: node
     region: frankfurt
-    plan: starter
+    plan: free
     numInstances: 1
     buildCommand: npm ci && npm run build -w @chaos/server
     startCommand: npm run start -w @chaos/server

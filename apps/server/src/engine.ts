@@ -14,6 +14,8 @@ import {
   pointsForRank,
   rankings,
   resolveVote,
+  scheduleTiles,
+  fallsThrough,
   seeded,
   type Room,
   type Player,
@@ -148,22 +150,7 @@ export function beginRound(room: Room, now: number) {
   const rng = seeded(room.seed + room.round * 71),
     rule = room.vote!.selected;
   if (room.game === 'tiles') {
-    const tiles = Array.from({ length: 96 }, (_, i) => {
-      const x = i % 12,
-        y = Math.floor(i / 12);
-      return {
-        x,
-        y,
-        order:
-          (rule === 0 ? Math.min(x, 11 - x, y, 7 - y) : Math.hypot(x - 5.5, y - 3.5)) + rng() * 0.3,
-      };
-    });
-    tiles.sort((a, b) => a.order - b.order);
-    room.tiles = tiles.map((t, i) => ({
-      x: t.x,
-      y: t.y,
-      fallsAt: now + 3500 + Math.pow(i / 95, 0.85) * 39500,
-    }));
+    room.tiles = scheduleTiles(now, rule, rng);
     if (room.training && room.players.filter((p) => p.playing && p.eligible).length === 1) {
       const learner = room.players.find((p) => p.playing && p.eligible)!;
       const gapX = rule === 0 ? 1 : 5;
@@ -379,10 +366,7 @@ export function step(room: Room, now: number, dt: number) {
     }
     if (room.game === 'tiles') {
       const tile = room.tiles.find((t) => t.x === Math.floor(p.x) && t.y === Math.floor(p.y));
-      if (tile && !dashing && now - room.phaseStartedAt >= CONFIG.tileGraceMs) {
-        tile.fallsAt = Math.min(tile.fallsAt, now + CONFIG.footprintFuseMs);
-      }
-      if (!dashing && tile && now >= tile.fallsAt) {
+      if (tile && fallsThrough(tile, now, room.phaseStartedAt, dashing)) {
         p.alive = false;
         p.eliminatedAt = now;
         p.feedback = { kind: 'fellThrough', at: now, value: 0 };

@@ -1,0 +1,125 @@
+.stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 50% 73%, #554b978a, #191635 80%);
+  box-shadow: inset 0 0 0 1px #fff1;
+}
+.viewport,
+.fallback,
+.viewport canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.viewport canvas {
+  display: block;
+  opacity: 0;
+  transition: opacity 0.38s;
+}
+.viewport[data-rendered] canvas {
+  opacity: 1;
+}
+.fallback {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.fallback > * {
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+}
+.viewport[data-rendered] + .fallback {
+  opacity: 0;
+  visibility: hidden;
+}
+.home {
+  aspect-ratio: 1.4;
+  overflow: visible;
+  box-shadow: none;
+  background: radial-gradient(ellipse at 50% 57%, #603bae88, transparent 70%);
+}
+.home::before {
+  content: '';
+  inset: -18% -9%;
+  position: absolute;
+  background: radial-gradient(ellipse at 50% 50%, #7149f248, transparent 69%);
+  pointer-events: none;
+}
+.home canvas {
+  mask-image: linear-gradient(transparent, #000 6%, #000 94%, transparent);
+}
+.lobby {
+  aspect-ratio: 3.16;
+  background: radial-gradient(ellipse at 50% 84%, #20738f, #322359 57%, #101221);
+  margin-top: 14px;
+}
+.wardrobe {
+  height: clamp(174px, 32vh, 277px);
+  background: radial-gradient(ellipse at 50% 55%, #604b9d, #212542 59%, #11141e);
+  margin-bottom: 12px;
+}
+.wardrobe .viewport {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.wardrobe .viewport:active {
+  cursor: grabbing;
+}
+.turn {
+  position: absolute;
+  inset: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.turn button {
+  background: #151526a8;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid #ffffff38;
+  pointer-events: auto;
+}
+.turn button:hover {
+  color: #c6fa6e;
+  background: #0a091a;
+}
+.viewport[data-failed] ~ .turn {
+  display: none;
+}
+.podium {
+  aspect-ratio: 2.48;
+  max-width: 980px;
+  margin: 18px auto 0;
+  background: radial-gradient(ellipse at center bottom, #aa5a3577, #331e47 55%, #151321);
+  border: 1px solid #ffc6724d;
+}
+@media (max-width: 620px) {
+  .wardrobe {
+    height:clamp(152px,24vh,212px);
+  }
+  .home {
+    aspect-ratio: 1.52;
+  }
+  .podium,
+  .lobby {
+    width: 100%;
+    border-radius: 14px;
+  }
+  .lobby {
+    aspect-ratio: 2.55;
+  }
+  .podium {
+    aspect-ratio: 2;
+  }
+}

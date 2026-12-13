@@ -1,17 +1,25 @@
-import { ArrowUpLeft, ArrowUpRight, Hash, Play, Plus, Sparkles, Users, Zap } from 'lucide-react';
+import { ArrowUpLeft, ArrowUpRight, ChevronRight, Hash, Play, Plus, Shirt, Sparkles, Users, Zap } from 'lucide-react';
 import { GAMES } from '@chaos/shared';
 import DashScene from '../DashScene';
-import { ArenaArt } from '../Art';
+import Showcase from '../Showcase';
+import type { GameKind, Skin } from '@chaos/shared';
+import Image from 'next/image';
+import tiles from '../../../../../art/previews/skyfall.webp';
+import batteries from '../../../../../art/previews/batteries.webp';
+import doors from '../../../../../art/previews/doors.webp';
+import zone from '../../../../../art/previews/zone.webp';
 import type { Connection, ScreenProps } from './types';
+const previews = { tiles, batteries, doors, zone };
 
 type Props = ScreenProps & {
+  skin: Skin;
+  onWardrobe: () => void;
   busy: boolean;
   connection: Connection;
   onCreate: () => void;
   onJoin: () => void;
   onQuickMatch: () => void;
-  onHelp: () => void;
-  onTraining: () => void;
+  onTraining: (game?: GameKind) => void;
 };
 
 export default function HomeScreen({
@@ -23,14 +31,15 @@ export default function HomeScreen({
   onCreate,
   onJoin,
   onQuickMatch,
-  onHelp,
   onTraining,
+  skin,
+  onWardrobe,
 }: Props) {
   const Arrow = lang === 'ar' ? ArrowUpLeft : ArrowUpRight;
   const ar = lang === 'ar';
 
   return (
-    <main className="pt-8 sm:pt-[clamp(36px,4.2vw,72px)]">
+    <main className="pt-5 sm:pt-[clamp(36px,4.2vw,72px)]">
       <section className="flex flex-col md:grid md:grid-cols-2 items-center gap-7 md:gap-[5%] lg:gap-[6%] md:min-h-[440px]">
         <div className="w-full min-w-0 relative z-[2] md:pb-4">
           <div className="eyebrow inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/6 px-3.5 py-1.5 text-[10px] sm:text-[11px] text-[#d7ded0] mb-5">
@@ -129,7 +138,7 @@ export default function HomeScreen({
 
           <button
             className="training-link mt-5 inline-flex flex-wrap items-center gap-2 rounded-full border border-purple/30 bg-purple/12 px-3.5 py-1.5 text-[11px] text-[#d8c7ff] hover:enabled:bg-purple/20 hover:enabled:border-purple/55 hover:enabled:text-[#f2ebff] max-w-full transition"
-            onClick={onTraining}
+            onClick={() => onTraining()}
             disabled={busy || connection !== 'online'}
           >
             <Play size={13} />
@@ -146,7 +155,37 @@ export default function HomeScreen({
         </div>
 
         <div className="w-[96%] sm:w-full min-w-0 self-center" dir="ltr">
-          <DashScene arabic={ar} />
+          <Showcase
+            kind="home"
+            ar={ar}
+            actors={[
+              { id: 'you', color: 0, skin },
+              { id: 'dj', color: 1, skin: 'headphones' },
+              { id: 'royal', color: 2, skin: 'crown' },
+            ]}
+          >
+            <DashScene arabic={ar} />
+          </Showcase>
+          <div
+            dir={ar ? 'rtl' : 'ltr'}
+            className="relative mx-auto mt-1 flex w-fit max-w-full items-center gap-3 sm:gap-4"
+          >
+            <span aria-hidden="true" className="h-px w-8 bg-linear-to-r from-purple/60 to-transparent ltr:rotate-180 sm:w-14" />
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={onWardrobe}
+              className="group inline-flex min-h-12 items-center gap-3 rounded-2xl border border-[#dfd0ff] bg-linear-to-b from-[#e0d4ff] to-[#b69aff] py-1.5 ps-2 pe-3.5 text-sm font-extrabold text-[#24183e] shadow-[0_3px_0_#7555bc,0_8px_28px_#8754ff36] transition motion-safe:hover:-translate-y-0.5 hover:brightness-110 active:shadow-none sm:text-[15px]"
+            >
+              <span aria-hidden="true" className="relative grid size-8 place-items-center rounded-[10px] bg-[#3b2568] text-[#f2ecff] shadow-[inset_0_1px_2px_#170b32]">
+                <Shirt size={19} strokeWidth={2.2} />
+                <Sparkles size={12} className="absolute -end-1 -top-1 rounded-full bg-[#3b2568] text-lime" />
+              </span>
+              {ar ? 'غيّر مظهرك' : 'Change your look'}
+              <ChevronRight aria-hidden="true" size={17} strokeWidth={2.6} className="opacity-75 rtl:rotate-180 motion-safe:transition-transform motion-safe:ltr:group-hover:translate-x-0.5 motion-safe:rtl:group-hover:-translate-x-0.5" />
+            </button>
+            <span aria-hidden="true" className="h-px w-8 bg-linear-to-l from-purple/60 to-transparent ltr:rotate-180 sm:w-14" />
+          </div>
         </div>
       </section>
 
@@ -162,7 +201,7 @@ export default function HomeScreen({
           </div>
           <span className="inline-flex items-center gap-1.5 text-[10px] text-[#aeb2bb]">
             <Sparkles size={16} className="text-lime" />
-            {ar ? 'إنتوا بتختاروا اللي يحصل' : 'You choose what happens'}
+            {ar ? 'اختار لعبة وجرّبها لوحدك' : 'Pick a game to try solo'}
           </span>
         </div>
 
@@ -191,10 +230,20 @@ export default function HomeScreen({
               <button
                 key={game}
                 className={`group text-start grid grid-cols-[135px_1fr] md:block overflow-hidden rounded-[18px] bg-gradient-to-br from-[#222633] to-[#151821] border border-white/10 shadow-[inset_0_1px_0_#ffffff14,0_14px_32px_#00000044] hover:-translate-y-1 transition duration-200 ${hoverBorder}`}
-                onClick={onHelp}
+                type="button"
+                disabled={busy || connection !== 'online'}
+                onClick={() => onTraining(game)}
+                aria-label={`${t.training} — ${games[game].title}`}
               >
                 <div className="relative h-full min-h-[145px] md:h-[165px] xl:h-[185px] overflow-hidden border-e md:border-e-0 md:border-b border-white/10">
-                  <ArenaArt kind={game} />
+                  <Image
+                    src={previews[game]}
+                    alt=""
+                    fill
+                    loading="eager"
+                    sizes="(max-width: 767px) 135px, (max-width: 1279px) 46vw, 24vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
                   <span className="absolute top-3 start-3.5 z-[4] font-mono text-[10px] text-white/65">
                     0{i + 1}
                   </span>
@@ -225,10 +274,8 @@ export default function HomeScreen({
                       </span>
                     </div>
                   </div>
-                  <span
-                    className={`hidden md:grid place-items-center w-8 h-8 rounded-full border border-white/15 shrink-0 transition-transform duration-200 group-hover:scale-110 ${arrowColor}`}
-                  >
-                    <Arrow size={18} />
+                  <span className={`grid place-items-center w-8 h-8 rounded-full border border-white/15 shrink-0 transition-transform duration-200 group-hover:scale-110 ${arrowColor}`}>
+                    <Play size={15} fill="currentColor" aria-hidden="true" />
                   </span>
                 </div>
               </button>

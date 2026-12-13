@@ -1,18 +1,20 @@
 # CHAOS ROOM · أوضة الفوضى
 
-A browser party game for 2–6 friends. Move to vote on the next rule; the losing voters earn one extra dash. Arabic first, with English throughout. Three server-authoritative games: falling tiles, battery collection, and symbol doors.
+A browser party game for 2–6 friends. Move to vote on the next rule; the losing voters earn one extra dash. Arabic first, with English throughout. Four server-authoritative games cover falling tiles, battery collection, symbol doors and a shrinking safe zone.
 
-![CHAOS ROOM — Desktop Home](docs/previews/desktop-home.png)
+![Arabic home screen with three Bolt characters on floating 3D platforms](docs/previews/desktop-home.png)
 
-## Screenshots
+## Inside the arenas
 
-| Falling Tiles (`البلاط بيقع`) | Battery Bandits (`خطف البطاريات`) |
+| Skyfall · البلاط بيقع | Shrinking Safe Zone · المنطقة الآمنة |
 | :---: | :---: |
-| ![Falling Tiles Arena](docs/previews/tile-arena.png) | ![Battery Bandits Arena](docs/previews/battery-arena.png) |
+| ![Skyfall's blue reactor floor with marked tiles](docs/previews/tile-arena.png) | ![The safe boundary shrinking in Moon Garden](docs/previews/zone-arena.png) |
+| **Battery Bandits · خطف البطاريات** | **Fake Door · الباب المزيف** |
+| ![Three players collecting batteries in Volt Foundry](docs/previews/battery-arena.png) | ![Three symbol gates in Solar Vault](docs/previews/door-arena.png) |
 
-| Fake Door (`الباب المزيف`) | Champions Podium (`أبطال الفوضى`) |
-| :---: | :---: |
-| ![Fake Door Arena](docs/previews/door-arena.png) | ![Match Results Podium](docs/previews/match-results.png) |
+### Champions podium · أبطال الفوضى
+
+![Three Bolt characters celebrating a shared first place on the 3D podium](docs/previews/match-results.png)
 
 ## Run locally
 
@@ -44,7 +46,7 @@ To configure services, copy each app's `.env.example` to `.env` (server) or `.en
 ## What works
 
 - Arabic/English home, nickname entry, private room invite, lobby, readiness, host controls, 2–6 players, and solo practice.
-- Phaser arena, eight-direction movement, keyboard and multitouch controls, local prediction, reconciliation, and remote interpolation.
+- Three.js arenas from voting through reveal and play, on-demand Phaser Canvas fallback, eight-direction movement, keyboard and multitouch controls, local prediction, reconciliation, and remote interpolation.
 - Eight-second positional voting, neutral abstention zone, seeded tie resolution, a normal dash and one minority bonus.
 - Falling tiles, battery pickup/deposit/traps, three-stage symbol doors, and a shrinking safe zone, followed by competition-rank scoring and rematch.
 - Signed HttpOnly guest sessions, duplicate-command protection, reconnect snapshots, 20-second reservation, host transfer, mid-match waiting, and room capacity limits.
@@ -86,7 +88,7 @@ For 20 rooms / 120 clients, also set `LOAD_ROOMS=20`; adjust per-IP connection l
 
 ## Architecture
 
-- `apps/web`: Next.js, React, Tailwind, Phaser, Socket.IO client. Rendering is separate from game decisions.
+- `apps/web`: Next.js, React, Tailwind, Three.js, Phaser, Socket.IO client. Rendering is separate from game decisions.
 - `apps/server`: Express, Socket.IO, authoritative 30 Hz simulation / 15 Hz snapshots, Mongoose persistence and Google OIDC.
 - `packages/shared`: protocol, Zod validation, maps, movement, voting and scoring helpers shared by both apps.
 

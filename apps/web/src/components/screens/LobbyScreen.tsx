@@ -1,3 +1,5 @@
+import {useEffect} from 'react';
+import Showcase from '../Showcase';
 import type { CSSProperties } from 'react';
 import {
   Bot,
@@ -32,13 +34,18 @@ export default function LobbyScreen({
   invite,
   copied,
   mute,
-}: RoomProps & { mute: boolean }) {
+  onWardrobe,
+}: RoomProps & { mute: boolean; onWardrobe:()=>void }) {
   const player = state.players.find((p) => p.id === identity?.id);
   const connected = state.players.filter((p) => p.connected).length;
   const allReady = !state.players.some((p) => p.connected && !p.ready);
   const ar = lang === 'ar';
   const readyCount = state.players.filter((p) => p.connected && p.ready).length;
   const playlist = state.playlist?.length ? state.playlist : GAMES;
+  const first=playlist[0];
+  useEffect(()=>{
+    void Promise.all([import('../onlineArena'),import('../../lib/models')]).then(([,assets])=>assets.warmArena(first)).catch(()=>{});
+  },[first]);
   const canEditPlaylist = isHost && !state.training;
 
   function setPlaylist(next: GameKind[]) {
@@ -98,7 +105,7 @@ export default function LobbyScreen({
             : 'Everyone’s ready. Waiting for the host.';
 
   return (
-    <main className="py-8 sm:py-12 min-h-[calc(100vh-180px)]">
+    <main className="py-5 sm:py-7 min-h-[calc(100vh-180px)]">
       <div className="flex items-start sm:items-center justify-between gap-4 mb-7 sm:mb-8">
         <div>
           <span className="section-kicker block font-mono text-[10px] font-semibold tracking-widest text-muted" dir="ltr">
@@ -139,12 +146,15 @@ export default function LobbyScreen({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 py-6">
+          <Showcase kind="lobby" actors={state.players} ar={ar}>
+            {state.players.map(p=><Avatar key={p.id} skin={p.skin} color={COLORS[p.color]} size={90}/>)}
+          </Showcase>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 py-3">
             {Array.from({ length: 6 }, (_, i) => {
               const p = state.players[i];
               return (
                 <div
-                  className={`crew-slot ${p ? 'occupied' : ''} relative min-h-[142px] sm:min-h-[155px] flex flex-col items-center justify-center rounded-2xl p-3.5 transition ${
+                  className={`crew-slot ${p ? 'occupied' : ''} relative min-h-[74px] flex flex-col items-center justify-center rounded-xl px-2 py-2 transition ${
                     p
                       ? p.ready
                         ? 'border border-[color-mix(in_srgb,var(--slot-color)_58%,#ffffff22)] bg-[radial-gradient(ellipse_at_50%_85%,color-mix(in_srgb,var(--slot-color)_12%,transparent),#14172099_75%)] shadow-[inset_0_1px_0_#ffffff18,0_10px_26px_color-mix(in_srgb,var(--slot-color)_14%,transparent)]'
@@ -156,15 +166,11 @@ export default function LobbyScreen({
                 >
                   {p ? (
                     <>
-                      <div className="relative [&_svg]:w-[84px] [&_svg]:h-[88px] sm:[&_svg]:w-[100px] sm:[&_svg]:h-[100px]">
-                        <Avatar color={COLORS[p.color]} skin={p.skin} size={100} />
-                        {p.ready && (
-                          <span className="ready-check absolute bottom-1 right-1.5 w-[22px] h-[22px] rounded-full grid place-items-center bg-lime text-[#213516] border-[3px] border-[#161922]">
-                            <Check size={13} />
-                          </span>
-                        )}
+                      <div className="flex items-center gap-1.5">
+                        <span className="size-2.5 rounded-full bg-[var(--slot-color)]"/>
+                        {p.ready&&<Check size={14} className="ready-check text-lime"/>}
                       </div>
-                      <strong className="mt-2 text-xs text-center">
+                      <strong className="mt-1 text-xs text-center break-all">
                         {p.name}{' '}
                         {p.id === identity?.id && (
                           <small className="text-[10px] text-lime">({t.you})</small>
@@ -204,9 +210,6 @@ export default function LobbyScreen({
                     </>
                   ) : (
                     <>
-                      <div className="w-[54px] h-[66px] sm:w-[64px] sm:h-[76px] rounded-[32px_32px_20px_20px] border border-dashed border-white/20 text-white/35 grid place-items-center mb-2.5">
-                        <Plus size={26} />
-                      </div>
                       <span className="text-[10px] text-muted">
                         {ar ? 'مكان لصاحبك' : 'Room for a friend'}
                       </span>
@@ -236,11 +239,10 @@ export default function LobbyScreen({
             </p>
           )}
 
-          {!state.training && !mute && (
-            <LobbyChat lang={lang} messages={state.lobbyChat ?? []} command={command} />
-          )}
-
-          <div className="pt-5 border-t border-white/10 flex flex-wrap items-center justify-center gap-3.5">
+          <div className="pt-4 pb-3 border-t border-white/10 flex flex-wrap items-center justify-center gap-3.5">
+            <button className="btn btn-secondary" onClick={onWardrobe}>
+              <Sparkles size={16} />{ar?'غيّر مظهرك':'Change your look'}
+            </button>
             <button
               className={`btn ${player?.ready ? 'btn-secondary' : 'btn-primary'}`}
               onClick={() => void command({ type: 'ready', ready: !player?.ready })}
@@ -259,6 +261,9 @@ export default function LobbyScreen({
               </button>
             )}
           </div>
+          {!state.training && !mute && (
+            <LobbyChat lang={lang} messages={state.lobbyChat ?? []} command={command} />
+          )}
         </section>
 
         <aside className="glass-panel rounded-2xl p-5 sm:p-6 self-start">

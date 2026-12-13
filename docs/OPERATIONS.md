@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-Use one long-running Node 22 service for the game server, a Vercel project for the web, and managed MongoDB. The supplied `render.yaml` describes one Frankfurt instance with manual deployments. Verify account access and current plan pricing before provisioning. No service has been created or charged by the local implementation.
+Use one long-running Node 22 service for the game server, a Vercel project for the web, and managed MongoDB. The supplied `render.yaml` describes one free Frankfurt instance with manual deployments. [Render Free](https://render.com/docs/free) can sleep after 15 idle minutes. Allow for a cold start and avoid adding a payment method if any overage charge is unacceptable. Verify account access and current plan pricing before provisioning. No service has been created or charged by the local implementation.
 
 Assign **same-site HTTPS custom domains**, for example `play.example.com` and `api.example.com`. A `vercel.app` frontend paired directly with `onrender.com` is cross-site and will not reliably carry the Lax guest cookie; do not release that pairing. For a temporary all-in-one deployment, put both services behind a same-origin reverse proxy.
 

@@ -16,6 +16,7 @@ import { COLORS, REWARDS, SKINS, type RewardSkin, type Skin } from '@chaos/share
 import { serverUrl, type Identity } from '../../lib/client';
 import { achievementText, type Lang } from '../../lib/i18n';
 import Avatar from '../Avatar';
+import Showcase from '../Showcase';
 import type { Settings } from '../GameBoard';
 import StatsView from './StatsView';
 import type { Connection, Words } from './types';
@@ -28,6 +29,7 @@ export type Modal =
   | 'wardrobe'
   | 'account'
   | 'help'
+  | 'leave'
   | 'stats'
   | null;
 
@@ -42,6 +44,7 @@ type Props = {
   code: string;
   setCode: (v: string) => void;
   skin: Skin;
+  color: number;
   saveSkin: (value: Skin) => Promise<void>;
   settings: Settings;
   setSettings: Dispatch<SetStateAction<Settings>>;
@@ -54,6 +57,7 @@ type Props = {
   sent: boolean;
   onEnter: (type: 'create' | 'join' | 'quickMatch') => Promise<void>;
   onReport: () => Promise<void>;
+  onLeave: () => Promise<void>;
 };
 
 export default function ModalDialog({
@@ -67,6 +71,7 @@ export default function ModalDialog({
   code,
   setCode,
   skin,
+  color,
   saveSkin,
   settings,
   setSettings,
@@ -79,6 +84,7 @@ export default function ModalDialog({
   sent,
   onEnter,
   onReport,
+  onLeave,
 }: Props) {
   const Arrow = lang === 'ar' ? ArrowUpLeft : ArrowUpRight;
   const ar = lang === 'ar';
@@ -102,6 +108,7 @@ export default function ModalDialog({
     wardrobe: t.wardrobe,
     account: t.account,
     help: t.help,
+    leave: ar ? 'الرجوع للرئيسية' : 'Back to home',
     stats: t.stats,
   }[modal];
 
@@ -112,7 +119,7 @@ export default function ModalDialog({
     <dialog
       ref={dialog}
       className={`fixed inset-0 m-auto h-fit max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-gradient-to-br from-[#212532] to-[#151822] text-ink p-5 sm:p-7 shadow-[inset_0_1px_0_#ffffff1c,0_32px_96px_#000000b3] ${
-        modal === 'stats'
+        modal==='wardrobe'?'w-[min(680px,calc(100vw-24px))]':modal === 'stats'
           ? 'w-[min(520px,calc(100vw-30px))]'
           : 'w-[min(450px,calc(100vw-30px))]'
       }`}
@@ -142,6 +149,22 @@ export default function ModalDialog({
         {title}
         <span className="text-lime">.</span>
       </h2>
+
+      {modal === 'leave' && (
+        <>
+          <p className="text-sm leading-relaxed text-muted">
+            {ar ? 'لو رجعت للرئيسية هتخرج من الأوضة الحالية.' : 'Going home will leave your current room.'}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button className="btn btn-secondary flex-1" disabled={busy} onClick={() => setModal(null)}>
+              {ar ? 'خليك في الأوضة' : 'Stay in room'}
+            </button>
+            <button className="btn btn-primary flex-1" disabled={busy || connection !== 'online'} onClick={() => void onLeave()}>
+              {ar ? 'اخرج للرئيسية' : 'Leave room'}
+            </button>
+          </div>
+        </>
+      )}
 
       {(modal === 'create' || modal === 'join' || modal === 'quickMatch') && (
         <form
@@ -233,17 +256,20 @@ export default function ModalDialog({
 
       {modal === 'wardrobe' && (
         <>
+          <Showcase kind="wardrobe" actors={[{id:'preview',color,skin}]} ar={ar}>
+            <Avatar skin={skin} color={COLORS[color]} size={150}/>
+          </Showcase>
           <p className="text-xs leading-relaxed text-muted mb-4">
-            {t.preview}. {t.locked}.
+            {ar?'اسحب عشان تلف الشخصية. اكسب إنجازات عشان تفتح المظاهر المقفولة.':'Drag to rotate. Earn achievements to unlock more looks.'}
           </p>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
             {SKINS.map((s, i) => {
               const achievement = achievementText[lang][s as RewardSkin];
               const locked = achievement && !unlocked?.includes(s as RewardSkin);
               return (
               <button
                 key={s}
-                className={`flex flex-col items-center rounded-xl border p-2.5 transition ${
+                className={`flex flex-col items-center rounded-xl border py-2 px-1 transition ${
                   s === skin
                     ? 'border-lime bg-[radial-gradient(circle_at_50%_35%,#c6fa6e1a,#0f1219)] shadow-[0_0_20px_#c6fa6e18]'
                     : 'border-white/12 bg-[#0f1219] hover:border-white/25'
@@ -252,7 +278,7 @@ export default function ModalDialog({
                 aria-pressed={skin === s}
                 disabled={Boolean(locked)}
               >
-                <Avatar skin={s} color={COLORS[i % COLORS.length]} size={86} />
+                <Avatar skin={s} color={COLORS[color]} size={54} />
                 <strong className="mt-1.5 text-[10px] font-medium text-center">
                   {
                     achievement?.skin ?? (ar
@@ -260,7 +286,7 @@ export default function ModalDialog({
                       : ['Classic', 'Little sprout', 'Room royalty', 'DJ chaos', 'Ninja'])[i]
                   }
                 </strong>
-                <span className="mt-1.5 h-4 text-[9px] text-lime flex items-center">
+                <span className="mt-1.5 min-h-4 text-[9px] text-lime flex items-center">
                   {locked ? (unlocked ? achievement.title : (ar ? 'تعذّر التحقق بعد' : 'Checking unlock…')) :
                     s === skin ? <Check size={14} /> : achievement ? (ar ? 'اتفتح' : 'Unlocked') : t.free}
                 </span>

@@ -101,6 +101,28 @@ export type Player = Point & {
   emojiUntil: number;
 };
 export type Tile = { x: number; y: number; fallsAt: number };
+
+export function scheduleTiles(start: number, rule: 0 | 1, rng: () => number): Tile[] {
+  const { cols, rows, tileGraceMs, roundMs } = CONFIG;
+  const last = cols * rows - 1;
+  return Array.from({ length: last + 1 }, (_, i) => {
+    const x = i % cols, y = Math.floor(i / cols);
+    const distance = rule === 0
+      ? Math.min(x, cols - 1 - x, y, rows - 1 - y)
+      : Math.hypot(x - (cols - 1) / 2, y - (rows - 1) / 2);
+    return { x, y, order: distance + rng() * 0.3 };
+  }).sort((a,b) => a.order - b.order).map(({ x,y }, i) => ({
+    x, y, fallsAt: start + tileGraceMs + Math.pow(i / last, 0.85) * (roundMs - tileGraceMs - 2000),
+  }));
+}
+
+export function fallsThrough(tile: Tile, now: number, start: number, dashing: boolean) {
+  if (dashing) return false;
+  if (now - start >= CONFIG.tileGraceMs) {
+    tile.fallsAt = Math.min(tile.fallsAt, now + CONFIG.footprintFuseMs);
+  }
+  return now >= tile.fallsAt;
+}
 export type Battery = Point & {
   id: number;
   value: number;
@@ -169,13 +191,18 @@ export type Room = {
 };
 export type PublicPlayer = Omit<
   Player,
-  'input' | 'inputAt' | 'disconnectedAt' | 'joinedAt' | 'crossedGap' | 'dashSteppedAt'
->;
+  'input' | 'inputAt' | 'joinedAt' | 'crossedGap' | 'dashSteppedAt'
+> & {
+  reconnectTimer?: { remainingMs: number };
+};
 export type Snapshot = Omit<Room, 'seed' | 'doors' | 'players' | 'createdAt' | 'updatedAt'> & {
   protocol: number;
   serverTime: number;
   players: PublicPlayer[];
   doors: { symbols: number[]; clue: number | null }[];
+};
+export type ReconnectTimer = {
+  remainingMs: number;
 };
 export type Ack = { ok: boolean; error?: string; code?: string };
 export const nameSchema = z
@@ -191,6 +218,7 @@ export const commandSchema = z.discriminatedUnion('type', [
     name: nameSchema,
     skin: z.enum(SKINS),
     training: z.boolean().default(false),
+    practiceGame: z.enum(GAMES).optional(),
   }),
   z.object({
     type: z.literal('join'),
@@ -366,7 +394,17 @@ export function snapshot(room: Room, now: number, viewerId = room.hostId): Snaps
     protocol: PROTOCOL,
     serverTime: now,
     players: players.map(
-      ({ input, inputAt, disconnectedAt, joinedAt, crossedGap, dashSteppedAt, ...p }) => p,
+      ({ input, inputAt, disconnectedAt, joinedAt, crossedGap, dashSteppedAt, ...p }) => {
+        const publicPlayer = p as PublicPlayer;
+        if (!publicPlayer.connected && publicPlayer.disconnectedAt !== null) {
+          const elapsed = now - publicPlayer.disconnectedAt;
+          const remaining = CONFIG.reconnectMs - elapsed;
+          if (remaining > 0) {
+            publicPlayer.reconnectTimer = { remainingMs: remaining };
+          }
+        }
+        return publicPlayer;
+      },
     ),
     doors: doors.map((d, index) => ({
       symbols: doorSymbols(

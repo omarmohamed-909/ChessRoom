@@ -8,6 +8,8 @@ Socket.IO connects with credentials. The handshake verifies the signature and ex
 
 ## Client events
 
+For single-game practice, send `create` with `training: true` and a `practiceGame` of `tiles`, `batteries`, `doors` or `zone`, then send `start`. Omitting the game keeps the full training playlist. Multiplayer rooms ignore this field.
+
 `command(payload, ack)`: discriminated Zod union. All commands include a UUID `id`. Commands: `create`, `join`, `ready`, `appearance`, `start`, `dash`, `emoji`, `rematch`, `leave`, `kick`. Create/join include a validated nickname and allowed skin. Join includes a six-character room code. Appearance selects a free preview skin without changing collision or room color. No command can write score, rule selection, position or ownership.
 
 Acknowledgment: `{ ok, error?, code? }`. Results are deduplicated by `(playerId, commandId)` for two minutes. Clients retry acknowledgments up to three attempts with the **same** ID. Dash also includes `matchId`, `round` and `phase`; delayed commands from a previous stage are rejected. This is bounded retry/idempotency, not a promise of exactly-once network delivery.

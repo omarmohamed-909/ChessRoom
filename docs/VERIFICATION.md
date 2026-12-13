@@ -14,7 +14,7 @@ Completed checks:
 
 The load smoke is shorter than the one-hour release gate. Real mobile hardware, cross-network latency, real MongoDB/OAuth credentials, production infrastructure, backups and independent playtest conversion/retention remain unverified. See `RELEASE.md` for the required public-launch checks.
 
-Verified screenshots are kept in `docs/previews/`: Arabic desktop home, mobile home, and a completed two-player match.
+Current screenshots in `docs/previews/` show the Arabic desktop and mobile home screens, all four 3D arenas and a three-player podium. The Skyfall capture holds a live server snapshot to show the tile warnings.
 
 ## Beta 0.2 — real database and operational checks
 

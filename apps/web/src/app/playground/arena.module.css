@@ -1,0 +1,262 @@
+.lab {
+  height: 100dvh;
+  min-height: 340px;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse at 50% 80%, #ffaf87, #9866cb 48%, #362471 78%, #131631);
+  color: white;
+  overflow: hidden;
+  user-select: none;
+}
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.lab .link {
+  margin: 0 auto;
+  padding: 0 14px;
+  min-height: 34px;
+  font-size: 14px;
+  color: #c6fa6e;
+}
+.sky {
+  background: radial-gradient(ellipse at 50% 43%, #182957, #090b20 74%);
+  position: relative;
+}
+.sky .stage canvas {
+  mask-image: linear-gradient(transparent, black 7%, black 93%, transparent);
+}
+.sky nav {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  z-index: 1;
+}
+.sky nav button {
+  font-size: 13px;
+  min-height: 32px;
+  padding: 0 16px;
+}
+.sky nav button[aria-pressed='true'] {
+  background: #75f4ff;
+  color: #0a1433;
+  opacity: 1;
+  box-shadow: 0 2px #3087aa;
+}
+.lab.sky small,
+.lab.sky .stats {
+  color: #75f4ff;
+}
+.sky footer {
+  border: 1px solid #75f4ff40;
+  background: #0b1028ed;
+  text-align: center;
+}
+.lab:has(section) footer {
+  visibility: hidden;
+}
+.sky header {
+  margin: 10px auto;
+}
+@media (max-height: 500px) {
+  .sky nav {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .sky nav button {
+    padding: 0 7px;
+  }
+  .sky footer {
+    background: transparent;
+    border: 0;
+  }
+}
+.stage canvas {
+  mask-image: linear-gradient(transparent, black 9%, black 91%, transparent);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.lab header,
+.lab footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: min(94%, 1050px);
+  margin: 16px auto;
+}
+.lab h1,
+.lab h2 {
+  font-size: clamp(19px, 3vw, 32px);
+  line-height: 1.2;
+  font-weight: 900;
+}
+.lab small {
+  color: #c6fa6e;
+  font-weight: 800;
+  letter-spacing: 2px;
+  font-size: 11px;
+}
+.lab button,
+.lab a,
+.stats {
+  background: #161333db;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  min-width: 46px;
+  border: 1px solid #ffffff38;
+  border-radius: 16px;
+  font-weight: 800;
+}
+.stats {
+  margin-inline-start: auto;
+  color: #c6fa6e;
+  padding: 0 16px;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.stats time {
+  color: white;
+  border-inline-end: 1px solid #ffffff44;
+  padding-right: 12px;
+  min-width: 80px;
+  text-align: center;
+}
+.lab footer {
+  width: fit-content;
+  background: #171333e8;
+  padding: 12px 20px;
+  border-radius: 26px;
+  gap: 28px;
+}
+.lab p {
+  font-size: 14px;
+  color: #ded9ff;
+  text-align: center;
+}
+.lab .dash,
+.lab section button {
+  background: #c6fa6e;
+  color: #161333;
+  padding: 0 14px;
+  box-shadow: 0 4px #619c40;
+  min-width: 106px;
+}
+.lab.sky .dash,
+.lab.sky section button {
+  background: #75f4ff;
+  box-shadow: 0 3px #3087aa;
+}
+.lab section {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  background: #171333f5;
+  border: 1px solid #ffffff44;
+  border-radius: 32px;
+  padding: 36px;
+  width: min(90%, 380px);
+  z-index: 2;
+}
+.lab section button {
+  margin: 22px auto 0;
+}
+.lab section h2 {
+  margin: 12px;
+}
+.touch,
+.pad {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 720px) {
+  .lab header,
+  .lab footer {
+    gap: 6px;
+    margin: 8px auto;
+  }
+  .lab small {
+    font-size: 9px;
+    letter-spacing: 1px;
+  }
+  .stats {
+    font-size: 15px;
+    gap: 4px;
+    padding: 0 6px;
+  }
+  .stats time {
+    min-width: 48px;
+    padding-right: 5px;
+  }
+  .lab footer {
+    width: 96%;
+    justify-content: space-between;
+    text-align: center;
+    font-size: 13px;
+    padding: 8px;
+    background: #161333aa;
+  }
+  .lab .dash {
+    min-width: 74px;
+    flex-direction: column;
+    gap: 0;
+    min-height: 68px;
+    padding: 0 6px;
+  }
+  .touch {
+    display: block;
+  }
+  .keys {
+    display: none;
+  }
+  .pad {
+    display: grid;
+    place-items: center;
+    width: 92px;
+    aspect-ratio: 1;
+    flex-shrink: 0;
+    order: 3;
+    background: #13133188;
+    border: 2px solid #ffffff55;
+    border-radius: 100%;
+    touch-action: none;
+  }
+  .pad i {
+    background: #eae4ff;
+    width: 42%;
+    aspect-ratio: 1;
+    border-radius: 100%;
+    transform: translate(var(--x, 0), var(--y, 0));
+    pointer-events: none;
+  }
+}
+@media (max-height: 500px) {
+  .lab footer {
+    position: absolute;
+    bottom: 0;
+    left: 2%;
+    width: 96%;
+    background: transparent;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .lab footer > div:not(.pad) {
+    display: none;
+  }
+  .lab footer > * {
+    pointer-events: auto;
+  }
+  .lab header {
+    margin: 4px auto;
+  }
+}

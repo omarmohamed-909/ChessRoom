@@ -9,6 +9,8 @@
     "packages/*"
   ],
   "scripts": {
+    "covers:pack": "node scripts/pack-covers.mjs",
+    "models:pack": "node scripts/pack-models.mjs",
     "dev": "concurrently -k -n SERVER,WEB \"npm run dev -w @chaos/server\" \"npm run dev -w @chaos/web\"",
     "dev:db": "tsx scripts/dev-with-mongo.ts",
     "check:deploy": "tsx scripts/check-deploy.ts",
@@ -20,10 +22,14 @@
     "test:load": "tsx scripts/load.ts"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
     "@playwright/test": "1.65.1",
     "@types/node": "22.20.5",
     "concurrently": "9.2.5",
+    "meshoptimizer": "^1.3.0",
     "prettier": "3.10.1",
+    "sharp": "0.35.5",
     "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vitest": "5.1.0"

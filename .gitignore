@@ -4,6 +4,11 @@ dist/
 .env
 .env.local
 *.tsbuildinfo
+art/**/__pycache__/
+art/**/*.blend[0-9]*
+art/*/*.png
+# Blender working exports. The runtime ships *.glb.gz.
+apps/web/public/models/*.glb
 coverage/
 playwright-report/
 test-results/

@@ -20,7 +20,9 @@ export type SfxKind =
   | 'fellThrough'
   | 'roundEnd'
   | 'fanfare'
-  | 'emoji';
+  | 'emoji'
+  | 'disconnectPing'
+  | 'success';
 
 type EngineNodes = {
   ctx: AudioContext;
@@ -30,7 +32,26 @@ type EngineNodes = {
 };
 
 let nodes: EngineNodes | null = null;
-let unlockBound = false;
+const effectsLevel = 1.8;
+const musicLevel = 1.6;
+
+export function setAudioMix(sound: boolean, music: boolean) {
+  if (!nodes) return;
+  const { ctx, sfx, music: track } = nodes;
+  sfx.gain.setTargetAtTime(sound ? effectsLevel : 0, ctx.currentTime, 0.008);
+  track.gain.setTargetAtTime(music ? musicLevel : 0, ctx.currentTime, 0.008);
+}
+
+// A socket acknowledgement or a countdown can arrive after browser activation expires.
+// Create and resume the graph synchronously inside the original user gesture.
+export function unlockAudio(onState: (running: boolean) => void) {
+  const e = ensureAudio();
+  if (!e) return;
+  const sync = () => onState(e.ctx.state === 'running');
+  e.ctx.onstatechange = sync;
+  sync();
+  if (e.ctx.state !== 'running') void e.ctx.resume().catch(() => {});
+}
 
 function ensureAudio(): EngineNodes | null {
   if (typeof window === 'undefined') return null;
@@ -50,11 +71,11 @@ function ensureAudio(): EngineNodes | null {
       compressor.connect(ctx.destination);
 
       const sfx = ctx.createGain();
-      sfx.gain.value = 0.85;
+      sfx.gain.value = effectsLevel;
       sfx.connect(compressor);
 
       const music = ctx.createGain();
-      music.gain.value = 0.5;
+      music.gain.value = musicLevel;
       music.connect(compressor);
 
       const length = ctx.sampleRate;
@@ -63,15 +84,6 @@ function ensureAudio(): EngineNodes | null {
       for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
 
       nodes = { ctx, sfx, music, noise };
-    }
-    if (nodes.ctx.state === 'suspended') void nodes.ctx.resume().catch(() => {});
-    if (!unlockBound) {
-      unlockBound = true;
-      const unlock = () => {
-        if (nodes?.ctx.state === 'suspended') void nodes.ctx.resume().catch(() => {});
-      };
-      window.addEventListener('pointerdown', unlock, { passive: true });
-      window.addEventListener('keydown', unlock, { passive: true });
     }
     return nodes;
   } catch {
@@ -106,6 +118,7 @@ function voice(
   const attack = opts.attack ?? 0.008;
   amp.gain.setValueAtTime(0.0001, opts.start);
   amp.gain.exponentialRampToValueAtTime(Math.max(0.0002, opts.gain), opts.start + attack);
+  amp.gain.setValueAtTime(Math.max(0.0002, opts.gain), opts.start + Math.max(attack, opts.duration * 0.22));
   amp.gain.exponentialRampToValueAtTime(0.0001, opts.start + opts.duration);
 
   if (opts.cutoff) {
@@ -338,6 +351,21 @@ export function playSfx(kind: SfxKind) {
     case 'emoji':
       voice(e, out, { type: 'sine', freq: 430, endFreq: 780, start: t, duration: 0.085, gain: 0.04 });
       break;
+    case 'disconnectPing':
+      voice(e, out, { type: 'sine', freq: 880, start: t, duration: 0.06, gain: 0.04 });
+      voice(e, out, { type: 'sine', freq: 1100, start: t + 0.08, duration: 0.06, gain: 0.035 });
+      break;
+    case 'success':
+      [523.25, 659.25, 783.99].forEach((hz, i) =>
+        voice(e, out, {
+          type: 'triangle',
+          freq: hz,
+          start: t + i * 0.05,
+          duration: 0.1,
+          gain: 0.045,
+        }),
+      );
+      break;
   }
 }
 
@@ -356,19 +384,42 @@ const LOBBY_CHORDS = [
   [196, 246.94, 329.63],
 ];
 
-/** Adaptive lookahead Web Audio sequencer for Lobby, Vote, and Playing phases. */
-export function startArcadeMusic(mode: { phase: Phase; game: GameKind }): () => void {
+const HOME_LEAD = [
+  659.25, 0, 783.99, 880, 0, 659.25, 523.25, 0,
+  587.33, 0, 493.88, 587.33, 0, 783.99, 0, 0,
+  523.25, 0, 659.25, 783.99, 0, 659.25, 523.25, 0,
+  493.88, 0, 392, 493.88, 0, 587.33, 0, 0,
+];
+
+/** Adaptive lookahead Web Audio sequencer for the home screen and arena. */
+export function startArcadeMusic(mode: { phase: Phase | 'home'; game: GameKind }): () => void {
   const e = ensureAudio();
   if (!e) return () => {};
 
-  const stepSec = mode.phase === 'lobby' ? 0.28 : mode.phase === 'vote' ? 0.22 : 0.19;
+  const stepSec = mode.phase === 'home' || mode.phase === 'lobby' ? 0.28 : mode.phase === 'vote' ? 0.22 : 0.19;
   let stepIndex = 0;
   let nextTime = e.ctx.currentTime + 0.05;
   let stopped = false;
 
   const scheduleStep = (step: number, at: number) => {
     if (stopped || (typeof document !== 'undefined' && document.hidden)) return;
-    const out = e.music;
+    const out = track;
+
+    if (mode.phase === 'home') {
+      const chord = LOBBY_CHORDS[Math.floor(step / 8) % LOBBY_CHORDS.length];
+      if (step % 4 === 0) {
+        for (const hz of chord) {
+          voice(e, out, { type: 'sine', freq: hz, start: at, duration: 1.5, gain: 0.022, attack: 0.06 });
+        }
+        voice(e, out, { freq: chord[0] / 2, start: at, duration: 0.75, gain: 0.038 });
+      }
+      const note = HOME_LEAD[step % HOME_LEAD.length];
+      if (note) {
+        voice(e, out, { freq: note, start: at, duration: 0.38, gain: 0.038, cutoff: 2800 });
+        voice(e, out, { type: 'sine', freq: note, start: at + 0.42, duration: 0.33, gain: 0.01 });
+      }
+      return;
+    }
 
     if (mode.phase === 'lobby') {
       if (step % 4 === 0) {
@@ -453,19 +504,23 @@ export function startArcadeMusic(mode: { phase: Phase; game: GameKind }): () => 
     }
   };
 
-  const timer = window.setInterval(() => {
-    if (stopped) return;
-    if (e.ctx.state === 'suspended') return;
+  const track = e.ctx.createGain();
+  track.connect(e.music);
+  const schedule = () => {
+    if (stopped || e.ctx.state !== 'running') return;
     const now = e.ctx.currentTime;
     if (nextTime < now) nextTime = now + 0.02;
     while (nextTime < now + 0.25) {
       scheduleStep(stepIndex++, nextTime);
       nextTime += stepSec;
     }
-  }, 90);
+  };
+  schedule();
+  const timer = window.setInterval(schedule, 90);
 
   return () => {
     stopped = true;
     window.clearInterval(timer);
+    track.disconnect();
   };
 }

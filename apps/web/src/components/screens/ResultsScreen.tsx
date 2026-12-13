@@ -1,3 +1,5 @@
+import Showcase from '../Showcase';
+import { podiumOrder } from '../podium';
 import type { CSSProperties } from 'react';
 import { Check, Crown, Download, LoaderCircle, RotateCcw, Trophy } from 'lucide-react';
 import { COLORS } from '@chaos/shared';
@@ -18,6 +20,7 @@ export default function ResultsScreen({
 }: RoomProps & { onOpenStats?: () => void }) {
   const playing = [...state.players].filter((p) => p.playing).sort((a, b) => b.score - a.score);
   const topScore = Math.max(0, ...playing.map((p) => p.score));
+  const lineup = podiumOrder(playing);
   const tied = playing.filter((p) => p.score === topScore).length > 1;
   const roundCols =
     state.history.length === 1
@@ -59,22 +62,29 @@ export default function ResultsScreen({
                 : `${state.history.length} ${state.history.length === 1 ? 'round' : 'rounds'}. Your rules. Your chaos.`}
           </p>
 
-          <div className="flex flex-wrap items-end justify-center gap-3 sm:gap-6 my-8 mx-auto max-w-[900px]">
-            {playing.map((p) => {
-              const rank = 1 + playing.filter((o) => o.score > p.score).length;
+          <Showcase kind="podium" actors={lineup} ar={lang === 'ar'}>
+            {lineup.map((p) => (
+              <Avatar key={p.id} color={COLORS[p.color]} skin={p.skin} size={90} />
+            ))}
+          </Showcase>
+          <div
+            dir="ltr"
+            className="flex flex-wrap items-stretch justify-center mt-3 mb-6 mx-auto max-w-[980px]"
+          >
+            {lineup.map((p) => {
+              const rank = p.rank;
               const isFirst = rank === 1;
               return (
                 <div
                   key={p.id}
-                  className={`flex flex-col items-center rounded-2xl border border-[color-mix(in_srgb,var(--player-color)_28%,#ffffff10)] border-b-[3px] border-b-[var(--player-color)] ${
-                    isFirst
-                      ? 'min-w-[125px] sm:min-w-[165px] px-5 sm:px-8 pt-4 pb-6 bg-[radial-gradient(ellipse_at_50%_45%,color-mix(in_srgb,var(--player-color)_18%,transparent),transparent_72%),linear-gradient(180deg,#ffffff08,#191d27)] shadow-[inset_0_1px_0_#ffffff22,0_20px_50px_color-mix(in_srgb,var(--player-color)_16%,#00000066)]'
-                      : 'min-w-[96px] sm:min-w-[120px] px-3 sm:px-5 pt-5 pb-5 bg-[linear-gradient(180deg,#ffffff04,color-mix(in_srgb,var(--player-color)_10%,#161922))] shadow-[inset_0_1px_0_#ffffff14,0_16px_40px_#00000044]'
-                  }`}
+                  dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                  className={`relative flex flex-col items-center min-w-[88px] w-[14%] mx-[.47%] mb-1 px-1 py-2 rounded-xl border-b-2 border-[var(--player-color)] ${isFirst ? 'bg-[#34293c]' : 'bg-white/5'}`}
                   style={{ '--player-color': COLORS[p.color] } as CSSProperties}
                 >
-                  {p.score === topScore && <Crown size={27} className="text-[#e5c16e] mb-2" />}
-                  <Avatar color={COLORS[p.color]} skin={p.skin} size={isFirst ? 126 : 96} />
+                  {p.score === topScore && (
+                    <Crown size={15} className="absolute top-2 end-2 text-[#e5c16e]" />
+                  )}
+
                   <b
                     dir="ltr"
                     className={`mt-2 font-display text-[10px] font-bold rounded-full px-2.5 py-0.5 ${
@@ -85,7 +95,7 @@ export default function ResultsScreen({
                   >
                     #{rank}
                   </b>
-                  <strong className="mt-2.5 text-sm">
+                  <strong className="mt-1 max-w-full break-all text-sm text-[var(--player-color)]">
                     {p.name}
                     {p.bot && (
                       <em className="not-italic ms-1.5 rounded-full border border-purple/40 bg-purple/15 px-1.5 py-0.5 text-[9px] font-bold text-purple">
@@ -140,10 +150,7 @@ export default function ResultsScreen({
                 {t.stats}
               </button>
             )}
-            <button
-              className="btn text-muted hover:text-ink"
-              onClick={() => void leave()}
-            >
+            <button className="btn text-muted hover:text-ink" onClick={() => void leave()}>
               {t.leave}
             </button>
           </div>

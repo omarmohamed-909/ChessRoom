@@ -8,14 +8,22 @@ test('a new guest sees the leaderboard and locked rewards', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Server leaderboard' })).toBeVisible();
   await expect(page.getByText('Clean sweep', { exact: true })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: /Your character/ }).first().click();
+  await page
+    .getByRole('button', { name: /Your character/ })
+    .first()
+    .click();
   await expect(page.getByRole('button', { name: /Eclipse/ })).toBeDisabled();
 });
-test('public match connects lobby chat, safe zone, and achievement rewards', async ({ browser }) => {
+test('public match connects lobby chat, safe zone, and achievement rewards', async ({
+  browser,
+}) => {
   const first = await browser.newPage();
   const second = await browser.newPage();
   try {
-    for (const [page, name] of [[first, 'شرارة'], [second, 'برق']] as const) {
+    for (const [page, name] of [
+      [first, 'شرارة'],
+      [second, 'برق'],
+    ] as const) {
       await page.goto('/');
       await page.getByRole('button', { name: 'ماتش سريع', exact: true }).click();
       const dialog = page.getByRole('dialog');
@@ -30,7 +38,9 @@ test('public match connects lobby chat, safe zone, and achievement rewards', asy
     await expect(second.getByRole('log')).toContainText('دقيقة واحدة');
     await second.getByRole('button', { name: '👋', exact: true }).click();
     await expect(first.getByRole('log')).toContainText('👋');
-    await expect.poll(() => first.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+    await expect
+      .poll(() => first.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+      .toBe(true);
     for (const length of [3, 2, 1]) {
       await first.getByRole('button', { name: 'احذف الجولة 1', exact: true }).click();
       await expect(first.locator('.playlist-count')).toContainText(`${length}/`);
@@ -55,7 +65,9 @@ test('public match connects lobby chat, safe zone, and achievement rewards', asy
   }
 });
 test('PWA manifest has install icons and the service worker handles an offline launch', async ({
-  page, request, context,
+  page,
+  request,
+  context,
 }) => {
   const manifest = await (await request.get('/manifest.webmanifest')).json();
   expect(manifest).toMatchObject({ id: '/', start_url: '/', scope: '/', display: 'standalone' });
@@ -66,12 +78,16 @@ test('PWA manifest has install icons and the service worker handles an offline l
     const [width, height] = icon.sizes.split('x').map(Number);
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([width, height]);
   }
-  expect(manifest.icons).toEqual(expect.arrayContaining([
-    expect.objectContaining({ sizes: '192x192' }),
-    expect.objectContaining({ sizes: '512x512', purpose: 'maskable' }),
-  ]));
+  expect(manifest.icons).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ sizes: '192x192' }),
+      expect.objectContaining({ sizes: '512x512', purpose: 'maskable' }),
+    ]),
+  );
   await page.goto('/');
-  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+    .toBe(true);
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'الاتصال مقطوع' })).toBeVisible();
@@ -79,17 +95,91 @@ test('PWA manifest has install icons and the service worker handles an offline l
   await page.getByRole('button', { name: /Retry/ }).click();
   await expect(page.getByRole('button', { name: 'ماتش سريع', exact: true })).toBeVisible();
 });
+test('each game card starts its own practice and the logo offers a safe way home', async ({ page }) => {
+  await page.goto('/');
+  const logo = page.getByRole('link', { name: 'CHAOS ROOM', exact: true });
+  const cards = page.getByRole('button', { name: /^جرّب لوحدك —/ });
+  await expect(cards).toHaveCount(4);
+  for (const [i, game] of ['tiles', 'batteries', 'doors', 'zone'].entries()) {
+    await cards.nth(i).click();
+    await expect(page.locator('main.match-page')).toHaveAttribute('data-arena', game);
+    await expect(page.locator('.match-top .section-kicker')).toContainText('01 / 01');
+    const room = page.url();
+    await logo.click();
+    await page.getByRole('button', { name: 'خليك في الأوضة' }).click();
+    await expect(page).toHaveURL(room);
+    await expect(page.locator('main.match-page')).toHaveAttribute('data-arena', game);
+    if (game === 'tiles') {
+      await expect(page.locator('.results-breakdown > div')).toHaveCount(1, { timeout: 75000 });
+    }
+    await logo.click();
+    await page.getByRole('button', { name: 'اخرج للرئيسية' }).click();
+    await expect(page).toHaveURL('/');
+    await expect(cards).toHaveCount(4);
+  }
+  await page.getByRole('button', { name: 'إزاي تلعب؟', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('CHAOS ROOM / HELP');
+});
+
+test('the lobby logo keeps the room on cancel and returns home on confirmation', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Switch language' }).click();
+  await page.getByRole('button', { name: 'Create a room', exact: true }).click();
+  await page.getByLabel('Your nickname').fill('Mira');
+  await page.getByRole('button', { name: 'Let’s go' }).click();
+  await expect(page).toHaveURL(/\/room\/[A-Z2-9]{6}/);
+  const room = page.url();
+  const logo = page.getByRole('link', { name: 'CHAOS ROOM', exact: true });
+  await logo.click();
+  await page.getByRole('button', { name: 'Stay in room' }).click();
+  await expect(page).toHaveURL(room);
+  await expect(page.locator('.crew-slot.occupied')).toHaveCount(1);
+  await logo.click();
+  await page.getByRole('button', { name: 'Leave room', exact: true }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('heading', { name: /Chaos is better/ })).toBeVisible();
+});
+
 test('solo opening teaches a real dash landing after the vote', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
   await page.goto('/');
   await page.locator('.training-link').click();
   await expect(page.locator('.local-player')).toHaveText('إنت');
-  await expect(page.locator('.reveal-overlay')).toBeVisible();
+  await expect(page.locator('.match-top .section-kicker')).toContainText('01 / 04');
+  const view = page.locator('canvas[data-arena="skyfall"]');
+  // Observe the brief reveal in the page even if the browser is busy rendering the first frame.
+  const [original] = await Promise.all([
+    view.elementHandle(),
+    expect(view).toHaveAttribute('data-phase', 'vote'),
+    page.waitForFunction(() => document.querySelector('.reveal-overlay')?.getClientRects().length),
+  ]);
   await expect(page.locator('.arena-message')).toContainText('ناحية اليمين');
   await page.keyboard.press('Space');
   await expect(page.locator('.action-feedback')).toHaveText('عدّيت الفجوة!');
+  await expect(view).toHaveAttribute('data-phase', 'playing');
+  expect(await original?.evaluate((el) => el.isConnected)).toBe(true);
+  expect(requests.some((url) => /phaser/i.test(url))).toBe(false);
   await page.locator('.arena-panel').screenshot({ path: 'test-results/tile-arena.png' });
 });
+test('a WebGL failure leaves a playable Canvas board', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = new Proxy(get, {
+      apply(target, canvas, args) {
+        return String(args[0]).includes('webgl') ? null : Reflect.apply(target, canvas, args);
+      },
+    });
+  });
+  await page.goto('/');
+  await page.locator('.training-link').click();
+  await expect(page.locator('.phaser-mount canvas')).toBeVisible();
+  await page.keyboard.down('ArrowLeft');
+  await expect(page.locator('.vote-labels > [data-selected="true"]')).toContainText('A');
+  await page.keyboard.up('ArrowLeft');
+});
 test('two guests finish all four games, save results and rematch', async ({ browser }) => {
+  test.setTimeout(330000);
   const a = await browser.newContext(),
     b = await browser.newContext({
       viewport: { width: 844, height: 390 },
@@ -102,7 +192,6 @@ test('two guests finish all four games, save results and rematch', async ({ brow
   host.on('pageerror', (e) => errors.push(e.message));
   guest.on('pageerror', (e) => errors.push(e.message));
   await host.goto('/');
-  await host.screenshot({ path: 'test-results/desktop-home.png', fullPage: true });
   await host.getByRole('button', { name: 'Switch language' }).click();
   await expect(host.getByRole('button', { name: 'Server connected' })).toBeVisible();
   await host.getByRole('button', { name: 'Create a room', exact: true }).click();
@@ -122,35 +211,40 @@ test('two guests finish all four games, save results and rematch', async ({ brow
   await host.getByRole('button', { name: 'I’m ready', exact: true }).click();
   await guest.getByRole('button', { name: 'أنا جاهز', exact: true }).click();
   await expect(host.locator('.ready-summary')).toContainText('2/2');
+  const touch = await b.newCDPSession(guest);
   await host.getByRole('button', { name: 'Start the chaos' }).click();
   await Promise.all([
     (async () => {
-      await expect(host.locator('canvas')).toBeVisible();
-      await expect(host.locator('.vote-readout')).toContainText('Abstaining');
-      await host.keyboard.down('ArrowLeft');
-      await host.waitForTimeout(500);
-      await host.keyboard.up('ArrowLeft');
-      await expect(host.locator('.vote-labels > [data-selected="true"]')).toContainText('A');
-      await expect(host.locator('.vote-count').first()).toHaveText('1');
+      await Promise.all([
+        expect(host.locator('.vote-readout')).toContainText('Abstaining'),
+        expect(host.locator('.board-wrap')).toBeVisible(),
+      ]);
+      // Assert the side and its count in one DOM observation while the player is on the pad.
+      const pad = host.locator('.vote-labels > [data-selected="true"]').filter({ hasText: 'A' });
+      await Promise.all([
+        expect(pad.locator('.vote-count')).toHaveText('1'),
+        host.keyboard.press('ArrowLeft', { delay: 500 }),
+      ]);
       await host.keyboard.press('Space');
       await expect(host.locator('.dash-status')).toContainText('s');
     })(),
     (async () => {
-      await expect(guest.locator('canvas')).toBeVisible();
-      await guest.locator('.joystick').scrollIntoViewIfNeeded();
-      const touch = await b.newCDPSession(guest);
-      const controls = await guest.waitForFunction(() => {
-        const point = (selector: string, fraction: number) => {
-          const rect = document.querySelector(selector)?.getBoundingClientRect();
-          if (!rect) return null;
-          const x = rect.left + rect.width * fraction;
-          const y = rect.top + rect.height / 2;
-          return document.elementFromPoint(x, y)?.closest(selector) ? { x, y } : null;
-        };
-        const stick = point('.joystick', 0.8);
-        const dash = point('.touch-dash', 0.5);
-        return stick && dash ? { stick, dash } : null;
-      }, undefined, { timeout: 5000 });
+      const controls = await guest.waitForFunction(
+        () => {
+          const point = (selector: string, fraction: number) => {
+            const rect = document.querySelector(selector)?.getBoundingClientRect();
+            if (!rect) return null;
+            const x = rect.left + rect.width * fraction;
+            const y = rect.top + rect.height / 2;
+            return document.elementFromPoint(x, y)?.closest(selector) ? { x, y } : null;
+          };
+          const stick = point('.joystick', 0.8);
+          const dash = point('.touch-dash', 0.5);
+          return stick && dash ? { stick, dash } : null;
+        },
+        undefined,
+        { timeout: 5000 },
+      );
       const points = await controls.jsonValue();
       if (!points) throw new Error('Touch controls did not settle inside the viewport');
       const { stick, dash } = points;
@@ -162,11 +256,16 @@ test('two guests finish all four games, save results and rematch', async ({ brow
         type: 'touchStart',
         touchPoints: [thumb, { id: 2, ...dash }],
       });
-      await expect(guest.locator('.touch-dash small')).toHaveText(/^[1-4]s$/);
-      await expect(guest.locator('.vote-labels > [data-selected="true"]')).toContainText('B');
+      await Promise.all([
+        expect(guest.locator('.touch-dash small')).toHaveText(/^[1-4]s$/),
+        expect(guest.locator('.vote-labels > [data-selected="true"]')).toContainText('B'),
+      ]);
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     })(),
   ]);
+  await Promise.all(
+    [host, guest].map((page) => expect(page.locator('canvas[data-arena=skyfall]')).toBeVisible()),
+  );
   await expect(host.getByRole('heading', { name: 'Battery bandits', exact: true })).toBeVisible({
     timeout: 65000,
   });
@@ -179,9 +278,11 @@ test('two guests finish all four games, save results and rematch', async ({ brow
   });
   await expect(host.locator('.clue-label')).toContainText('1 / 3');
   await host.locator('.arena-panel').screenshot({ path: 'test-results/door-arena.png' });
-  await expect(host.getByRole('heading', { name: 'Shrinking safe zone', exact: true })).toBeVisible({
-    timeout: 70000,
-  });
+  await expect(host.getByRole('heading', { name: 'Shrinking safe zone', exact: true })).toBeVisible(
+    {
+      timeout: 70000,
+    },
+  );
   await expect(host.getByRole('heading', { name: 'Champions of chaos', exact: false })).toBeVisible(
     { timeout: 70000 },
   );
@@ -238,7 +339,10 @@ test('mobile landing, language, cosmetics and settings', async ({ browser }) => 
   await page.screenshot({ path: 'test-results/desktop-home.png', fullPage: true });
   await context.close();
 });
-test('branding assets, room preview metadata, privacy and terms pages', async ({ page, request }) => {
+test('branding assets, room preview metadata, privacy and terms pages', async ({
+  page,
+  request,
+}) => {
   for (const [path, type] of [
     ['/icon.svg', 'image/svg+xml'],
     ['/manifest.webmanifest', 'application/manifest+json'],

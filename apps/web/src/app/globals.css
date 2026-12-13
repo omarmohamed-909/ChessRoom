@@ -104,76 +104,45 @@
   }
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @keyframes arrive {
-  from {
-    opacity: 0.85;
-    translate: 0 8px;
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
-  }
+  from { opacity:0; transform: translateY(14px) scale(.985) }
+  to { opacity:1; transform: none }
 }
 @keyframes leap {
-  0%,
-  28%,
-  100% {
-    transform: translate(0, 0);
-  }
-  12% {
-    transform: translate(12px, -11px);
-  }
-  21% {
-    transform: translate(6px, -4px);
-  }
+  0%,100% { transform: translateY(0) }
+  45% { transform: translateY(-9px) }
 }
 @keyframes give-way {
-  0%,
-  25%,
-  100% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  40%,
-  58% {
-    transform: translateY(13px);
-    opacity: 0.7;
-  }
-}
-@keyframes ring-out {
-  from {
-    scale: 0.45;
-    opacity: 0.9;
-  }
-  to {
-    scale: 2.2;
-    opacity: 0;
-  }
+  0%,70%,100% { transform: translateY(0) }
+  82% { transform: translateY(16px) }
 }
 @keyframes tick {
-  from {
-    scale: 1.16;
-  }
-  to {
-    scale: 1;
-  }
+  from { transform: scale(1.24) }
+  to { transform: scale(1) }
 }
-
-.spin {
-  animation: spin 1.2s linear infinite;
+@keyframes ring-out {
+  from { transform:scale(.68); opacity:.85 }
+  to { transform:scale(1.2); opacity:0 }
 }
-
 @media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduced']) .app-shell > main:not(.match-page),
+  html:not([data-motion='reduced']) dialog[open] {
+    animation: arrive .48s var(--ease-arcade) both;
+  }
+  html:not([data-motion='reduced']) .crew-slot.occupied {
+    animation: arrive .34s var(--ease-arcade);
+  }
+  html:not([data-motion='reduced']) .app-shell > main.match-page {
+    animation: arrive .24s var(--ease-arcade);
+  }
   html:not([data-motion='reduced']) .dash-flight {
     animation: leap 3.6s var(--ease-out) infinite;
   }
   html:not([data-motion='reduced']) .loose-tile {
     animation: give-way 3.6s var(--ease-out) infinite;
+  }
+  html:not([data-motion='reduced']) .screen-enter {
+    animation: arrive 0.38s var(--ease-out) both;
   }
   .reveal-ring {
     animation: ring-out 0.7s var(--ease-out) both;

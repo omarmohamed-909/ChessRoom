@@ -410,6 +410,10 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
           ).join('');
         } while (rooms.has(code));
         room = createRoom(code, id, c.name, c.skin, now, c.type === 'create' && c.training);
+        if (c.type === 'create' && c.training && c.practiceGame) {
+          room.playlist = [c.practiceGame];
+          room.game = c.practiceGame;
+        }
         if (c.type === 'quickMatch') room.publicRoom = true;
         rooms.set(code, room);
         metrics.created++;

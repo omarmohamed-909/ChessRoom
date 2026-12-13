@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Globe2, LoaderCircle, Music, Volume2, VolumeX, X } from 'lucide-react';
-import { COLORS, SKINS, type Skin } from '@chaos/shared';
-import { playSfx, startArcadeMusic } from '../lib/audio';
+import { COLORS, SKINS, type GameKind, type Skin } from '@chaos/shared';
+import { playSfx, setAudioMix, startArcadeMusic, unlockAudio } from '../lib/audio';
 import { useConnection, serverUrl } from '../lib/client';
 import { errorText, gameText, words, type Lang } from '../lib/i18n';
 import Avatar from './Avatar';
@@ -14,7 +14,7 @@ import ResultsScreen from './screens/ResultsScreen';
 import ModalDialog, { type Modal } from './screens/ModalDialog';
 import InstallGame from './InstallGame';
 
-const defaults: Settings = { sound: true, music: false, motion: false, mute: false };
+const defaults: Settings = { sound: true, music: true, motion: false, mute: false };
 
 export default function App() {
   const connection = useConnection(),
@@ -40,6 +40,33 @@ export default function App() {
     toast = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     lastPhase = useRef('');
   const isHost = state?.hostId === identity?.id;
+  const [audioActive, setAudioActive] = useState(false);
+  const previousSound = useRef(settings.sound);
+
+  useEffect(() => {
+    const activate = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('[data-music-toggle]')) return;
+      unlockAudio(setAudioActive);
+    };
+    const events = ['pointerdown', 'touchend', 'keydown', 'click'];
+    for (const event of events) window.addEventListener(event, activate, true);
+    return () => {
+      for (const event of events) window.removeEventListener(event, activate, true);
+    };
+  }, []);
+
+  const musicPlaying = audioActive && settings.music;
+  const musicAction = musicPlaying
+    ? (lang === 'ar' ? 'وقف الموسيقى' : 'Pause music')
+    : (lang === 'ar' ? 'شغّل الموسيقى' : 'Play music');
+
+  useEffect(() => {
+    if (audioActive) {
+      setAudioMix(settings.sound, settings.music);
+      if (settings.sound && !previousSound.current) playSfx('ready');
+    }
+    previousSound.current = settings.sound;
+  }, [audioActive, settings.sound, settings.music]);
 
   useEffect(() => {
     try {
@@ -112,7 +139,8 @@ export default function App() {
       const prev = lastPhase.current;
       lastPhase.current = state?.phase || '';
       if (settings.sound && state && prev !== '') {
-        if (state.phase === 'reveal') playSfx('reveal');
+        if (state.phase === 'vote') playSfx('ready');
+        else if (state.phase === 'reveal') playSfx('reveal');
         else if (state.phase === 'playing') playSfx('roundStart');
         else if (state.phase === 'roundResults') playSfx('roundEnd');
         else if (state.phase === 'finished') playSfx('fanfare');
@@ -121,9 +149,11 @@ export default function App() {
   }, [state?.phase, settings.sound]);
 
   useEffect(() => {
-    if (!settings.music || !state || !['lobby', 'vote', 'playing'].includes(state.phase)) return;
-    return startArcadeMusic({ phase: state.phase, game: state.game });
-  }, [settings.music, state?.phase, state?.game]);
+    if (!audioActive || !settings.music) return;
+    const phase = state?.phase ?? 'home';
+    if (!['home', 'lobby', 'vote', 'playing'].includes(phase)) return;
+    return startArcadeMusic({ phase, game: state?.game ?? 'tiles' });
+  }, [audioActive, settings.music, state?.phase, state?.game]);
 
   async function command(data: Record<string, unknown>, silent = false) {
     const ack = await connection.send(data);
@@ -136,7 +166,8 @@ export default function App() {
     return ack;
   }
 
-  async function enter(type: 'create' | 'join' | 'quickMatch', training = false) {
+  async function enter(type: 'create' | 'join' | 'quickMatch', training = false, practiceGame?: GameKind) {
+    if (settings.sound) playSfx('click');
     setBusy(true);
     setError('');
     try {
@@ -145,7 +176,7 @@ export default function App() {
         type,
         ...player,
         ...(type === 'join' && { code: code.trim().toUpperCase() }),
-        ...(type === 'create' && { training }),
+        ...(type === 'create' && { training, practiceGame }),
       });
       if (ack.ok) {
         setModal(null);
@@ -157,11 +188,18 @@ export default function App() {
   }
 
   async function leave() {
-    const ack = await command({ type: 'leave' });
-    if (ack.ok) {
-      connection.setState(null);
-      history.replaceState(null, '', '/');
-      setError('');
+    setBusy(true);
+    try {
+      const ack = await command({ type: 'leave' });
+      if (ack.ok) {
+        setModal(null);
+        connection.setState(null);
+        history.replaceState(null, '', '/');
+        window.scrollTo(0, 0);
+        setError('');
+      }
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -252,10 +290,9 @@ export default function App() {
           className="flex items-center gap-2.5 font-display text-[14px] sm:text-[16px] font-black leading-[1.05] tracking-wider"
           dir="ltr"
           onClick={(e) => {
-            if (state) {
-              e.preventDefault();
-              setModal('help');
-            }
+            e.preventDefault();
+            if (state) setModal('leave');
+            else window.scrollTo(0, 0);
           }}
           aria-label="CHAOS ROOM"
         >
@@ -300,7 +337,7 @@ export default function App() {
           </button>
         </nav>
 
-        <div className="flex items-center gap-2.5 sm:gap-3.5">
+        <div className="flex items-center gap-1 min-[390px]:gap-2 sm:gap-3.5">
           <button
             className="inline-flex items-center justify-center gap-1.5 h-[34px] px-2.5 rounded-lg border border-white/15 bg-white/5 text-xs text-[#cfd4e0] hover:bg-white/10 hover:text-white transition"
             onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
@@ -310,21 +347,28 @@ export default function App() {
             <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
           </button>
           <button
-            className={`hidden sm:inline-flex items-center justify-center w-[34px] h-[34px] rounded-lg border transition ${
-              settings.music
+            data-music-toggle
+            className={`inline-flex items-center gap-2 justify-center w-[34px] lg:w-[128px] h-[34px] rounded-lg border transition ${
+              musicPlaying
                 ? 'text-lime bg-lime/15 border-lime/40'
-                : 'text-[#b9c1b3] border-transparent hover:bg-white/10 hover:border-white/15 hover:text-white'
+                : 'text-[#dfd1ff] bg-purple/10 border-purple/40 hover:bg-purple/20'
             }`}
-            onClick={() => setSettings((s) => ({ ...s, music: !s.music }))}
-            aria-label={t.music}
-            aria-pressed={settings.music}
+            onClick={() => {
+              unlockAudio(setAudioActive);
+              setSettings((s) => ({ ...s, music: !musicPlaying }));
+            }}
+            aria-label={musicAction}
+            title={musicAction}
+            aria-pressed={musicPlaying}
           >
             <Music size={18} />
+            <span className="hidden lg:inline text-xs font-bold">{musicAction}</span>
           </button>
           <button
             className="inline-flex items-center justify-center w-[34px] h-[34px] rounded-lg border border-transparent text-[#b9c1b3] hover:bg-white/10 hover:border-white/15 hover:text-white transition"
             onClick={() => setSettings((s) => ({ ...s, sound: !s.sound }))}
             aria-label={t.sound}
+            title={t.sound}
             aria-pressed={settings.sound}
           >
             {settings.sound ? <Volume2 size={19} /> : <VolumeX size={19} />}
@@ -370,6 +414,8 @@ export default function App() {
 
       {!state && (
         <HomeScreen
+          skin={skin}
+          onWardrobe={() => setModal('wardrobe')}
           lang={lang}
           t={t}
           games={games}
@@ -381,16 +427,17 @@ export default function App() {
             if (name.trim()) void enter('quickMatch');
             else setModal('quickMatch');
           }}
-          onHelp={() => setModal('help')}
-          onTraining={() => {
+          onTraining={(game) => {
             if (!name) setName(lang === 'ar' ? 'لاعب' : 'Player');
-            void enter('create', true);
+            window.scrollTo(0, 0);
+            void enter('create', true, game);
           }}
         />
       )}
 
       {waiting && state && (
         <LobbyScreen
+          onWardrobe={() => setModal('wardrobe')}
           lang={lang}
           t={t}
           games={games}
@@ -489,6 +536,7 @@ export default function App() {
 
       {modal && (
         <ModalDialog
+          color={state?.players.find(p=>p.id===identity?.id)?.color??0}
           dialog={dialog}
           modal={modal}
           setModal={(next) => {
@@ -518,6 +566,7 @@ export default function App() {
           setFeedback={setFeedback}
           sent={sent}
           onEnter={(m) => enter(m)}
+          onLeave={leave}
           onReport={report}
         />
       )}

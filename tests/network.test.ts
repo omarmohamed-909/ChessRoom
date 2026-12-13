@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { makeServer } from '../apps/server/src/app';
-import { CONFIG, type Snapshot } from '../packages/shared/src/index';
+import { COLORS, CONFIG, type Snapshot } from '../packages/shared/src/index';
 let server: Awaited<ReturnType<typeof makeServer>>, url: string;
 const clients: Socket[] = [];
 async function guest() {
@@ -98,6 +98,7 @@ describe('real Socket.IO sessions', () => {
     expect((await command(host.socket, { type: 'appearance', skin: 'ninja' })).ok).toBe(true);
     expect(p.skin).toBe('ninja');
     guest2.socket.disconnect();
+    const seats = room.players.map(({ id, color }) => ({ id, color }));
     await new Promise((r) => setTimeout(r, 50));
     expect(room.players.find((p) => p.id === guest2.id)?.connected).toBe(false);
     const restored = new Promise<Snapshot>((resolve) => guest2.socket.once('snapshot', resolve));
@@ -105,6 +106,7 @@ describe('real Socket.IO sessions', () => {
     const state = await restored;
     expect(state.code).toBe(code);
     expect(state.matchId).toBe(matchId);
+    expect(state.players.map(({ id, color }) => ({ id, color }))).toEqual(seats);
     expect(state.players.find((p) => p.id === guest2.id)?.connected).toBe(true);
     expect(state).not.toHaveProperty('seed');
   });
@@ -140,16 +142,20 @@ describe('real Socket.IO sessions', () => {
       name: 'Test',
       skin: 'classic',
       training: true,
+      practiceGame: 'doors',
     });
     expect((await command(p.socket, { type: 'start' })).ok).toBe(true);
+    expect(server.rooms.get(first.code!)).toMatchObject({ game: 'doors', playlist: ['doors'] });
     expect((await command(p.socket, { type: 'leave' })).ok).toBe(true);
     const second = await command(p.socket, {
       type: 'create',
       name: 'Test',
       skin: 'sprout',
       training: false,
+      practiceGame: 'doors',
     });
     expect(second.ok).toBe(true);
+    expect(server.rooms.get(second.code!)?.playlist).toHaveLength(4);
     expect(second.code).not.toBe(first.code);
   });
   it('caps rooms at six and makes mid-match newcomers wait for the next match', async () => {
@@ -168,6 +174,7 @@ describe('real Socket.IO sessions', () => {
       ).toBe(true);
       expect(room.players.find((x) => x.id === p.id)?.playing).toBe(false);
     }
+    expect(new Set(room.players.map((p) => COLORS[p.color]))).toEqual(new Set(COLORS));
     const extra = await guest();
     expect(
       (

@@ -1,0 +1,43 @@
+.board[data-world] :global(.player-label) {
+  left: var(--sx) !important;
+  top: var(--sy) !important;
+  background: #090b20ed;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px var(--connection, solid) var(--seat, currentColor);
+  font-weight: 800;
+  font-size: clamp(9px, 1vw, 13px);
+  line-height: 1.3;
+  box-shadow: 0 2px 5px #06031966;
+}
+.board[data-world] :global(.local-player) {
+  background: var(--seat, white);
+  color: #0c0d23 !important;
+  border-color: white;
+}
+.board[data-world] :global(.local-player)::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  border: 5px solid transparent;
+  border-top-color: white;
+}
+
+.board[data-world='batteries'] :global(.deposit-label) {
+  top: var(--bay-y);
+  transform: translateY(-50%);
+  background: #071e18e8;
+  color: #ceff8c;
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.board[data-world='batteries'] [data-side='left'] {
+  left: calc(50% - var(--bay-dx)) !important;
+}
+.board[data-world='batteries'] [data-side='right'] {
+  left: calc(50% + var(--bay-dx)) !important;
+}
+.board[data-world='doors'] :global(.clue-label) {
+  top: auto;
+  bottom: 1%;
+}

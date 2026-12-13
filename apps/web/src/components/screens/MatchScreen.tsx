@@ -174,7 +174,7 @@ export default function MatchScreen({
           </div>
 
           {state.phase === 'vote' && (
-            <div className="vote-labels absolute top-[22%] sm:top-[24%] inset-x-0 z-[2] flex justify-around pointer-events-none" dir="ltr">
+            <div className="vote-labels absolute top-[17%] sm:top-[18%] inset-x-[10%] z-[2] flex justify-around pointer-events-none" dir="ltr">
               {([0, 1] as const).map((side) => {
                 const count = voters.filter((p) => voteZone(p) === side).length;
                 const selected = zone === side;
@@ -183,7 +183,7 @@ export default function MatchScreen({
                     key={side}
                     data-selected={selected}
                     dir={lang === 'ar' ? 'rtl' : 'ltr'}
-                    className={`relative overflow-hidden w-[40%] sm:w-[36%] rounded-xl border p-2 sm:p-2.5 flex items-center gap-2 text-[clamp(8px,1vw,13px)] backdrop-blur-md shadow-[0_10px_26px_#00000055] transition duration-200 ${
+                    className={`relative overflow-hidden w-[43%] sm:w-[39%] rounded-xl border p-2 sm:p-2.5 flex items-center gap-2 text-[clamp(8px,1vw,13px)] backdrop-blur-md shadow-[0_10px_26px_#00000055] transition duration-200 ${
                       side === 0
                         ? 'text-[#d9ebbf] border-lime/45'
                         : 'text-[#d8cbee] border-purple/45'
@@ -233,10 +233,10 @@ export default function MatchScreen({
 
           {state.phase === 'reveal' && (
             <div
-              className={`reveal-overlay absolute inset-x-0 top-[42px] sm:top-[47px] bottom-[38px] sm:bottom-[45px] z-[4] isolate overflow-hidden flex flex-col items-center justify-center p-5 text-center backdrop-blur-sm ${
+              className={`reveal-overlay absolute inset-x-[20%] top-[50%] -translate-y-1/2 pointer-events-none rounded-2xl border border-white/20 z-[4] isolate overflow-hidden flex flex-col items-center justify-center p-2 sm:p-4 text-center shadow-xl ${
                 state.vote!.selected === 1
-                  ? 'bg-[radial-gradient(ellipse_at_center,#292036f2_8%,#272033cf_40%,#14131940_78%)]'
-                  : 'bg-[radial-gradient(ellipse_at_center,#192314f2_8%,#182411cf_40%,#10131840_78%)]'
+                  ? 'bg-[#211b36eb]'
+                  : 'bg-[#16241deb]'
               }`}
               data-choice={state.vote!.selected}
             >
@@ -246,7 +246,7 @@ export default function MatchScreen({
               />
               <span className="text-xs tracking-wider text-[#b7c5a3]">{t.reveal}</span>
               <h2
-                className={`text-[22px] sm:text-[30px] font-bold my-3.5 ${
+                className={`text-[15px] sm:text-[24px] font-bold my-1.5 ${
                   state.vote!.selected === 1 ? 'text-[#d6bcff]' : 'text-lime'
                 }`}
               >
@@ -365,6 +365,23 @@ export default function MatchScreen({
                           : p.alive
                             ? '●'
                             : '—'}
+                    {!p.connected &&
+                      (() => {
+                        const timer = (p as { reconnectTimer?: { remainingMs: number } }).reconnectTimer;
+                        if (!timer) return null;
+                        const seconds = Math.ceil(timer.remainingMs / 1000);
+                        return (
+                          <span className="ms-1.5 rounded-full bg-orange/20 px-1.5 py-0.5 text-orange">
+                            {seconds === 1
+                              ? lang === 'ar'
+                                ? 'ثانية واحدة'
+                                : '1s left'
+                              : lang === 'ar'
+                                ? `${seconds} ثانية`
+                                : `${seconds}s`}
+                          </span>
+                        );
+                      })()}
                   </span>
                 </div>
                 <b className="font-mono text-[15px] md:text-[17px] font-normal text-[#d8e6c8] tabular-nums">
