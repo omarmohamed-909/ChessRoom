@@ -147,6 +147,7 @@ describe('real Socket.IO sessions', () => {
     expect((await command(p.socket, { type: 'start' })).ok).toBe(true);
     expect(server.rooms.get(first.code!)).toMatchObject({ game: 'doors', playlist: ['doors'] });
     expect((await command(p.socket, { type: 'leave' })).ok).toBe(true);
+    expect(server.rooms.has(first.code!)).toBe(false);
     const second = await command(p.socket, {
       type: 'create',
       name: 'Test',
@@ -157,6 +158,8 @@ describe('real Socket.IO sessions', () => {
     expect(second.ok).toBe(true);
     expect(server.rooms.get(second.code!)?.playlist).toHaveLength(4);
     expect(second.code).not.toBe(first.code);
+    expect((await command(p.socket, { type: 'leave' })).ok).toBe(true);
+    expect(server.rooms.has(second.code!)).toBe(false);
   });
   it('caps rooms at six and makes mid-match newcomers wait for the next match', async () => {
     const room = [...server.rooms.values()][0];
@@ -248,6 +251,7 @@ describe('real Socket.IO sessions', () => {
     expect((await command(host.socket, { type: 'kick', playerId: bot.id })).ok).toBe(true);
     expect(room.players.some((p) => p.bot)).toBe(false);
     expect((await command(other.socket, { type: 'leave' })).ok).toBe(true);
+    expect(server.rooms.has(code)).toBe(true);
     expect((await command(host.socket, { type: 'addBot', lang: 'en' })).ok).toBe(true);
     expect(
       (await command(host.socket, { type: 'playlist', playlist: [] })).error,
@@ -263,6 +267,7 @@ describe('real Socket.IO sessions', () => {
       (await command(host.socket, { type: 'playlist', playlist: ['tiles'] })).error,
     ).toBe('MATCH_ACTIVE');
     expect((await command(host.socket, { type: 'leave' })).ok).toBe(true);
+    expect(server.rooms.has(code)).toBe(false);
   });
   it('matches simultaneous guests in a public lobby and skips private and active rooms', async () => {
     const privateHost = await guest();

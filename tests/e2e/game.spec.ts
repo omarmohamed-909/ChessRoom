@@ -240,7 +240,7 @@ test('two guests finish all four games, save results and rematch', async ({ brow
             const y = rect.top + rect.height / 2;
             return document.elementFromPoint(x, y)?.closest(selector) ? { x, y } : null;
           };
-          if (!document.querySelector('.board-wrap[data-input-ready=true]')) return null;
+          if (!document.querySelector('.board-wrap[data-input-ready=true] .touch-dash:enabled')) return null;
           const stick = point('.joystick', 0.8);
           const dash = point('.touch-dash', 0.5);
           return stick && dash ? { stick, dash } : null;
@@ -251,19 +251,20 @@ test('two guests finish all four games, save results and rematch', async ({ brow
       const points = await controls.jsonValue();
       if (!points) throw new Error('Touch controls did not settle inside the viewport');
       const { stick, dash } = points;
-      const thumb = { id: 1, ...stick };
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb] });
-      // Press with the second finger while the first is still moving. Waiting
-      // for zone entry first can consume the eight-second voting window.
-      await touch.send('Input.dispatchTouchEvent', {
-        type: 'touchStart',
-        touchPoints: [thumb, { id: 2, ...dash }],
-      });
-      await Promise.all([
-        expect(guest.locator('.touch-dash small')).toHaveText(/^[1-4]s$/),
-        expect(guest.locator('.vote-labels > [data-selected="true"]')).toContainText('B'),
-      ]);
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      // Chromium dispatches one pointerdown per point. Start observing both short-lived
+      // UI states before waiting for the compositor to acknowledge the input.
+      try {
+        await Promise.all([
+          expect(guest.locator('.touch-dash small')).toHaveText(/^[1-4]s$/),
+          expect(guest.locator('.vote-labels > [data-selected="true"]')).toContainText('B'),
+          touch.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [{ id: 1, ...stick }, { id: 2, ...dash }],
+          }),
+        ]);
+      } finally {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
     })(),
   ]);
   await Promise.all(
@@ -402,6 +403,8 @@ test('branding assets, room preview metadata, privacy and terms pages', async ({
   await page.getByRole('button', { name: 'Create a room', exact: true }).click();
   await page.getByLabel('Your nickname').fill('SoloHost');
   await page.getByRole('button', { name: 'Let’s go' }).click();
+  await expect(page).toHaveURL(/\/room\/[A-Z2-9]{6}/);
+  await expect(page.getByRole('button', { name: 'Add bot' }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Add bot' }).first().click();
   await expect(page.locator('.crew-slot.occupied')).toHaveCount(2);
   await expect(page.locator('.bot-badge')).toHaveText('BOT');

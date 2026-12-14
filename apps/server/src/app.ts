@@ -338,6 +338,10 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         sockets.get(player.id)?.emit('snapshot', snapshot(room, now, player.id));
     }
   }
+  function removeRoom(room: Room) {
+    rooms.delete(room.code);
+    for (const [id, code] of members) if (code === room.code) members.delete(id);
+  }
   function leave(socket: GameSocket, explicit: boolean) {
     const room = roomFor(socket.data.playerId);
     if (!room) return;
@@ -365,8 +369,10 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
           (x.connected ||
             (x.disconnectedAt !== null && Date.now() - x.disconnectedAt < CONFIG.reconnectMs)),
       );
-      if (!anyHumanRemaining && ['lobby', 'finished', 'cancelled'].includes(room.phase)) {
-        room.players = room.players.filter((x) => !x.bot);
+      // An explicit exit frees capacity immediately. Keep disconnected players' reconnect window.
+      if (!anyHumanRemaining) {
+        removeRoom(room);
+        return;
       }
     }
     room.updatedAt = Date.now();
@@ -486,7 +492,10 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         { id: randomUUID(), name: p.name, message: c.message },
       ];
     }
-    if (c.type === 'leave') leave(socket, true);
+    if (c.type === 'leave') {
+      leave(socket, true);
+      return { ok: true };
+    }
     if (c.type === 'playlist') {
       if (room.hostId !== id) throw new Error('HOST_ONLY');
       if (room.phase !== 'lobby' || room.training) throw new Error('MATCH_ACTIVE');
@@ -615,8 +624,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       }
       if (before !== 'cancelled' && room.phase === 'cancelled') metrics.cancelled++;
       if (!room.players.some((p) => p.connected && !p.bot) && now - room.updatedAt > 600000) {
-        rooms.delete(room.code);
-        for (const [id, code] of members) if (code === room.code) members.delete(id);
+        removeRoom(room);
       }
     }
     for (const [matchId, entry] of pendingResults) {
