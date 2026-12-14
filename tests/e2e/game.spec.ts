@@ -217,14 +217,16 @@ test('two guests finish all four games, save results and rematch', async ({ brow
     (async () => {
       await Promise.all([
         expect(host.locator('.vote-readout')).toContainText('Abstaining'),
-        expect(host.locator('.board-wrap')).toBeVisible(),
+        expect(host.locator('.board-wrap[data-input-ready=true]')).toBeVisible(),
       ]);
       // Assert the side and its count in one DOM observation while the player is on the pad.
       const pad = host.locator('.vote-labels > [data-selected="true"]').filter({ hasText: 'A' });
-      await Promise.all([
-        expect(pad.locator('.vote-count')).toHaveText('1'),
-        host.keyboard.press('ArrowLeft', { delay: 500 }),
-      ]);
+      await host.keyboard.down('ArrowLeft');
+      try {
+        await expect(pad.locator('.vote-count')).toHaveText('1', { timeout: 7000 });
+      } finally {
+        await host.keyboard.up('ArrowLeft');
+      }
       await host.keyboard.press('Space');
       await expect(host.locator('.dash-status')).toContainText('s');
     })(),
@@ -238,6 +240,7 @@ test('two guests finish all four games, save results and rematch', async ({ brow
             const y = rect.top + rect.height / 2;
             return document.elementFromPoint(x, y)?.closest(selector) ? { x, y } : null;
           };
+          if (!document.querySelector('.board-wrap[data-input-ready=true]')) return null;
           const stick = point('.joystick', 0.8);
           const dash = point('.touch-dash', 0.5);
           return stick && dash ? { stick, dash } : null;
@@ -301,6 +304,33 @@ test('two guests finish all four games, save results and rematch', async ({ brow
   await a.close();
   await b.close();
 });
+test('phone browser bars and rotation keep both controls outside the arena', async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 760, height: 220 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await page.goto('/');
+  await page.locator('.training-link').click();
+  await page.waitForSelector('.board-wrap[data-input-ready=true]');
+  for (const [width, height] of [[760, 220], [844, 390], [568, 320], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const board = rect('.board-wrap');
+      const stick = rect('.joystick');
+      const dash = rect('.touch-dash');
+      const visible = [board, stick, dash].every(r =>
+        r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight);
+      const clear = innerWidth > innerHeight
+        ? stick.right <= board.left && dash.left >= board.right
+        : stick.top >= board.bottom && dash.top >= board.bottom;
+      return visible && clear && board.width >= Math.min(innerWidth * 0.55, innerHeight * 1.2);
+    })).toBe(true);
+  }
+  await page.close();
+});
+
 test('mobile landing, language, cosmetics and settings', async ({ browser }) => {
   const context = await browser.newContext({
       viewport: { width: 390, height: 844 },

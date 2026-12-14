@@ -43,6 +43,7 @@ export default function GameBoard(props: Props) {
     localLabel = useRef<HTMLSpanElement>(null),
     current = useRef(props),
     control = useRef({ x: 0, y: 0 }),
+    sendDirection = useRef<() => void>(() => {}),
     dashSignal = useRef(0),
     stickPointer = useRef<number | null>(null),
     [stick, setStick] = useState({ x: 0, y: 0 }),
@@ -99,14 +100,18 @@ export default function GameBoard(props: Props) {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code))
         e.preventDefault();
       keys.add(e.code);
+      if (!e.repeat && /^(Arrow|Key[WASD])/.test(e.code)) sendDirection.current();
       if (e.code === 'Space' && !e.repeat) void dashAction.current();
     };
-    const keyup = (e: KeyboardEvent) => keys.delete(e.code),
+    const keyup = (e: KeyboardEvent) => {
+        if (keys.delete(e.code) && /^(Arrow|Key[WASD])/.test(e.code)) sendDirection.current();
+      },
       blur = () => {
         keys.clear();
         stickPointer.current = null;
         control.current = { x: 0, y: 0 };
         setStick({ x: 0, y: 0 });
+        sendDirection.current();
       };
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
@@ -114,7 +119,6 @@ export default function GameBoard(props: Props) {
     document.addEventListener('visibilitychange', blur);
     class InputLoop {
       seq = 0;
-      lastSend = 0;
       seen = 0;
       phase = '';
       dashSeen = 0;
@@ -123,11 +127,43 @@ export default function GameBoard(props: Props) {
       lastVoteZone: 0 | 1 | null = null;
       dashDirection = { x: 0, y: 1 };
       predicted = { x: 6, y: 4 };
-      pending: { seq: number; x: number; y: number; at: number }[] = [];
+      pending: { seq: number; x: number; y: number }[] = [];
       positions = new Map<string, { x: number; y: number }>();
       receivedAt = Date.now();
-      update(time: number, delta: number) {
-        const { state, playerId, socket, settings } = current.current,
+      direction(p: Snapshot['players'][number]) {
+        const { state, socket } = current.current;
+        const active =
+          (state.phase === 'vote' || state.phase === 'playing') &&
+          p.alive &&
+          p.playing &&
+          p.eligible &&
+          p.finishedAt === null &&
+          !!socket?.connected;
+        const dir = active
+          ? normalize(
+              control.current.x +
+                (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
+                (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0),
+              control.current.y +
+                (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) -
+                (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0),
+            )
+          : { x: 0, y: 0 };
+        return { active, dir };
+      }
+      send() {
+        const { state, playerId, socket } = current.current;
+        const p = state.players.find(player => player.id === playerId);
+        if (!p || !socket?.connected) return;
+        const { active, dir } = this.direction(p);
+        if (!active) return;
+        this.seq = Math.max(this.seq, p.lastSeq) + 1;
+        socket.volatile.emit('input', { ...dir, seq: this.seq, matchId: state.matchId, round: state.round });
+        this.pending.push({ ...dir, seq: this.seq });
+        if (this.pending.length > 30) this.pending.shift();
+      }
+      update(delta: number) {
+        const { state, playerId, settings } = current.current,
           p = state.players.find((p) => p.id === playerId);
         if (!p) return;
         const reduceMotion = settings.motion || motionPreference.matches;
@@ -153,23 +189,7 @@ export default function GameBoard(props: Props) {
             reconciled = advancePosition(reconciled, input, 0.05, serverNow < p.dashUntil);
           this.predicted = reconciled;
         }
-        const active =
-          (state.phase === 'vote' || state.phase === 'playing') &&
-          p.alive &&
-          p.playing &&
-          p.eligible &&
-          p.finishedAt === null &&
-          !!socket?.connected;
-        const dir = active
-          ? normalize(
-              control.current.x +
-                (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
-                (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0),
-              control.current.y +
-                (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) -
-                (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0),
-            )
-          : { x: 0, y: 0 };
+        const { active, dir } = this.direction(p);
         if (this.dashSeen !== dashSignal.current) {
           this.dashSeen = dashSignal.current;
           this.localDash = serverNow + CONFIG.dashMs;
@@ -183,15 +203,6 @@ export default function GameBoard(props: Props) {
               : { x: p.dashX, y: p.dashY }
             : dir;
           this.predicted = advancePosition(this.predicted, move, dt, dashing);
-        }
-        if (time - this.lastSend >= 50 && socket?.connected) {
-          this.lastSend = time;
-          const input = { ...dir, seq: ++this.seq, matchId: state.matchId, round: state.round };
-          socket.volatile.emit('input', input);
-          if (active) {
-            this.pending.push({ ...dir, seq: this.seq, at: time });
-            if (this.pending.length > 30) this.pending.shift();
-          }
         }
         const zone = state.phase === 'vote' && active ? voteZone(this.predicted) : null;
         if (zone !== this.lastVoteZone) {
@@ -214,12 +225,17 @@ export default function GameBoard(props: Props) {
       }
     }
     const input = new InputLoop();
+    // Send transitions immediately and refresh held inputs independently of GPU frame rate.
+    sendDirection.current = () => input.send();
+    const heartbeat = window.setInterval(sendDirection.current, 50);
+    const board = mount.current?.parentElement;
+    if (board) board.dataset.inputReady = 'true';
     let previous = performance.now();
     function tick(time: number) {
       if (disposed || fallbackStarted) return;
       const delta = time - previous;
       previous = time;
-      const frame = input.update(time, delta);
+      const frame = input.update(delta);
       if (online && frame) {
         try {
           online.prepare(frame.state.game);
@@ -277,7 +293,7 @@ export default function GameBoard(props: Props) {
             setReady(true);
           }
           update(time: number, delta: number) {
-            const frame = input.update(time, delta);
+            const frame = input.update(delta);
             if (!frame) return;
             const { state, playerId, p, serverNow, reduceMotion, dashing, active } = frame;
             const g = this.graphics;
@@ -701,6 +717,9 @@ export default function GameBoard(props: Props) {
     }
     return () => {
       disposed = true;
+      window.clearInterval(heartbeat);
+      sendDirection.current = () => {};
+      if (board) delete board.dataset.inputReady;
       cancelAnimationFrame(frameId);
       abort.abort();
       game?.destroy(true);
@@ -725,6 +744,7 @@ export default function GameBoard(props: Props) {
     stickPointer.current = null;
     control.current = { x: 0, y: 0 };
     setStick({ x: 0, y: 0 });
+    sendDirection.current();
   }
   const canAct =
     me?.playing &&
@@ -924,6 +944,7 @@ export default function GameBoard(props: Props) {
             stickPointer.current = e.pointerId;
             e.currentTarget.setPointerCapture(e.pointerId);
             move(e);
+            sendDirection.current();
           }}
           onPointerMove={move}
           onPointerUp={release}
@@ -958,14 +979,6 @@ export default function GameBoard(props: Props) {
             </b>
           )}
         </button>
-      </div>
-      <div
-        className="rotate-overlay hidden flex-col items-center justify-center gap-4 bg-[#101a13f5] p-9 text-center text-lime"
-        dir={props.lang === 'ar' ? 'rtl' : 'ltr'}
-      >
-        <MoveUpRight size={38} />
-        <strong className="text-[26px]">{t.rotate}</strong>
-        <span className="text-[13px] leading-relaxed text-muted">{t.rotateHint}</span>
       </div>
     </div>
   );

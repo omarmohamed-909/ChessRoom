@@ -307,7 +307,7 @@ export default function MatchScreen({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-2.5 min-h-[36px] sm:min-h-[45px] px-3 sm:px-4 py-2 border-t border-white/10 bg-[linear-gradient(115deg,var(--arena-panel),#191c25)] text-[9px] sm:text-[10px] text-[#f3ebf7]">
+          <div className="arena-footer flex items-center justify-between gap-2.5 min-h-[36px] sm:min-h-[45px] px-3 sm:px-4 py-2 border-t border-white/10 bg-[linear-gradient(115deg,var(--arena-panel),#191c25)] text-[9px] sm:text-[10px] text-[#f3ebf7]">
             <span className="controls-hint flex items-center gap-1.5 text-muted">
               <Keyboard size={15} />
               {t.controls}
@@ -336,7 +336,7 @@ export default function MatchScreen({
             .map((p) => (
               <div
                 key={p.id}
-                className={`flex-1 min-w-[105px] md:min-w-0 flex items-center gap-2 py-1.5 md:py-2 px-1.5 md:border-b md:border-white/10 ${
+                className={`score-row flex-1 min-w-[105px] md:min-w-0 flex items-center gap-2 py-1.5 md:py-2 px-1.5 md:border-b md:border-white/10 ${
                   p.id === identity?.id
                     ? 'rounded-lg bg-gradient-to-r from-lime/12 to-transparent border-s-2 border-s-lime ps-2'
                     : ''
