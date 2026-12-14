@@ -1,8 +1,15 @@
 # CHAOS ROOM · أوضة الفوضى
 
-A browser party game for 2–6 friends. Move to vote on the next rule; the losing voters earn one extra dash. Arabic first, with English throughout. Four server-authoritative games cover falling tiles, battery collection, symbol doors and a shrinking safe zone.
+**[▶ Play the live demo · العب دلوقتي](https://chaos-room-omar-909.vercel.app/)** · No installation or account required.
 
-![Arabic home screen with three Bolt characters on floating 3D platforms](docs/previews/desktop-home.png)
+A browser party game for 2–6 friends. Move to vote on the next rule. Players on the losing side earn one extra dash. Compete across falling tiles, battery collection, symbol doors and a shrinking safe zone.
+
+- **Playing solo?** Pick an arena card to practice one game, or choose **Try solo** (جرّب لوحدك) for all four.
+- **Playing with friends?** Choose **Create a room** (افتح أوضة), share the invite link and have everyone mark themselves ready. The host starts the match.
+
+Select **EN** in the header for English. Rooms and scores in the demo are temporary.
+
+[![Open the live demo from the Arabic home screen with three Bolt characters](docs/previews/desktop-home.png)](https://chaos-room-omar-909.vercel.app/)
 
 ## Inside the arenas
 
@@ -39,7 +46,7 @@ This starts a project-owned database bound to `127.0.0.1:27018` and then starts 
 
 Use the normal `npm run dev` command when you want the original file-storage fallback instead.
 
-No credentials are needed for local play. Development results are written to `apps/server/.local-data/matches.ndjson`, and issue reports to `feedback.ndjson`. The UI explicitly identifies local persistence. Production refuses to start without MongoDB, an HTTPS web origin, and a session secret. Guest sessions survive a development server restart only when you configure a stable `SESSION_SECRET`.
+No credentials are needed for local play. Development results are written to `apps/server/.local-data/matches.ndjson`, and issue reports to `feedback.ndjson`. The standalone production server requires MongoDB, HTTPS origins and session and admin secrets. The Vercel demo uses temporary storage. Guest sessions survive a development server restart only when you configure a stable `SESSION_SECRET`.
 
 To configure services, copy each app's `.env.example` to `.env` (server) or `.env.local` (web), fill the values, and restart. Keep secrets out of source control. `NEXT_PUBLIC_SERVER_URL` is a **build-time public** setting, never a secret.
 
@@ -94,6 +101,6 @@ For 20 rooms / 120 clients, also set `LOAD_ROOMS=20`; adjust per-IP connection l
 
 See [game rules](docs/GAME_DESIGN.md), [network contract](docs/PROTOCOL.md), [deployment and operations](docs/OPERATIONS.md), [release gates](docs/RELEASE.md), and [asset provenance](docs/ASSETS.md).
 
-## Production status
+## Demo and release status
 
-This is a runnable implementation for local/staging testing, **not a claim that the public-launch gates have been met**. Before opening publicly: connect and test real MongoDB and Google credentials, configure same-site HTTPS domains, run the hour-long staging load tests, test real Android/iOS devices on different networks, review public privacy/support text, and complete the independent playtests in `docs/RELEASE.md`. No cloud accounts or paid infrastructure were provisioned by this repository setup.
+The public Vercel demo is for short playtests. Each server instance keeps its own rooms in memory, so a reconnect can lose the current match. For a production release, verify durable storage and account linking, run the hour-long load test, test real Android and iOS devices on different networks, and complete the [release checklist](docs/RELEASE.md).
