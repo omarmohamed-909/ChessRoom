@@ -38,7 +38,9 @@ type GameSocket = Socket<ClientEvents, ServerEvents, Record<string, never>, Data
 const hash = (v: string) => createHash('sha256').update(v).digest('hex');
 export async function makeServer(options: { store?: StoreOptions } = {}) {
   const production = process.env.NODE_ENV === 'production';
-  const issues = configurationIssues(process.env);
+  const temporaryStore = process.env.VERCEL === '1' && options.store?.production === false &&
+    options.store.uri === '' && options.store.dataDir?.startsWith('/tmp/');
+  const issues = configurationIssues(process.env, production, temporaryStore);
   if (issues.length) throw new Error(`Invalid configuration: ${issues.join('; ')}`);
   const origin = new URL(process.env.WEB_ORIGIN || 'http://localhost:3000').origin;
   const apiOrigin = new URL(process.env.API_ORIGIN || 'http://localhost:4000').origin;

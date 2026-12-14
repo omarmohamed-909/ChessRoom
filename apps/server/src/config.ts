@@ -2,6 +2,7 @@ type Environment = Record<string, string | undefined>;
 export function configurationIssues(
   env: Environment,
   production = env.NODE_ENV === 'production',
+  temporaryStore = false,
 ): string[] {
   const issues: string[] = [];
   for (const [key, min, max] of [
@@ -21,7 +22,7 @@ export function configurationIssues(
   if (production) {
     for (const key of ['SESSION_SECRET', 'ADMIN_TOKEN'])
       if ((env[key]?.length ?? 0) < 32) issues.push(`${key} must contain at least 32 characters`);
-    if (!env.MONGODB_URI?.match(/^mongodb(?:\+srv)?:\/\//))
+    if (!temporaryStore && !env.MONGODB_URI?.match(/^mongodb(?:\+srv)?:\/\//))
       issues.push('MONGODB_URI must be configured');
     for (const key of ['WEB_ORIGIN', 'API_ORIGIN']) {
       try {

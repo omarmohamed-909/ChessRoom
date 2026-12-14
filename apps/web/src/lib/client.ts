@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type { Ack, Command, Snapshot, ClientEvents, ServerEvents } from '@chaos/shared';
 export function serverUrl() {
+  if (process.env.NEXT_PUBLIC_VERCEL_TRIAL === '1' && typeof window !== 'undefined')
+    return window.location.origin;
   return (
     process.env.NEXT_PUBLIC_SERVER_URL?.replace(/\/+$/, '') ||
     (typeof window === 'undefined'
@@ -48,6 +50,7 @@ export function useConnection() {
         if (disposed) return;
         setIdentity(value);
         const s = io(serverUrl(), {
+          ...(process.env.NEXT_PUBLIC_VERCEL_TRIAL === '1' && { transports: ['websocket'] }),
           withCredentials: true,
           autoConnect: false,
           reconnectionDelay: 500,

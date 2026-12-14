@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "NEXT_PUBLIC_VERCEL_TRIAL=1 npm run build && node scripts/vercel-static.mjs",
+  "outputDirectory": "dist",
+  "regions": ["fra1"],
+  "functions": {
+    "api/game.mjs": { "maxDuration": 300, "includeFiles": "apps/server/dist/**" }
+  },
+  "rewrites": [
+    { "source": "/room/:code", "destination": "/index.html" },
+    { "source": "/api/:action(session|history|skin|feedback)", "destination": "/api/game?action=:action" },
+    { "source": "/ready", "destination": "/api/game?action=ready" },
+    { "source": "/health", "destination": "/api/game?action=health" },
+    { "source": "/socket.io/:rest*", "destination": "/api/game" }
+  ]
+}
