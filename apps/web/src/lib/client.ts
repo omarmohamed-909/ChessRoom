@@ -50,7 +50,11 @@ export function useConnection() {
         if (disposed) return;
         setIdentity(value);
         const s = io(serverUrl(), {
-          ...(process.env.NEXT_PUBLIC_VERCEL_TRIAL === '1' && { transports: ['websocket'] }),
+          ...(process.env.NEXT_PUBLIC_VERCEL_TRIAL === '1' && {
+            path: '/api/game',
+            addTrailingSlash: false,
+            transports: ['websocket'],
+          }),
           withCredentials: true,
           autoConnect: false,
           reconnectionDelay: 500,

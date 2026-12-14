@@ -12,7 +12,6 @@
     { "source": "/room/:code", "destination": "/index.html" },
     { "source": "/api/:action(session|history|skin|feedback)", "destination": "/api/game?action=:action" },
     { "source": "/ready", "destination": "/api/game?action=ready" },
-    { "source": "/health", "destination": "/api/game?action=health" },
-    { "source": "/socket.io/:rest*", "destination": "/api/game" }
+    { "source": "/health", "destination": "/api/game?action=health" }
   ]
 }
