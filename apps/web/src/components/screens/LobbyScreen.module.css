@@ -1,0 +1,509 @@
+.page {
+  padding: 22px 0 38px;
+  color: #faf8ff;
+  position: relative;
+  isolation: isolate;
+}
+.page::before {
+  content: '';
+  position: absolute;
+  inset: 0 -3% 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 60% 22%, #6433cf26, transparent 61%);
+}
+.heading,
+.ticket,
+.bar,
+.ready,
+.people h2,
+.exit,
+.privacy,
+.add,
+.addBot,
+.tip,
+.actions,
+.info strong,
+.info > div,
+.info span,
+.member,
+.kick,
+.round {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.heading,
+.ticket,
+.bar {
+  justify-content: space-between;
+}
+.heading {
+  margin-bottom: 18px;
+}
+.privacy {
+  font-size: 12px;
+  font-weight: 700;
+  color: #c9aeff;
+}
+.heading h1 {
+  font-size: clamp(25px, 3vw, 37px);
+  font-weight: 950;
+  line-height: 1.35;
+  margin-top: 4px;
+}
+.exit,
+.kick {
+  border: 1px solid #fff2;
+  border-radius: 13px;
+  color: #dfdbea;
+  justify-content: center;
+  background: #ffffff06;
+}
+.exit {
+  font-size: 12px;
+  font-weight: 700;
+  min-height: 40px;
+  padding-inline: 15px;
+}
+.exit:hover,
+.kick:hover {
+  color: #ffab99;
+  background: #ff7b6820;
+  border-color: #ff8b754f;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(338px, 29vw, 390px);
+  gap: 20px;
+  align-items: start;
+}
+.column {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.stage,
+.people,
+.rounds,
+.chat {
+  border-radius: 22px;
+  border: 1px solid #d3bfff2e;
+  background:
+    radial-gradient(ellipse at 85% -40%, #60469655, transparent 65%),
+    linear-gradient(135deg, #1d1b31, #11111e 85%);
+  box-shadow:
+    0 14px 36px #04031140,
+    inset 0 1px #fff1;
+}
+.stage {
+  overflow: hidden;
+}
+.ticket,
+.controls,
+.people,
+.chat,
+.rounds {
+  padding: 18px 21px;
+}
+.ticket > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ticket span {
+  color: #c2b6d8;
+  font-size: 12px;
+}
+.ticket strong {
+  letter-spacing: 0.15em;
+  color: #c6fa6e;
+  font-size: 25px;
+  user-select: all;
+  font-family: var(--font-mono, monospace);
+  font-weight: 800;
+}
+.ticket button {
+  min-height: 39px;
+  font-size: 12px;
+  padding: 8px 15px;
+}
+.stage [data-stage] {
+  border-radius: 0;
+  margin: 0;
+  background: radial-gradient(ellipse at 50% 96%, #436db4, #41297c 52%, #13102b 90%);
+  border-block: 1px solid #cbbfff22;
+}
+.ready {
+  font-size: 12px;
+  color: #d4cde6;
+  margin-bottom: 15px;
+}
+.ready b {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #c6fa6e;
+  font-weight: 750;
+  background: #c6fa6e11;
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+.actions button {
+  flex: 1;
+  padding-inline: 10px;
+  font-size: 13px;
+}
+.actions button:disabled {
+  background: #272636;
+  box-shadow: inset 0 0 0 1px #fff2;
+  color: #9793aa;
+  opacity: 1;
+}
+.people h2,
+.rounds h3,
+.chat h2 {
+  font-size: 17px;
+  font-weight: 850;
+}
+.people h2 svg,
+.rounds h3 svg,
+.chat h2 svg {
+  color: #cfb3ff;
+}
+.people h2 small {
+  font-size: 12px;
+  color: #c6fa6e;
+}
+.add > div {
+  display: flex;
+  background: #0c0b18;
+  border: 1px solid #ffffff18;
+  border-radius: 12px;
+  padding: 3px;
+}
+.add button,
+.presets button {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.add > div button {
+  padding-inline: 12px;
+  border-radius: 9px;
+  min-height: 33px;
+  color: #c8bfdc;
+}
+.add > div button[aria-pressed='true'] {
+  color: #1e142f;
+  background: #d6baff;
+}
+.addBot,
+.presets button,
+.chat button {
+  background: #ffffff06;
+  border: 1px solid #d8c6ff2e;
+  border-radius: 11px;
+  justify-content: center;
+  color: #e9e3fa;
+  min-height: 37px;
+}
+.addBot {
+  background: #b98dfa18;
+  border-color: #d2adff55;
+  color: #e0c9ff;
+  min-height: 41px;
+  padding: 0 14px;
+}
+.addBot:hover,
+.presets button:hover,
+.chat button:hover {
+  background: #ab85ff33;
+  border-color: #cdacff88;
+}
+.bar {
+  flex-wrap: wrap;
+}
+.roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 9px;
+  margin-top: 14px;
+}
+.member {
+  border-radius: 15px;
+  border: 1px solid color-mix(in srgb, var(--seat) 28%, transparent);
+  background: linear-gradient(120deg, #110f20, color-mix(in srgb, var(--seat) 10%, #11101d));
+  padding: 10px;
+  min-width: 0;
+}
+.member > svg {
+  filter: drop-shadow(0 3px 7px #0006);
+}
+.info {
+  min-width: 0;
+  flex: 1;
+}
+.info strong {
+  font-weight: 800;
+  font-size: 13px;
+  gap: 5px;
+}
+.info bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.info small {
+  color: var(--seat);
+  font-size: 10px;
+}
+.info > div {
+  margin-top: 3px;
+  font-size: 11px;
+  color: #c2bada;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.info span {
+  gap: 4px;
+}
+.info select {
+  border-radius: 6px;
+  padding: 4px;
+  background: #19162c;
+  border: 1px solid #fff2;
+  color: #eee4ff;
+}
+.crown {
+  color: #ffcf71;
+}
+.done {
+  color: #c6fa6e;
+}
+.kick {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.presets button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.round {
+  padding: 10px 0;
+  gap: 7px;
+}
+.art {
+  position: relative;
+  width: 54px;
+  height: 52px;
+  border-radius: 11px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #322554;
+}
+.art img {
+  object-fit: cover;
+}
+.art b {
+  position: absolute;
+  bottom: 0;
+  inset-inline-start: 0;
+  background: #100c20cf;
+  padding: 2px 5px;
+  font-size: 10px;
+  color: white;
+  direction: ltr;
+  border-radius: 5px;
+}
+.round > button {
+  padding: 6px 2px;
+  background: transparent;
+}
+.round strong {
+  font-size: 13px;
+}
+.round small {
+  font-size: 10px;
+  color: #c3badb;
+}
+.round > div:last-child:not(.art) button {
+  width: 28px;
+  height: 34px;
+  border-radius: 9px;
+}
+.round button:last-child:enabled:hover {
+  background: #ec79682b;
+  color: #ffb59d;
+}
+.rounds > button {
+  min-height: 41px;
+  font-size: 12px;
+}
+.tip {
+  font-size: 12px;
+  color: #d8c8ff;
+  line-height: 1.7;
+  padding-block: 15px;
+  margin-top: 14px;
+  border-top: 1px solid #fff1;
+}
+.chat [role='log'] {
+  background: #0b0a16a6;
+  border-radius: 12px;
+  padding: 12px;
+}
+.chat button {
+  min-height: 40px;
+}
+@media (max-width: 1060px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .column {
+    display: contents;
+  }
+  .stage {
+    grid-row: 1;
+  }
+  .people {
+    grid-row: 2;
+  }
+  .rounds {
+    grid-row: 3;
+  }
+  .chat {
+    grid-row: 4;
+  }
+  .presets {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .round > div:last-child:not(.art) button {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-width: 640px) {
+  .page {
+    padding: 15px 0 22px;
+  }
+  .heading {
+    margin-bottom: 14px;
+  }
+  .heading h1 {
+    font-size: clamp(19px, 6vw, 26px);
+  }
+  .privacy {
+    font-size: 11px;
+  }
+  .exit {
+    padding-inline: 10px;
+    min-height: 36px;
+  }
+  .layout {
+    gap: 12px;
+  }
+  .stage,
+  .people,
+  .rounds,
+  .chat {
+    border-radius: 17px;
+  }
+  .ticket,
+  .controls,
+  .people,
+  .chat,
+  .rounds {
+    padding: 13px;
+  }
+  .ticket > div {
+    flex-direction: column;
+    gap: 0;
+    align-items: start;
+  }
+  .ticket span {
+    font-size: 10px;
+  }
+  .ticket strong {
+    font-size: 20px;
+  }
+  .ticket button {
+    padding: 8px 11px;
+    font-size: 11px;
+    gap: 6px;
+  }
+  .ready {
+    font-size: 11px;
+    gap: 7px;
+    margin-bottom: 11px;
+  }
+  .actions {
+    gap: 6px;
+  }
+  .actions button {
+    padding: 8px 4px;
+    gap: 4px;
+    font-size: 11px;
+    min-height: 41px;
+  }
+  .actions button:first-child {
+    flex: 0 0 41px;
+  }
+  .actions button:first-child span {
+    display: none;
+  }
+  .people h2,
+  .rounds h3,
+  .chat h2 {
+    font-size: 15px;
+  }
+  .add {
+    width: 100%;
+    gap: 7px;
+  }
+  .add > div {
+    flex: 1;
+  }
+  .add > div button {
+    flex: 1;
+    padding-inline: 5px;
+    font-size: 11px;
+  }
+  .addBot {
+    padding-inline: 9px;
+    font-size: 11px;
+    gap: 5px;
+  }
+  .presets {
+    grid-template-columns: 1fr 1fr;
+  }
+  .roster {
+    margin-top: 10px;
+  }
+  .member {
+    padding: 7px 10px;
+  }
+  .round {
+    gap: 5px;
+  }
+  .art {
+    width: 44px;
+    height: 45px;
+  }
+  .round > div:last-child:not(.art) button {
+    width: clamp(26px, 8vw, 35px);
+  }
+  .round strong {
+    font-size: 12px;
+  }
+}

@@ -1,3 +1,4 @@
+import s from './LobbyScreen.module.css';
 import { useEffect, useRef } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { LOBBY_MESSAGES, type LobbyChatEntry } from '@chaos/shared';
@@ -22,7 +23,7 @@ export default function LobbyChat({ lang, messages, command }: {
     message in phrases[lang] ? phrases[lang][message as keyof typeof phrases.en] : message;
 
   return (
-    <section aria-labelledby="lobby-chat-title" className="my-4 rounded-xl border border-white/10 bg-[#0e1118] p-3 sm:p-4">
+    <section aria-labelledby="lobby-chat-title" className={s.chat}>
       <h2 id="lobby-chat-title" className="flex items-center gap-2 text-sm font-semibold">
         <MessageCircle size={16} className="text-purple" /> {title}
       </h2>

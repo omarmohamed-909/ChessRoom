@@ -249,7 +249,13 @@ export async function mountStudio(
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(
-      software ? (turn ? Math.min(1.25, 540 / w) : Math.min(0.75, 480 / w)) : Math.min(devicePixelRatio, 1.75, 1440 / w),
+      software
+        ? turn
+          ? Math.min(1.25, 540 / w)
+          : kind === 'lobby'
+            ? Math.min(1.5, 780 / w)
+            : Math.min(0.75, 480 / w)
+        : Math.min(devicePixelRatio, 1.75, 1440 / w),
     );
     renderer.setSize(w, h, false);
     dirty = true;
@@ -316,7 +322,8 @@ export async function mountStudio(
       } else if (turn) {
         yaw = angle + 0.126 * pulse;
       } else if (kind === 'lobby') {
-        x = (i - 2.5) * 1.67;
+        // Fill the two centre platforms first, then expand outwards.
+        x = (i % 2 ? 1 : -1) * (Math.floor(i / 2) + 0.5) * 1.67;
         y = 0.16;
         scale = actor.connected === false ? 0.66 : 1;
         yaw = -x * 0.043 + 0.05 * pulse;

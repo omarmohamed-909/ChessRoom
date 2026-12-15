@@ -533,6 +533,8 @@ test('branding assets, room preview metadata, privacy and terms pages', async ({
   await expect(page).toHaveURL(/\/room\/[A-Z2-9]{6}/);
   await expect(page.getByRole('button', { name: 'Add bot' }).first()).toBeVisible();
   const levels = page.getByRole('group', { name: 'New bot difficulty' });
+  await expect(page.getByRole('button', { name: 'Add bot', exact: true })).toHaveCount(1);
+  await expect(page.locator('main aside img')).toHaveCount(4);
   await expect(levels.getByRole('button', { name: 'Medium' })).toHaveAttribute('aria-pressed', 'true');
   await levels.getByRole('button', { name: 'Easy' }).click();
   await page.getByRole('button', { name: 'Add bot' }).first().click();
