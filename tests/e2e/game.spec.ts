@@ -370,7 +370,8 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   await page.getByRole('button', {name: 'الخروج من ملء الشاشة'}).click();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
-  for (const [width, height] of [[760, 220], [844, 390], [568, 320], [320, 568], [390, 844]]) {
+  await page.locator('.board-wrap[data-world]').waitFor();
+  for (const [width, height] of [[760, 220], [844, 390], [568, 320], [915, 412], [667, 375], [320, 568], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await expect.poll(() => page.evaluate(() => {
       const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
@@ -382,7 +383,19 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
       const clear = innerWidth > innerHeight
         ? stick.right <= board.left && dash.left >= board.right
         : stick.top >= board.bottom && dash.top >= board.bottom;
-      return visible && clear && document.documentElement.scrollWidth <= innerWidth && board.width >= Math.min(innerWidth * 0.55, innerHeight * 1.2);
+      if (innerWidth > innerHeight) {
+        const time = rect('.match-top > :nth-child(2)');
+        const buttons = rect('.match-top > :last-child');
+        const scores = rect('.score-panel');
+        const hint = rect('.arena-message');
+        const fieldFits = board.height >= innerHeight - 10 &&
+          board.width >= Math.min(innerWidth * 0.68, (innerHeight - 10) * 1.9);
+        const sidesClear = stick.right + 7 <= board.left && dash.left >= board.right + 7 &&
+          time.right <= board.left && buttons.left >= board.right &&
+          scores.top >= buttons.bottom && scores.bottom <= dash.top && hint.bottom <= stick.top;
+        if (!fieldFits || !sidesClear) return false;
+      }
+      return visible && clear && document.documentElement.scrollWidth <= innerWidth;
     })).toBe(true);
   }
   await page.close();

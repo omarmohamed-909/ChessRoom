@@ -356,6 +356,9 @@
   display: none;
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+  .match .clock {
+    position: absolute;
+  }
   .reactionToggle {
     display: grid;
     place-items: center;
@@ -386,11 +389,10 @@
   }
   .match :global(.match-top) > div:last-child button {
     height: 34px;
-    width: 38px;
+    width: min(38px, 100%);
   }
   .match :global(.score-panel) {
     overscroll-behavior: contain;
-    max-height: calc(100cqh - var(--stick) - 24px);
   }
   .match :global(.score-row) em {
     display: none;
@@ -412,7 +414,14 @@
     margin-block: 1px;
   }
   .clock span {
-    max-width: 90px;
+    min-width: 0;
+    line-height: 1.1;
+  }
+  .clock strong {
+    flex: none;
+  }
+  .clock strong small {
+    display: none;
   }
   .match :global(.vote-labels) > div {
     font-size: 9px;

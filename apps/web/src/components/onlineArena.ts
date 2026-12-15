@@ -261,8 +261,14 @@ export async function onlineArena(
   const resize = () => {
     const w = host.clientWidth || 960,
       h = host.clientHeight || 600;
-    const half = Math.max(7.9, ((current === 'doors' ? 5.55 : 4.9) * w) / h);
-    const offset = current === 'doors' ? -0.49 : 0;
+    // Frame the 12×8 floor rather than its decorative surround on landscape phones.
+    // Keep headroom at the far edge, and extra clearance for the temple symbols.
+    const wide = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 600px)').matches;
+    const doors = current === 'doors';
+    const half = wide
+      ? Math.max(6.45, ((doors ? 4.48 : 4.02) * w) / h)
+      : Math.max(7.9, ((doors ? 5.55 : 4.9) * w) / h);
+    const offset = doors ? -0.49 : wide ? -0.43 : 0;
     camera.position.z = 10 + offset;
     camera.lookAt(0, 0, offset);
     camera.updateMatrixWorld();
