@@ -2,14 +2,14 @@
 
 **[▶ Play the live demo · العب دلوقتي](https://chaos-room-omar-909.vercel.app/)** · No installation or account required.
 
+[![Play CHAOS ROOM — three Bolt robots racing across the glowing Skyfall tiles on the Arabic home screen](docs/previews/desktop-home.png)](https://chaos-room-omar-909.vercel.app/)
+
 A browser party game for 2–6 friends. Move to vote on the next rule. Players on the losing side earn one extra dash. Compete across falling tiles, battery collection, symbol doors and a shrinking safe zone.
 
 - **Playing solo?** Pick an arena card to practice one game, or choose **Try solo** (جرّب لوحدك) for all four.
 - **Playing with friends?** Choose **Create a room** (افتح أوضة), share the invite link and have everyone mark themselves ready. The host starts the match.
 
 Select **EN** in the header for English. Rooms and scores in the demo are temporary.
-
-[![Open the live demo from the Arabic home screen with three Bolt characters](docs/previews/desktop-home.png)](https://chaos-room-omar-909.vercel.app/)
 
 ## Inside the arenas
 
