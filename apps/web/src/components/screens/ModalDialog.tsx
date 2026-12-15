@@ -2,6 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import PlayerPanel, { CharacterPreview } from './PlayerPanel';
 import panel from './PlayerPanel.module.css';
 import {
+  Trophy,
   Hash,
   Plus,
   UserRound,
@@ -102,7 +103,7 @@ export default function ModalDialog({
   const ar = lang === 'ar';
   const profile = modal === 'wardrobe' || modal === 'account';
   const entry = modal === 'quickMatch' || modal === 'create' || modal === 'join';
-  const isPanel = profile || entry;
+  const isPanel = profile || entry || modal === 'stats';
   const Icon =
     modal === 'quickMatch'
       ? Zap
@@ -112,7 +113,7 @@ export default function ModalDialog({
           ? Plus
           : modal === 'wardrobe'
             ? Shirt
-            : CircleUserRound;
+            : modal === 'stats' ? Trophy : CircleUserRound;
   const title = {
     create: t.play,
     join: t.join,
@@ -134,9 +135,7 @@ export default function ModalDialog({
       className={`fixed inset-0 m-auto h-fit max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-gradient-to-br from-[#212532] to-[#151822] text-ink p-5 sm:p-7 shadow-[inset_0_1px_0_#ffffff1c,0_32px_96px_#000000b3] ${
         isPanel
           ? panel.shell
-          : modal === 'stats'
-            ? 'w-[min(520px,calc(100vw-30px))]'
-            : 'w-[min(450px,calc(100vw-30px))]'
+          : 'w-[min(450px,calc(100vw-30px))]'
       }`}
       aria-labelledby="modal-title"
       onCancel={(event) => {
@@ -367,7 +366,7 @@ export default function ModalDialog({
         />
       )}
 
-      {modal === 'stats' && <StatsView lang={lang} t={t} />}
+      {modal === 'stats' && <StatsView lang={lang} t={t} skin={skin} name={identity?.user?.name || name} />}
 
       {modal === 'help' && (
         <div>

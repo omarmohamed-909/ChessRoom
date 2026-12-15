@@ -1,7 +1,29 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Crown, Flame, LoaderCircle, RotateCcw, Sparkles, Trophy, Users } from 'lucide-react';
-import { REWARDS, type GameKind, type LeaderboardEntry, type RewardSkin } from '@chaos/shared';
+import {
+  Crown,
+  CircleCheck,
+  Flag,
+  Gamepad2,
+  History,
+  LoaderCircle,
+  LockKeyhole,
+  Medal,
+  RotateCcw,
+  Trophy,
+  Users,
+  Zap,
+} from 'lucide-react';
+import {
+  REWARDS,
+  type GameKind,
+  type LeaderboardEntry,
+  type Skin,
+  type RewardSkin,
+} from '@chaos/shared';
+import Image from 'next/image';
+import { Portrait } from './PlayerPanel';
+import s from './StatsView.module.css';
 import { serverUrl } from '../../lib/client';
 import { achievementText, gameText, type Lang } from '../../lib/i18n';
 import { num, type Words } from './types';
@@ -48,7 +70,17 @@ function formatTime(at: number, lang: Lang) {
   }
 }
 
-export default function StatsView({ lang, t }: { lang: Lang; t: Words }) {
+export default function StatsView({
+  lang,
+  t,
+  name,
+  skin,
+}: {
+  lang: Lang;
+  t: Words;
+  name: string;
+  skin: Skin;
+}) {
   const [data, setData] = useState<PlayerHistory | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -105,151 +137,164 @@ export default function StatsView({ lang, t }: { lang: Lang; t: Words }) {
   const { stats, recent, unlocked = [], leaderboard = [] } = data;
   const winRate = stats.matches ? Math.round((stats.wins / stats.matches) * 100) : 0;
 
+  const n = (value: number) => num(value, lang);
+  const rank = leaderboard.findIndex((row) => row.you) + 1;
+  const metrics = [
+    { label: ar ? 'الماتشات' : 'Matches', value: stats.matches, Icon: Gamepad2 },
+    { label: ar ? 'الانتصارات' : 'Wins', value: stats.wins, Icon: Crown },
+    { label: ar ? 'إجمالي النقاط' : 'Total points', value: stats.points, Icon: Zap },
+    { label: ar ? 'جولات كسبتها' : 'Round wins', value: stats.roundWins, Icon: Flag },
+  ];
+  const rewards = Object.keys(REWARDS) as RewardSkin[];
+
   return (
-    <div>
-      <section className="mb-5">
-        <h3 className="flex items-center gap-2 font-semibold mb-2"><Trophy size={16} />{ar ? 'متصدرو السيرفر' : 'Server leaderboard'}</h3>
-        <p className="text-xs text-muted mb-2">{ar ? 'الترتيب حسب عدد الفوز، وبعده النقاط. ماتشات اللاعبين الحقيقيين بس.' : 'Ranked by wins, then points, in human-only matches.'}</p>
+    <div className={s.content}>
+      <section className={s.summary}>
+        <div className={s.player}>
+          <Portrait skin={skin} size={90} />
+          <div>
+            <bdi>{name.trim() || leaderboard[rank - 1]?.name || (ar ? 'لاعب' : 'Player')}</bdi>
+            {rank > 0 && (
+              <small>
+                {ar ? 'ترتيبك على السيرفر' : 'Server rank'} <b dir="ltr">#{n(rank)}</b>
+              </small>
+            )}
+          </div>
+        </div>
+        <div
+          className={s.rate}
+          style={{ backgroundImage: `conic-gradient(#c6fa6e ${winRate}%, #ffffff18 0)` }}
+        >
+          <strong dir="ltr">{n(winRate)}%</strong>
+          {ar ? 'نسبة الفوز' : 'Win rate'}
+        </div>
+        <dl className={s.metrics}>
+          {metrics.map(({ label, value, Icon }) => (
+            <div key={label}>
+              <dt>
+                <Icon size={16} />
+                {label}
+              </dt>
+              <dd>{n(value)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className={s.details}>
+          <span>
+            {ar ? 'ضمن أول ٣' : 'Top 3 finishes'} <b>{n(stats.podiums)}</b>
+          </span>
+          <span>
+            {ar ? 'أعلى نتيجة' : 'Best score'} <b>{n(stats.bestScore)}</b>
+          </span>
+          {stats.favorite && (
+            <span>
+              {ar ? 'أكتر لعبة لعبتها' : 'Most played'} <b>{games[stats.favorite].title}</b>
+            </span>
+          )}
+        </div>
+      </section>
+      <section className={s.card}>
+        <h3>
+          <Trophy size={19} color="#ffd383" />
+          {ar ? 'متصدرو السيرفر' : 'Server leaderboard'}
+        </h3>
+        <p>
+          {ar
+            ? 'الترتيب بعدد مرات الفوز، وبعدها النقاط. الماتشات من غير بوتات بس.'
+            : 'Ranked by wins, then points. Only matches without bots count.'}
+        </p>
         {leaderboard.length ? (
-          <ol className="divide-y divide-white/10 rounded-xl border border-white/10 bg-[#0e1118]">
-            {leaderboard.map((row, index) => (
-              <li key={index} className={`flex gap-2 items-center px-3 py-2 text-xs ${row.you ? 'text-lime' : ''}`}>
-                <b dir="ltr">#{num(index + 1, lang)}</b>
-                <span className="flex-1 break-all"><bdi>{row.name}</bdi>{row.you && ` · ${t.you}`}</span>
-                <span>{num(row.wins, lang)} {ar ? 'فوز' : 'wins'}</span>
-                <span>{num(row.points, lang)} {t.points}</span>
+          <ol className={s.board}>
+            {leaderboard.map((row, i) => (
+              <li key={i} className={i < 3 ? s.medal : s.row} data-you={row.you}>
+                <div className={s.portrait}>
+                  {i === 0 && <Crown size={23} fill="currentColor" />}
+                  <Portrait skin={row.skin || 'classic'} size={i === 0 ? 88 : i < 3 ? 66 : 34} />
+                </div>
+                <strong dir="ltr">#{n(i + 1)}</strong>
+                <div className={s.nick}>
+                  <bdi title={row.name}>{row.name}</bdi>
+                  {row.you && <small>{t.you}</small>}
+                </div>
+                <b>
+                  {n(row.wins)} {ar ? 'فوز' : 'wins'}
+                </b>
+                <span>
+                  {n(row.points)} {t.points}
+                </span>
               </li>
             ))}
           </ol>
-        ) : <p className="text-sm text-muted">{ar ? 'لسه مفيش ماتشات اتحسبت.' : 'No ranked matches yet.'}</p>}
-      </section>
-      <section className="mb-5">
-        <h3 className="font-semibold mb-2">{ar ? 'الإنجازات' : 'Achievements'}</h3>
-        {(Object.keys(REWARDS) as RewardSkin[]).map((reward) => {
-          const copy = achievementText[lang][reward];
-          return (
-            <article key={reward} className="mb-2 rounded-xl border border-white/10 p-3 text-xs">
-              <div className="flex gap-2 justify-between">
-                <strong>{copy.title}</strong>
-                <span className={unlocked.includes(reward) ? 'text-lime' : 'text-muted'}>
-                  {unlocked.includes(reward) ? (ar ? 'اتفتح' : 'Unlocked') : (ar ? 'مقفول' : 'Locked')}
-                </span>
-              </div>
-              <p className="my-1 text-muted">{copy.goal}</p>
-              <span style={{ color: REWARDS[reward].color }}>{copy.skin}</span>
-            </article>
-          );
-        })}
-      </section>
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="rounded-xl border border-white/10 bg-[#0e1118] p-3.5 flex flex-col gap-1">
-          <span className="text-[11px] text-muted">{ar ? 'الماتشات' : 'Matches'}</span>
-          <strong className="text-[26px] font-extrabold leading-tight tabular-nums">
-            {num(stats.matches, lang)}
-          </strong>
-          <small className="text-[10px] text-[#8f96a8]">
-            {ar ? `${num(stats.podiums, 'ar')} مراكز أولى` : `${stats.podiums} top-3 finishes`}
-          </small>
-        </div>
-
-        <div className="rounded-xl border border-lime/40 bg-[radial-gradient(circle_at_80%_20%,#c6fa6e1a,#0e1118_75%)] p-3.5 flex flex-col gap-1">
-          <span className="inline-flex items-center gap-1.5 text-[11px] text-lime">
-            <Crown size={13} />
-            {ar ? 'الانتصارات' : 'Wins'}
-          </span>
-          <strong className="text-[26px] font-extrabold leading-tight tabular-nums">
-            {num(stats.wins, lang)}
-          </strong>
-          <small dir="ltr" className="text-[10px] font-bold text-lime">
-            {winRate}% WIN
-          </small>
-        </div>
-
-        <div className="rounded-xl border border-white/10 bg-[#0e1118] p-3.5 flex flex-col gap-1">
-          <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-            <Flame size={13} />
-            {ar ? 'إجمالي النقاط' : 'Total points'}
-          </span>
-          <strong className="text-[26px] font-extrabold leading-tight tabular-nums">
-            {num(stats.points, lang)}
-          </strong>
-          <small className="text-[10px] text-[#8f96a8]">
-            {ar ? `الأعلى: ${num(stats.bestScore, 'ar')}` : `Best: ${stats.bestScore} pts`}
-          </small>
-        </div>
-
-        <div className="rounded-xl border border-white/10 bg-[#0e1118] p-3.5 flex flex-col gap-1">
-          <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-            <Sparkles size={13} />
-            {ar ? 'فوز الجولات' : 'Round wins'}
-          </span>
-          <strong className="text-[26px] font-extrabold leading-tight tabular-nums">
-            {num(stats.roundWins, lang)}
-          </strong>
-          <small className="text-[10px] text-[#8f96a8] truncate">
-            {stats.favorite ? games[stats.favorite].title : ar ? 'متنوع' : 'All-rounder'}
-          </small>
-        </div>
-      </div>
-
-      <h3 className="flex items-center justify-between text-[13px] font-semibold mt-5 mb-2.5 text-[#cfd3df]">
-        {ar ? 'آخر الماتشات' : 'Recent matches'}
-        <span dir="ltr" className="font-display text-[11px] text-muted">
-          {recent.length}
-        </span>
-      </h3>
-      {recent.length === 0 && (
-        <p className="text-xs text-muted">{ar ? 'لسه مفيش ماتشات مسجلة' : 'No matches recorded yet'}</p>
-      )}
-
-      <div className="flex flex-col gap-2 max-h-[260px] overflow-y-auto pe-0.5">
-        {recent.map((m) => (
-          <div
-            className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${
-              m.rank === 1
-                ? 'border-lime/40 bg-gradient-to-r from-lime/10 to-[#0e1118]'
-                : 'border-white/10 bg-[#0e1118]'
-            }`}
-            key={m.matchId}
-          >
-            <b
-              dir="ltr"
-              className={`font-display text-xs min-w-[44px] text-center rounded-lg px-1.5 py-1 ${
-                m.rank === 1 ? 'bg-lime/20 text-lime' : 'bg-white/8 text-[#d6dae4]'
-              }`}
-            >
-              {m.rank === 1 ? '👑 #1' : `#${m.rank}`}
-            </b>
-            <div className="flex-1 min-w-0">
-              <strong className="flex items-center gap-2 font-display text-xs tracking-wider">
-                <span dir="ltr">{m.code}</span>
-                <i className="inline-flex gap-1" aria-hidden="true">
-                  {m.games.map((g, idx) => (
-                    <em
-                      key={idx}
-                      title={games[g].title}
-                      className={`w-[7px] h-[7px] rounded-full ${
-                        g === 'batteries'
-                          ? 'bg-cyan'
-                          : g === 'doors'
-                            ? 'bg-purple'
-                            : 'bg-lime'
-                      }`}
-                    />
-                  ))}
-                </i>
-              </strong>
-              <small className="inline-flex items-center gap-1.5 text-[10px] text-muted mt-1">
-                <Users size={11} />
-                {num(m.players, lang)} · {formatTime(m.at, lang)}
-              </small>
-            </div>
-            <strong className="font-display text-[15px] text-lime tabular-nums">
-              {num(m.score, lang)}{' '}
-              <small className="text-[10px] font-medium text-muted">{t.points}</small>
-            </strong>
+        ) : (
+          <div className={s.empty}>
+            <Image alt="" src="/characters/trophy.webp" unoptimized width={154} height={154} />
+            <strong>{ar ? 'مين هيرفع الكاس الأول؟' : 'Who will lift the first cup?'}</strong>
+            <p>
+              {ar
+                ? 'كمّل ماتش مع صحابك عشان تظهروا هنا.'
+                : 'Finish a match with friends to get on the board.'}
+            </p>
           </div>
-        ))}
+        )}
+      </section>
+      <div className={s.side}>
+        <section className={s.card}>
+          <h3>
+            <Medal size={20} />
+            {ar ? 'الإنجازات' : 'Achievements'}
+            <small dir="ltr">
+              <bdi>{n(unlocked.length)}</bdi> / <bdi>{n(rewards.length)}</bdi>
+            </small>
+          </h3>
+          {rewards.map((reward) => {
+            const copy = achievementText[lang][reward];
+            const earned = unlocked.includes(reward);
+            const Icon = earned ? CircleCheck : LockKeyhole;
+            return (
+              <article key={reward} data-earned={earned}>
+                <div className={s.badge} style={{ color: REWARDS[reward].color }}>
+                  <Portrait skin={reward} size={48} />
+                </div>
+                <div>
+                  <strong>{copy.title}</strong>
+                  <p>{copy.goal}</p>
+                  <b style={{ color: REWARDS[reward].color }}>{copy.skin}</b>
+                </div>
+                <small>
+                  <Icon size={13} />
+                  {earned ? (ar ? 'اتفتح' : 'Unlocked') : ar ? 'مقفول' : 'Locked'}
+                </small>
+              </article>
+            );
+          })}
+        </section>
+        <section className={s.card}>
+          <h3>
+            <History size={18} />
+            {ar ? 'آخر الماتشات' : 'Recent matches'}
+            <small>{n(recent.length)}</small>
+          </h3>
+          {!recent.length && (
+            <p className={s.noGames}>{ar ? 'لسه مفيش ماتشات مسجلة' : 'No matches recorded yet'}</p>
+          )}
+          {recent.map((m) => (
+            <div className={s.match} key={m.matchId} data-win={m.rank === 1}>
+              <b dir="ltr">#{n(m.rank)}</b>
+              <div>
+                <strong>
+                  <span dir="ltr">{m.code}</span>
+                  <Users size={12} />
+                  {n(m.players)}
+                </strong>
+                <p>{formatTime(m.at, lang)}</p>
+                <p>{m.games.map((g) => games[g].title).join(' · ')}</p>
+              </div>
+              <strong>
+                {n(m.score)} {t.points}
+              </strong>
+            </div>
+          ))}
+        </section>
       </div>
     </div>
   );

@@ -37,7 +37,7 @@ type Summary = {
   unlocked: RewardSkin[];
 };
 
-function Portrait({ skin, size }: { skin: Skin; size: number }) {
+export function Portrait({ skin, size }: { skin: Skin; size: number }) {
   return skin in REWARDS ? (
     <Avatar skin={skin} color={COLORS[previewColor(skin)]} size={size} />
   ) : (

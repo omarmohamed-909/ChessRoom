@@ -1,7 +1,7 @@
 import mongoose, { type Connection, type InferSchemaType, type Model } from 'mongoose';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { FREE_SKINS, REWARDS, type Snapshot, type Skin, type RewardSkin, type LeaderboardEntry } from '../../../packages/shared/src/index.js';
+import { FREE_SKINS, SKINS, REWARDS, type Snapshot, type Skin, type RewardSkin, type LeaderboardEntry } from '../../../packages/shared/src/index.js';
 import { buildHistory, earnedRewards, rankedMatch, summarize, type HistoryEntry } from './history.js';
 
 const resultSchema = new mongoose.Schema(
@@ -185,10 +185,11 @@ export class Store {
       const players = rankedMatch(result);
       const top = Math.max(...players.map((p) => p.score));
       for (const player of players) {
-        const row = rows.get(player.id) ?? { name: player.name, wins: 0, points: 0, matches: 0, at: 0 };
+        const row = rows.get(player.id) ?? { name: player.name, skin: 'classic' as Skin, wins: 0, points: 0, matches: 0, at: 0 };
         if (result.serverTime >= row.at) {
           row.at = result.serverTime;
           row.name = player.name;
+          row.skin = SKINS.includes(player.skin) ? player.skin : 'classic';
         }
         row.matches++;
         row.points += player.score;
@@ -209,7 +210,7 @@ export class Store {
     return [...await this.ranking.rows]
       .sort(([aId, a], [bId, b]) => b.wins - a.wins || b.points - a.points || aId.localeCompare(bId))
       .slice(0, 10)
-      .map(([id, { name, wins, points, matches }]) => ({ name, wins, points, matches, you: id === playerId }));
+      .map(([id, { name, skin, wins, points, matches }]) => ({ name, skin, wins, points, matches, you: id === playerId }));
   }
   async link(id: string, googleSub: string, email: string, name: string) {
     if (!this.mongo) throw new Error('ACCOUNT_UNAVAILABLE');

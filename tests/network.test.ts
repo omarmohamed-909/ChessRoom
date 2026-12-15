@@ -311,7 +311,7 @@ describe('real Socket.IO sessions', () => {
     const create = (socket: Socket, skin: string) => command(socket, { type: 'create', name: 'Ranked', skin });
     expect((await create(winner.socket, 'eclipse')).error).toBe('SKIN_LOCKED');
     const players = [
-      { id: winner.id, name: 'Champion', playing: true, score: 15 },
+      { id: winner.id, name: 'Champion', skin: 'crown', playing: true, score: 15 },
       { id: rival.id, name: 'Rival', playing: true, score: 9 },
     ];
     const result = {
@@ -335,7 +335,8 @@ describe('real Socket.IO sessions', () => {
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.unlocked).toEqual(['champion', 'eclipse']);
-    expect(data.leaderboard[0]).toEqual({ name: 'Champion', wins: 1, points: 15, matches: 1, you: true });
+    expect(data.leaderboard[0]).toEqual({ name: 'Champion', skin: 'crown', wins: 1, points: 15, matches: 1, you: true });
+    expect(data.leaderboard.find((row: { name: string }) => row.name === 'Rival')?.skin).toBe('classic');
     await command(winner.socket, { type: 'leave' });
   });
   it('drains active games before shutdown and rejects new admission', async () => {
