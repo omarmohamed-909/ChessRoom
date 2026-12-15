@@ -52,6 +52,33 @@ function Portrait({ skin, size }: { skin: Skin; size: number }) {
   );
 }
 
+const characterName = (id: Skin, lang: Lang) =>
+  id in REWARDS
+    ? achievementText[lang][id as RewardSkin].skin
+    : cast[id as keyof typeof cast][lang];
+
+export function CharacterPreview({ skin, color, lang }: Pick<Props, 'skin' | 'color' | 'lang'>) {
+  const ar = lang === 'ar';
+  return (
+    <div className={s.showroom} style={{ '--accent': COLORS[color] } as CSSProperties}>
+      <Showcase kind="wardrobe" actors={[{ id: 'preview', color, skin }]} ar={ar}>
+        <Portrait skin={skin} size={155} />
+      </Showcase>
+      <div className={s.caption}>
+        <strong aria-live="polite">
+          <Asterisk />
+          {characterName(skin, lang)}
+          <Asterisk />
+        </strong>
+        <span>
+          <MoveHorizontal size={16} />
+          {ar ? 'اسحب عشان تلف الشخصية' : 'Drag to rotate'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function PlayerPanel({
   wardrobe,
   identity,
@@ -77,10 +104,7 @@ export default function PlayerPanel({
       .catch(() => {});
     return () => controller.abort();
   }, [identity?.id]);
-  const label = (id: Skin) =>
-    id in REWARDS
-      ? achievementText[lang][id as RewardSkin].skin
-      : cast[id as keyof typeof cast][lang];
+  const label = (id: Skin) => characterName(id, lang);
   const available = SKINS.filter(
     (id) => !(id in REWARDS) || summary?.unlocked.includes(id as RewardSkin),
   );
@@ -92,22 +116,7 @@ export default function PlayerPanel({
   ] as const;
   return (
     <div className={s.content}>
-      <div className={s.showroom} style={{ '--accent': COLORS[color] } as CSSProperties}>
-        <Showcase kind="wardrobe" actors={[{ id: 'preview', color, skin }]} ar={ar}>
-          <Portrait skin={skin} size={155} />
-        </Showcase>
-        <div className={s.caption}>
-          <strong aria-live="polite">
-            <Asterisk />
-            {label(skin)}
-            <Asterisk />
-          </strong>
-          <span>
-            <MoveHorizontal size={16} />
-            {ar ? 'اسحب عشان تلف الشخصية' : 'Drag to rotate'}
-          </span>
-        </div>
-      </div>
+      <CharacterPreview {...{ skin, color, lang }} />
       {wardrobe ? (
         <div className={s.tools}>
           <div className={s.line}>

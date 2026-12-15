@@ -20,6 +20,46 @@ test('a new guest sees the leaderboard and locked rewards', async ({ page }) => 
     await expect(character).toHaveAttribute('aria-pressed', 'true');
   }
 });
+test('room entry keeps the nickname and pasted code while changing character', async ({page, browser}) => {
+  const host = await browser.newPage();
+  try {
+    await host.goto('/');
+    await host.getByRole('button', { name: 'افتح أوضة', exact: true }).click();
+    await host.getByLabel('اسمك في الأوضة').fill('عمر');
+    await host.getByRole('button', { name: 'يلا نبدأ' }).click();
+    await expect(host).toHaveURL(/\/room\/[A-Z2-9]{6}/);
+    const code = host.url().slice(-6);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto('/');
+    const dialog = page.getByRole('dialog');
+    const quick = page.getByRole('button', {name:'ماتش سريع',exact:true});
+    await quick.click();
+    await dialog.getByLabel('اسمك في الأوضة').fill('نور');
+    await page.keyboard.press('Escape');
+    await quick.click();
+    await expect(dialog.getByLabel('اسمك في الأوضة')).toHaveValue('نور');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', {name:'ادخل بكود',exact:true}).click();
+    const field = dialog.getByLabel('كود الأوضة');
+    await field.fill('abc٢٣٤');
+    await expect(field).toHaveValue('ABC234');
+    await field.evaluate((el, code) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', code.slice(0,3) + ' - ' + code.slice(3));
+      el.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles:true, cancelable:true}));
+    }, code.toLowerCase());
+    await dialog.getByRole('button', {name:'شخصيتك'}).click();
+    await dialog.getByRole('button', {name:'زنبرك'}).click();
+    await dialog.getByRole('button', {name:'حفظ',exact:true}).click();
+    await expect(field).toHaveValue(code);
+    await expect(dialog.getByLabel('اسمك في الأوضة')).toHaveValue('نور');
+    await dialog.getByRole('button', {name:'ادخل الأوضة'}).click();
+    await expect(page).toHaveURL(host.url());
+    await expect(host.locator('.crew-slot.occupied')).toHaveCount(2);
+  } finally {
+    await host.close();
+  }
+});
 test('public match connects lobby chat, safe zone, and achievement rewards', async ({
   browser,
 }) => {

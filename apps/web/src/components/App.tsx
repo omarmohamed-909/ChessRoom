@@ -485,10 +485,7 @@ export default function App() {
           unavailable={!online && showNetwork}
           onCreate={() => setModal('create')}
           onJoin={() => setModal('join')}
-          onQuickMatch={() => {
-            if (name.trim() && online) void enter('quickMatch');
-            else setModal('quickMatch');
-          }}
+          onQuickMatch={() => setModal('quickMatch')}
           onTraining={practice}
         />
       )}

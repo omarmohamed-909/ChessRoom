@@ -1,7 +1,12 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import PlayerPanel from './PlayerPanel';
+import PlayerPanel, { CharacterPreview } from './PlayerPanel';
 import panel from './PlayerPanel.module.css';
 import {
+  Hash,
+  Plus,
+  UserRound,
+  Users,
+  Zap,
   ArrowUpLeft,
   ArrowUpRight,
   Check,
@@ -15,10 +20,16 @@ import {
 import type { Skin } from '@chaos/shared';
 import type { Identity } from '../../lib/client';
 import type { Lang } from '../../lib/i18n';
-import Avatar from '../Avatar';
 import type { Settings } from '../GameBoard';
 import StatsView from './StatsView';
 import type { Connection, Words } from './types';
+
+function normalizeCode(value: string) {
+  return value
+    .replace(/[\s-]/g, '')
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
+    .toUpperCase();
+}
 
 export type Modal =
   | 'create'
@@ -90,6 +101,18 @@ export default function ModalDialog({
   const Arrow = lang === 'ar' ? ArrowUpLeft : ArrowUpRight;
   const ar = lang === 'ar';
   const profile = modal === 'wardrobe' || modal === 'account';
+  const entry = modal === 'quickMatch' || modal === 'create' || modal === 'join';
+  const isPanel = profile || entry;
+  const Icon =
+    modal === 'quickMatch'
+      ? Zap
+      : modal === 'join'
+        ? Hash
+        : modal === 'create'
+          ? Plus
+          : modal === 'wardrobe'
+            ? Shirt
+            : CircleUserRound;
   const title = {
     create: t.play,
     join: t.join,
@@ -109,9 +132,11 @@ export default function ModalDialog({
     <dialog
       ref={dialog}
       className={`fixed inset-0 m-auto h-fit max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-gradient-to-br from-[#212532] to-[#151822] text-ink p-5 sm:p-7 shadow-[inset_0_1px_0_#ffffff1c,0_32px_96px_#000000b3] ${
-        profile ? panel.shell : modal === 'stats'
-          ? 'w-[min(520px,calc(100vw-30px))]'
-          : 'w-[min(450px,calc(100vw-30px))]'
+        isPanel
+          ? panel.shell
+          : modal === 'stats'
+            ? 'w-[min(520px,calc(100vw-30px))]'
+            : 'w-[min(450px,calc(100vw-30px))]'
       }`}
       aria-labelledby="modal-title"
       onCancel={(event) => {
@@ -122,14 +147,20 @@ export default function ModalDialog({
         if (e.target === e.currentTarget) setModal(null);
       }}
     >
-      <div className={profile ? panel.header : 'flex items-center justify-between'}>
-        {profile ? (
+      <div className={isPanel ? panel.header : 'flex items-center justify-between'}>
+        {isPanel ? (
           <h2 id="modal-title">
-            {modal === 'wardrobe' ? <Shirt/> : <CircleUserRound/>}
-            <span>{title}<b className="text-lime">.</b></span>
+            <Icon />
+            <span>
+              {title}
+              <b className="text-lime">.</b>
+            </span>
           </h2>
         ) : (
-          <span className="section-kicker font-mono text-[10px] font-semibold tracking-widest text-muted" dir="ltr">
+          <span
+            className="section-kicker font-mono text-[10px] font-semibold tracking-widest text-muted"
+            dir="ltr"
+          >
             CHAOS ROOM / {modal.toUpperCase()}
           </span>
         )}
@@ -141,103 +172,181 @@ export default function ModalDialog({
           <X size={20} />
         </button>
       </div>
-      {!profile && (
+      {!isPanel && (
         <h2 id="modal-title" className="text-[26px] sm:text-[29px] font-bold mt-2 mb-5">
-          {title}<span className="text-lime">.</span>
+          {title}
+          <span className="text-lime">.</span>
         </h2>
       )}
 
       {modal === 'leave' && (
         <>
           <p className="text-sm leading-relaxed text-muted">
-            {ar ? 'لو رجعت للرئيسية هتخرج من الأوضة الحالية.' : 'Going home will leave your current room.'}
+            {ar
+              ? 'لو رجعت للرئيسية هتخرج من الأوضة الحالية.'
+              : 'Going home will leave your current room.'}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <button className="btn btn-secondary flex-1" disabled={busy} onClick={() => setModal(null)}>
+            <button
+              className="btn btn-secondary flex-1"
+              disabled={busy}
+              onClick={() => setModal(null)}
+            >
               {ar ? 'خليك في الأوضة' : 'Stay in room'}
             </button>
-            <button className="btn btn-primary flex-1" disabled={busy || connection !== 'online'} onClick={() => void onLeave()}>
+            <button
+              className="btn btn-primary flex-1"
+              disabled={busy || connection !== 'online'}
+              onClick={() => void onLeave()}
+            >
               {ar ? 'اخرج للرئيسية' : 'Leave room'}
             </button>
           </div>
         </>
       )}
 
-      {(modal === 'create' || modal === 'join' || modal === 'quickMatch') && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void onEnter(modal);
-          }}
-        >
-          <div className="flex items-center justify-center gap-4 rounded-xl bg-[#0e1118aa] border border-white/8 p-2.5">
-            <Avatar skin={skin} size={90} />
-            <button
-              type="button"
-              className="flex items-center gap-1.5 text-xs text-lime border-b border-dashed border-lime/50 pb-1 hover:text-white transition"
-              onClick={() => setModal('wardrobe')}
-            >
-              <Shirt size={16} />
-              {t.wardrobe}
-            </button>
-          </div>
-
-          <label className="flex flex-col gap-2 text-xs text-[#cfd4e0] mt-5">
-            {t.name}
-            <input
-              autoFocus
-              className={inputClass}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={18}
-              pattern="[\p{L}\p{N} _\.\-]+"
-              placeholder={ar ? 'هنناديك بإيه؟' : 'What should we call you?'}
-              required
-            />
-          </label>
-
-          {modal === 'join' && (
-            <label className="flex flex-col gap-2 text-xs text-[#cfd4e0] mt-4">
-              {t.code}
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                dir="ltr"
-                className={`${inputClass} font-mono text-[21px] tracking-[5px] text-center`}
-                maxLength={6}
-                minLength={6}
-                pattern="[A-Z2-9]{6}"
-                placeholder="ABC234"
-                required
-              />
-            </label>
-          )}
-
-          <button
-            className="btn btn-primary w-full mt-5"
-            disabled={busy || connection !== 'online'}
+      {entry && (
+        <div className={`${panel.content} ${panel.entry}`}>
+          <CharacterPreview skin={skin} color={color} lang={lang} />
+          <form
+            className={`${panel.tools} ${panel.entryForm}`}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!busy && connection === 'online') void onEnter(modal);
+            }}
           >
-            {busy ? <LoaderCircle size={18} className="spin" /> : <Arrow size={18} />}{' '}
-            {modal === 'quickMatch' ? t.quickMatch : modal === 'create' ? t.create : t.enter}
-          </button>
-
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-muted">
-            <ShieldCheck size={14} className="text-lime" />
-            {t.guest}
-          </p>
-
-          {connection !== 'online' && showNetwork && (
-            <p role="status" className="mt-3 text-center text-xs text-orange">
-              {t[connection]}
-            </p>
-          )}
-        </form>
+            <div className={panel.entryIntro}>
+              <div className={panel.line}>
+                <h3>
+                  {modal === 'quickMatch'
+                    ? t.publicRoom
+                    : modal === 'join'
+                      ? ar
+                        ? 'العب مع صحابك'
+                        : 'Join your friends'
+                      : ar
+                        ? 'أوضة خاصة'
+                        : 'Private room'}
+                </h3>
+                <span>
+                  <Users size={15} />
+                  {ar ? '٢–٦ لاعبين' : '2–6 players'}
+                </span>
+              </div>
+              <p className={panel.hint}>
+                {modal === 'quickMatch'
+                  ? ar
+                    ? 'هندخّلك أوضة عامة مع لاعبين تانيين من غير كود.'
+                    : 'Join other players in a public room. No code needed.'
+                  : modal === 'create'
+                    ? ar
+                      ? 'اختار الألعاب وابعت كود الأوضة لصحابك.'
+                      : 'Pick the games and share the room code with your friends.'
+                    : ar
+                      ? 'اكتب الكود اللي صاحبك بعتهولك أو الصقه هنا.'
+                      : 'Enter or paste the six-character code from your friend.'}
+              </p>
+            </div>
+            <label className={panel.field}>
+              {t.name}
+              <span>
+                <UserRound size={18} />
+                <input
+                  autoFocus={
+                    !name &&
+                    modal !== 'join' &&
+                    typeof window !== 'undefined' &&
+                    !window.matchMedia('(pointer: coarse)').matches
+                  }
+                  value={name}
+                  autoComplete="nickname"
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={18}
+                  pattern="[\p{L}\p{N} _\.\-]+"
+                  placeholder={ar ? 'هنناديك بإيه؟' : 'What should we call you?'}
+                  required
+                />
+              </span>
+            </label>
+            {modal === 'join' && (
+              <label className={panel.field}>
+                {t.code}
+                <span className={panel.codeField}>
+                  <Hash size={18} />
+                  <input
+                    value={code}
+                    dir="ltr"
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    maxLength={6}
+                    minLength={6}
+                    pattern="[A-Z2-9]{6}"
+                    placeholder="ABC234"
+                    onChange={(e) => setCode(normalizeCode(e.target.value))}
+                    onPaste={(e) => {
+                      const pasted = normalizeCode(e.clipboardData.getData('text'));
+                      if (/^[A-Z2-9]{6}$/.test(pasted)) {
+                        e.preventDefault();
+                        setCode(pasted);
+                      }
+                    }}
+                    required
+                  />
+                </span>
+              </label>
+            )}
+            <div className={panel.entryButtons}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={busy}
+                onClick={() => setModal('wardrobe')}
+              >
+                <Shirt size={17} />
+                {t.wardrobe}
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={busy || connection !== 'online'}
+              >
+                {busy ? (
+                  <LoaderCircle size={18} className="spin" />
+                ) : modal === 'quickMatch' ? (
+                  <Zap size={18} />
+                ) : (
+                  <Arrow size={18} />
+                )}
+                {modal === 'quickMatch' ? t.quickMatch : modal === 'create' ? t.create : t.enter}
+              </button>
+            </div>
+            {connection !== 'online' && showNetwork ? (
+              <p role="status" className="text-center text-xs text-orange">
+                {t[connection]}
+              </p>
+            ) : (
+              <p className={`${panel.hint} justify-center`}>
+                <ShieldCheck size={15} />
+                {identity?.user ? t.linked : t.guest}
+              </p>
+            )}
+            {error && (
+              <p className="text-center text-xs text-orange" role="alert">
+                {error}
+              </p>
+            )}
+          </form>
+        </div>
       )}
 
       {modal === 'settings' && (
         <div className="divide-y divide-white/10">
           {(['sound', 'music', 'motion', 'mute'] as const).map((key) => (
-            <label className="flex items-center justify-between py-4 text-[13px] cursor-pointer" key={key}>
+            <label
+              className="flex items-center justify-between py-4 text-[13px] cursor-pointer"
+              key={key}
+            >
               <span>{t[key]}</span>
               <input
                 type="checkbox"
@@ -252,7 +361,10 @@ export default function ModalDialog({
       )}
 
       {profile && (
-        <PlayerPanel wardrobe={modal === 'wardrobe'} {...{lang,t,skin,color,identity,name,saveSkin,setModal}}/>
+        <PlayerPanel
+          wardrobe={modal === 'wardrobe'}
+          {...{ lang, t, skin, color, identity, name, saveSkin, setModal }}
+        />
       )}
 
       {modal === 'stats' && <StatsView lang={lang} t={t} />}
@@ -317,7 +429,7 @@ export default function ModalDialog({
         </div>
       )}
 
-      {error && (
+      {!entry && error && (
         <p className="mt-3 text-center text-xs text-orange" role="alert">
           {error}
         </p>
