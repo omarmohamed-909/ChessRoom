@@ -7,7 +7,7 @@ import { playSfx, setAudioMix, startArcadeMusic, unlockAudio } from '../lib/audi
 import { useConnection, serverUrl } from '../lib/client';
 import { errorText, gameText, words, type Lang } from '../lib/i18n';
 import Avatar from './Avatar';
-import type { Settings } from './GameBoard';
+import { defaultSettings as defaults } from './screens/types';
 import HomeScreen from './screens/HomeScreen';
 import LobbyScreen from './screens/LobbyScreen';
 import MatchScreen from './screens/MatchScreen';
@@ -15,7 +15,6 @@ import ResultsScreen from './screens/ResultsScreen';
 import ModalDialog, { type Modal } from './screens/ModalDialog';
 import InstallGame from './InstallGame';
 
-const defaults: Settings = { sound: true, music: true, motion: false, mute: false };
 
 export default function App() {
   const connection = useConnection(),

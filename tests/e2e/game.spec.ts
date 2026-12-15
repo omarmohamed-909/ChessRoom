@@ -164,7 +164,13 @@ test('each game card starts its own practice and the logo offers a safe way home
     await expect(cards).toHaveCount(4);
   }
   await page.getByRole('button', { name: 'إزاي تلعب؟', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('CHAOS ROOM / HELP');
+  const guide = page.getByRole('dialog');
+  await expect(guide.getByRole('heading', { name: /إزاي تلعب/ })).toBeVisible();
+  await guide.getByRole('button', { name: 'خطف البطاريات' }).click();
+  await expect(guide.getByRole('heading', { name: 'خطف البطاريات' })).toBeVisible();
+  await expect(guide).toContainText('بطاريات مضاعفة في النص');
+  await guide.getByText('بلّغ عن مشكلة', { exact: true }).click();
+  await expect(guide.getByRole('textbox')).toBeVisible();
 });
 
 test('the lobby logo keeps the room on cancel and returns home on confirmation', async ({ page }) => {

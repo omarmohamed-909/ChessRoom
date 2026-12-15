@@ -10,9 +10,9 @@ import {
   Zap,
   ArrowUpLeft,
   ArrowUpRight,
-  Check,
+  Gamepad2,
   CircleUserRound,
-  HelpCircle,
+  SlidersHorizontal,
   LoaderCircle,
   ShieldCheck,
   Shirt,
@@ -22,6 +22,7 @@ import type { Skin } from '@chaos/shared';
 import type { Identity } from '../../lib/client';
 import type { Lang } from '../../lib/i18n';
 import type { Settings } from '../GameBoard';
+import { Guide, Preferences } from './GuidePanels';
 import StatsView from './StatsView';
 import type { Connection, Words } from './types';
 
@@ -44,7 +45,7 @@ export type Modal =
   | 'stats'
   | null;
 
-type Props = {
+export type ModalProps = {
   dialog: RefObject<HTMLDialogElement | null>;
   modal: Exclude<Modal, null>;
   setModal: (m: Modal) => void;
@@ -98,22 +99,23 @@ export default function ModalDialog({
   onEnter,
   onReport,
   onLeave,
-}: Props) {
+}: ModalProps) {
   const Arrow = lang === 'ar' ? ArrowUpLeft : ArrowUpRight;
   const ar = lang === 'ar';
   const profile = modal === 'wardrobe' || modal === 'account';
   const entry = modal === 'quickMatch' || modal === 'create' || modal === 'join';
-  const isPanel = profile || entry || modal === 'stats';
-  const Icon =
-    modal === 'quickMatch'
-      ? Zap
-      : modal === 'join'
-        ? Hash
-        : modal === 'create'
-          ? Plus
-          : modal === 'wardrobe'
-            ? Shirt
-            : modal === 'stats' ? Trophy : CircleUserRound;
+  const isPanel = modal !== 'leave';
+  const Icon = {
+    quickMatch: Zap,
+    join: Hash,
+    create: Plus,
+    wardrobe: Shirt,
+    stats: Trophy,
+    help: Gamepad2,
+    settings: SlidersHorizontal,
+    account: CircleUserRound,
+    leave: Arrow,
+  }[modal];
   const title = {
     create: t.play,
     join: t.join,
@@ -121,21 +123,16 @@ export default function ModalDialog({
     settings: t.settings,
     wardrobe: t.wardrobe,
     account: t.account,
-    help: t.help,
+    help: ar ? 'إزاي تلعب' : 'How to play',
     leave: ar ? 'الرجوع للرئيسية' : 'Back to home',
     stats: t.stats,
   }[modal];
-
-  const inputClass =
-    'w-full rounded-xl border border-white/15 bg-[#0e1118] px-3.5 py-3 text-sm text-ink placeholder:text-[#6e7688] focus:border-lime focus:shadow-[0_0_0_3px_#c6fa6e1a] transition';
 
   return (
     <dialog
       ref={dialog}
       className={`fixed inset-0 m-auto h-fit max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-gradient-to-br from-[#212532] to-[#151822] text-ink p-5 sm:p-7 shadow-[inset_0_1px_0_#ffffff1c,0_32px_96px_#000000b3] ${
-        isPanel
-          ? panel.shell
-          : 'w-[min(450px,calc(100vw-30px))]'
+        isPanel ? panel.shell : 'w-[min(450px,calc(100vw-30px))]'
       }`}
       aria-labelledby="modal-title"
       onCancel={(event) => {
@@ -152,7 +149,7 @@ export default function ModalDialog({
             <Icon />
             <span>
               {title}
-              <b className="text-lime">.</b>
+              <b className="text-lime">{modal === 'help' && ar ? '؟' : '.'}</b>
             </span>
           </h2>
         ) : (
@@ -339,25 +336,7 @@ export default function ModalDialog({
         </div>
       )}
 
-      {modal === 'settings' && (
-        <div className="divide-y divide-white/10">
-          {(['sound', 'music', 'motion', 'mute'] as const).map((key) => (
-            <label
-              className="flex items-center justify-between py-4 text-[13px] cursor-pointer"
-              key={key}
-            >
-              <span>{t[key]}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={settings[key]}
-                onChange={(e) => setSettings((s) => ({ ...s, [key]: e.target.checked }))}
-                className="appearance-none w-10 h-[23px] rounded-full bg-[#313646] checked:bg-lime relative cursor-pointer transition-colors after:content-[''] after:w-[17px] after:h-[17px] after:rounded-full after:bg-[#e9edf5] checked:after:bg-[#192810] after:absolute after:left-[3px] after:top-[3px] checked:after:translate-x-[17px] after:transition-transform"
-              />
-            </label>
-          ))}
-        </div>
-      )}
+      {modal === 'settings' && <Preferences {...{ lang, t, settings, setSettings }} />}
 
       {profile && (
         <PlayerPanel
@@ -366,67 +345,11 @@ export default function ModalDialog({
         />
       )}
 
-      {modal === 'stats' && <StatsView lang={lang} t={t} skin={skin} name={identity?.user?.name || name} />}
-
-      {modal === 'help' && (
-        <div>
-          <div className="divide-y divide-white/10">
-            {[
-              ar
-                ? '٨ ثواني تختار فيهم القاعدة بالحركة.'
-                : '8 seconds to vote by moving into a zone.',
-              ar
-                ? 'الأغلبية تختار، والأقلية تاخد اندفاع إضافي.'
-                : 'The majority picks the rule. The minority gets a bonus dash.',
-              ar ? 'اللي يجمع أعلى مجموع نقاط يكسب.' : 'Highest total score wins.',
-            ].map((rule, i) => (
-              <p key={i} className="flex items-center gap-3 py-3 text-xs leading-relaxed">
-                <b className="font-mono text-[11px] text-lime">0{i + 1}</b>
-                {rule}
-              </p>
-            ))}
-          </div>
-          <p className="my-3.5 rounded-xl bg-[#0e1118] border border-white/10 p-3 text-[11px] text-[#c2c8d6]">
-            {t.controls}
-          </p>
-          <h3 className="text-sm font-bold mt-5 mb-3">{t.report}</h3>
-          {sent ? (
-            <p className="flex items-center gap-2 py-5 text-[13px] text-lime">
-              <Check size={18} />
-              {t.sent}
-            </p>
-          ) : (
-            <>
-              <textarea
-                aria-label={t.report}
-                className={`${inputClass} min-h-[104px] text-xs leading-relaxed resize-y`}
-                value={feedback}
-                onChange={(e) => setFeedback(e.target.value)}
-                minLength={5}
-                maxLength={1000}
-                placeholder={
-                  ar
-                    ? 'إيه اللي حصل؟ ولو فيه خطوات للمشكلة اكتبها.'
-                    : 'What happened? Include steps if possible.'
-                }
-              />
-              <button
-                className="btn btn-secondary w-full mt-3"
-                disabled={busy || feedback.trim().length < 5}
-                onClick={() => void onReport()}
-              >
-                {busy ? <LoaderCircle className="spin" size={17} /> : <HelpCircle size={17} />}{' '}
-                {t.send}
-              </button>
-            </>
-          )}
-          <p className="mt-4 text-center text-[10px] leading-relaxed text-muted">
-            {ar
-              ? 'بنحفظ اسمك ونتائج اللعب وبلاغات الأعطال. من غير شات أو تسجيل صوت.'
-              : 'We store your profile, match results, and issue reports. No chat or voice recording.'}
-          </p>
-        </div>
+      {modal === 'stats' && (
+        <StatsView lang={lang} t={t} skin={skin} name={identity?.user?.name || name} />
       )}
+
+      {modal === 'help' && <Guide {...{ lang, t, feedback, setFeedback, sent, busy, onReport }} />}
 
       {!entry && error && (
         <p className="mt-3 text-center text-xs text-orange" role="alert">
