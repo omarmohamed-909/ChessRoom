@@ -1,10 +1,14 @@
 'use client';
+import type { useMatchDisplay } from '../useMatchDisplay';
 import dynamic from 'next/dynamic';
 import {
   Copy,
   Keyboard,
   LoaderCircle,
   LogOut,
+  Maximize,
+  Minimize,
+  RotateCw,
   Radio,
   Settings2,
   Smile,
@@ -34,6 +38,7 @@ type Props = RoomProps & {
   settings: Settings;
   clock: number;
   remaining: number;
+  display: ReturnType<typeof useMatchDisplay>;
   onOpenSettings: () => void;
 };
 
@@ -50,6 +55,7 @@ export default function MatchScreen({
   settings,
   clock,
   remaining,
+  display,
   onOpenSettings,
 }: Props) {
   const [reacting, setReacting] = useState(false);
@@ -123,6 +129,23 @@ export default function MatchScreen({
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2">
+          {display.supported && (
+            <button
+              className={s.fullscreen}
+              onClick={() => (display.full ? display.exit() : void display.enter())}
+              aria-label={
+                display.full
+                  ? lang === 'ar'
+                    ? 'الخروج من ملء الشاشة'
+                    : 'Exit fullscreen'
+                  : lang === 'ar'
+                    ? 'ملء الشاشة'
+                    : 'Enter fullscreen'
+              }
+            >
+              {display.full ? <Minimize size={18} /> : <Maximize size={18} />}
+            </button>
+          )}
           <button
             className={s.reactionToggle}
             aria-label={reacting ? t.players : reactionLabel}
@@ -346,6 +369,16 @@ export default function MatchScreen({
             </div>
           )}
 
+          <div className={s.rotate} role="status">
+            <RotateCw size={17} />
+            {display.supported && !display.full ? (
+              <button onClick={() => void display.enter()}>
+                {lang === 'ar' ? 'ملء الشاشة بالعرض' : 'Play fullscreen'}
+              </button>
+            ) : (
+              <span>{lang === 'ar' ? 'لفّ الموبايل بالعرض' : 'Rotate your phone'}</span>
+            )}
+          </div>
           <div className="arena-footer flex items-center justify-between gap-2.5 min-h-[36px] sm:min-h-[45px] px-3 sm:px-4 py-2 border-t border-white/10 bg-[linear-gradient(115deg,var(--arena-panel),#191c25)] text-[9px] sm:text-[10px] text-[#f3ebf7]">
             <span className="controls-hint flex items-center gap-1.5 text-muted">
               <Keyboard size={15} />

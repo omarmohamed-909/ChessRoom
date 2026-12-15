@@ -6,6 +6,7 @@ import { COLORS, SKINS, type GameKind, type Skin } from '@chaos/shared';
 import { playSfx, setAudioMix, startArcadeMusic, unlockAudio } from '../lib/audio';
 import { useConnection, serverUrl } from '../lib/client';
 import { errorText, gameText, words, type Lang } from '../lib/i18n';
+import { useMatchDisplay } from './useMatchDisplay';
 import Avatar from './Avatar';
 import { defaultSettings as defaults } from './screens/types';
 import HomeScreen from './screens/HomeScreen';
@@ -39,6 +40,8 @@ export default function App() {
     wardrobeReturn = useRef<Modal>(null),
     toast = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     lastPhase = useRef('');
+  const finished = state?.phase === 'finished' || state?.phase === 'cancelled';
+  const display = useMatchDisplay(!!state, !!state && state.phase !== 'lobby' && !finished, finished);
   const isHost = state?.hostId === identity?.id;
   const [audioActive, setAudioActive] = useState(false);
   const previousSound = useRef(settings.sound);
@@ -175,7 +178,15 @@ export default function App() {
   }, [audioActive, settings.music, state?.phase, state?.game]);
 
   async function command(data: Record<string, unknown>, silent = false) {
+    const starting =
+      data.type === 'rematch' ||
+      (data.type === 'start' && state?.phase === 'lobby') ||
+      (data.type === 'create' && data.training === true) ||
+      (data.type === 'ready' && data.ready === true && !isHost);
+    if (starting) void display.enter();
     const ack = await connection.send(data);
+    if ((!ack.ok && (starting || data.type === 'start')) ||
+        (ack.ok && data.type === 'ready' && !data.ready)) display.exit();
     if (!ack.ok && !silent) setError(errorText(ack.error || '', lang));
     if (ack.ok && settings.sound) {
       if (data.type === 'ready') playSfx(data.ready ? 'ready' : 'click');
@@ -208,6 +219,7 @@ export default function App() {
 
   function practice(game?: GameKind) {
     if (!online) {
+      void display.enter();
       setPendingPractice(game ?? 'all');
       return;
     }
@@ -219,7 +231,10 @@ export default function App() {
   useEffect(() => {
     if (!pendingPractice) return;
     // Never start a match later if the player moved on or the connection stalled.
-    if (modal || state || showNetwork) setPendingPractice(null);
+    if (modal || state || showNetwork) {
+      display.exit();
+      setPendingPractice(null);
+    }
     else if (online) {
       setPendingPractice(null);
       practice(pendingPractice === 'all' ? undefined : pendingPractice);
@@ -301,7 +316,7 @@ export default function App() {
   const clock = received.current.server + Math.max(0, now - received.current.local),
     remaining = state ? Math.max(0, Math.ceil((state.endsAt - clock) / 1000)) : 0;
   const waiting = state && ['lobby'].includes(state.phase),
-    results = state && ['finished', 'cancelled'].includes(state.phase);
+    results = finished;
   const lastTick = useRef(-1);
 
   useEffect(() => {
@@ -467,7 +482,7 @@ export default function App() {
           {showNetwork ? t[connection.connection] : t.connecting}
           <button
             className="min-h-9 shrink-0 rounded-lg bg-lime/10 px-3 font-bold text-lime"
-            onClick={showNetwork ? connection.retry : () => setPendingPractice(null)}
+            onClick={showNetwork ? connection.retry : () => { display.exit(); setPendingPractice(null); }}
           >
             {showNetwork ? t.retry : t.cancel}
           </button>
@@ -522,6 +537,7 @@ export default function App() {
           settings={settings}
           clock={clock}
           remaining={remaining}
+          display={display}
           onOpenSettings={() => setModal('settings')}
         />
       )}

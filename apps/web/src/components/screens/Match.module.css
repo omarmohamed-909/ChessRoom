@@ -718,3 +718,67 @@
     height: 20px;
   }
 }
+
+.fullscreen,
+.rotate {
+  display: none;
+}
+@media (pointer: coarse) {
+  .match .fullscreen {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 36px;
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .match .rotate {
+    position: absolute;
+    inset-inline: calc(50% - 60px);
+    bottom: 12px;
+    height: 86px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 11px;
+    color: #cdb7ff;
+    text-align: center;
+    pointer-events: none;
+  }
+  .rotate button {
+    pointer-events: auto;
+    min-height: 42px;
+    border-radius: 12px;
+    padding: 5px 8px;
+    color: #c6fa6e;
+    background: #c6fa6e0d;
+    border: 1px solid #c6fa6e38;
+  }
+  .match :global(.match-top) > :last-child {
+    gap: 3px;
+  }
+  .match :global(.match-top) > :last-child button {
+    width: 33px;
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 370px) {
+  .match .rotate {
+    inset-inline: calc(50% - 46px);
+  }
+  .match .clock span {
+    display: none;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 640px) {
+  .match :global(.match-top) > :last-child {
+    gap: 3px;
+  }
+  .match :global(.match-top) > :last-child button {
+    width: 34px;
+  }
+  .match .clock span {
+    display: none;
+  }
+}

@@ -364,8 +364,12 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
     isMobile: true,
   });
   await page.goto('/');
+  await page.locator('.status-online').first().waitFor();
   await page.locator('.training-link').click();
   await page.waitForSelector('.board-wrap[data-input-ready=true]');
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await page.getByRole('button', {name: 'الخروج من ملء الشاشة'}).click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
   for (const [width, height] of [[760, 220], [844, 390], [568, 320], [320, 568], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await expect.poll(() => page.evaluate(() => {
@@ -381,6 +385,27 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
       return visible && clear && document.documentElement.scrollWidth <= innerWidth && board.width >= Math.min(innerWidth * 0.55, innerHeight * 1.2);
     })).toBe(true);
   }
+  await page.close();
+});
+
+test('phone can retry a rejected fullscreen request without interrupting play', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true });
+  await page.addInitScript(() => {
+    const request = Element.prototype.requestFullscreen;
+    Element.prototype.requestFullscreen = function () {
+      Element.prototype.requestFullscreen = request;
+      return Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
+    };
+  });
+  await page.goto('/');
+  await page.locator('.status-online').first().waitFor();
+  await page.locator('.training-link').click();
+  await expect(page.locator('.board-wrap[data-input-ready=true]')).toBeVisible();
+  await page.getByRole('button', { name: 'ملء الشاشة بالعرض' }).click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await page.locator('.match-top button').last().click();
+  await expect(page.locator('.training-link')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
   await page.close();
 });
 
