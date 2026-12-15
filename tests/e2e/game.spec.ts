@@ -13,6 +13,11 @@ test('a new guest sees the leaderboard and locked rewards', async ({ page }) => 
     .first()
     .click();
   await expect(page.getByRole('button', { name: /Eclipse/ })).toBeDisabled();
+  for (const name of ['Clawzilla', 'Chef Chili', 'Tutankhabot', 'Ring Rush', 'Boing']) {
+    const character = page.getByRole('dialog').getByRole('button', { name: new RegExp(name) });
+    await character.click();
+    await expect(character).toHaveAttribute('aria-pressed', 'true');
+  }
 });
 test('public match connects lobby chat, safe zone, and achievement rewards', async ({
   browser,

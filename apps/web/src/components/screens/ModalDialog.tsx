@@ -264,7 +264,7 @@ export default function ModalDialog({
           <p className="text-xs leading-relaxed text-muted mb-4">
             {ar?'اسحب عشان تلف الشخصية. اكسب إنجازات عشان تفتح المظاهر المقفولة.':'Drag to rotate. Earn achievements to unlock more looks.'}
           </p>
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-3 min-[390px]:grid-cols-4 sm:grid-cols-6 gap-1.5">
             {SKINS.map((s, i) => {
               const achievement = achievementText[lang][s as RewardSkin];
               const locked = achievement && !unlocked?.includes(s as RewardSkin);
@@ -284,8 +284,10 @@ export default function ModalDialog({
                 <strong className="mt-1.5 text-[10px] font-medium text-center">
                   {
                     achievement?.skin ?? (ar
-                      ? ['الكلاسيكي', 'نبتة الفوضى', 'ملك الأوضة', 'دي جي', 'نينجا']
-                      : ['Classic', 'Little sprout', 'Room royalty', 'DJ chaos', 'Ninja'])[i]
+                      ? ['الكلاسيكي', 'نبتة الفوضى', 'ملك الأوضة', 'دي جي', 'نينجا',
+                         'مخلبش', 'شيف شطّة', 'توت عنخ بوت', 'زحلوقة', 'زنبرك']
+                      : ['Classic', 'Little sprout', 'Room royalty', 'DJ chaos', 'Ninja',
+                         'Clawzilla', 'Chef Chili', 'Tutankhabot', 'Ring Rush', 'Boing'])[i]
                   }
                 </strong>
                 <span className="mt-1.5 min-h-4 text-[9px] text-lime flex items-center">

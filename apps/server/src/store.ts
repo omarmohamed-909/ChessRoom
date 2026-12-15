@@ -1,7 +1,7 @@
 import mongoose, { type Connection, type InferSchemaType, type Model } from 'mongoose';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { REWARDS, type Snapshot, type Skin, type RewardSkin, type LeaderboardEntry } from '../../../packages/shared/src/index.js';
+import { FREE_SKINS, REWARDS, type Snapshot, type Skin, type RewardSkin, type LeaderboardEntry } from '../../../packages/shared/src/index.js';
 import { buildHistory, earnedRewards, rankedMatch, summarize, type HistoryEntry } from './history.js';
 
 const resultSchema = new mongoose.Schema(
@@ -20,7 +20,7 @@ const userSchema = new mongoose.Schema(
     email: String,
     name: String,
     skin: { type: String, default: 'classic' },
-    owned: { type: [String], default: ['classic', 'sprout', 'crown', 'headphones', 'ninja'] },
+    owned: { type: [String], default: () => [...FREE_SKINS] },
   },
   { timestamps: true },
 );
@@ -218,7 +218,7 @@ export class Store {
       throw new Error('ACCOUNT_ALREADY_LINKED');
     const existing = await this.users!.findOne({ googleSub });
     if (existing) {
-      if (guest && guest.id !== existing.id && existing.owned.includes(guest.skin)) {
+      if (guest && guest.id !== existing.id && [...FREE_SKINS, ...existing.owned].includes(guest.skin)) {
         existing.skin = guest.skin;
         await existing.save();
       }
@@ -240,9 +240,7 @@ export class Store {
   }
   async skin(id: string, skin: Skin) {
     if (!this.mongo) throw new Error('ACCOUNT_UNAVAILABLE');
-    const existing = await this.users!.findOne({ id });
-    if (skin in REWARDS ? !await this.canEquip(id, skin) : existing && !existing.owned.includes(skin))
-      return null;
+    if (!await this.canEquip(id, skin)) return null;
     return this.users!.findOneAndUpdate(
       { id },
       { $set: { skin }, $setOnInsert: { id } },

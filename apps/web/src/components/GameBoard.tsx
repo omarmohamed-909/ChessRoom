@@ -667,6 +667,49 @@ export default function GameBoard(props: Props) {
                 g.fillRect(px - 15, py - 22, 30, 7);
                 g.fillTriangle(px + 15, py - 21, px + 28, py - 27, px + 23, py - 13);
               }
+              const hatY = py - 29 + bob;
+              if (person.skin === 'paws') {
+                for (const side of [-1, 1]) {
+                  g.fillStyle(0x241938);
+                  g.fillTriangle(px+side*18,hatY+6,px+side*18,hatY-13,px+side*3,hatY);
+                  g.fillStyle(0xff5582);
+                  g.fillTriangle(px+side*15,hatY+1,px+side*15,hatY-7,px+side*8,hatY);
+                }
+              }
+              if (person.skin === 'chef') {
+                g.fillStyle(0xfff5fc);
+                for (const x of [-9, 0, 9]) g.fillCircle(px+x,hatY-(x ? 7 : 11),8);
+                g.fillStyle(0xff3864);
+                g.fillRoundedRect(px-13,hatY-2,26,5,2);
+              }
+              if (person.skin === 'pharaoh') {
+                g.fillStyle(0xffce45);
+                g.fillRoundedRect(px-19,hatY-4,38,10,4);
+                for (const side of [-1,1]) {
+                  for (let j=0;j<6;j++) {
+                    g.fillStyle(j%2 ? 0x036b86 : 0xffce45);
+                    g.fillRect(px+side*18-3,hatY+3+j*4,7,4);
+                  }
+                }
+                g.fillStyle(0x27e0ca);
+                g.fillEllipse(px,hatY,8,13);
+              }
+              if (person.skin === 'orbit') {
+                g.fillStyle(0x9865ff);
+                g.fillCircle(px,hatY-7,10);
+                g.lineStyle(3,0x4ce9de);
+                g.strokeEllipse(px,hatY-7,33,8);
+                g.fillStyle(0xff962e);
+                g.fillCircle(px+15,hatY-9,3);
+              }
+              if (person.skin === 'bunny') {
+                for (const side of [-1,1]) {
+                  g.fillStyle(0xfff5fc);
+                  g.fillEllipse(px+side*9,hatY-6,11,23);
+                  g.fillStyle(0xff699f);
+                  g.fillEllipse(px+side*9,hatY-6,5,16);
+                }
+              }
               if (!person.connected) {
                 g.lineStyle(2, 0xff987a);
                 g.strokeCircle(px, py - 8, 26);

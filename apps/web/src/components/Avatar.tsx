@@ -83,6 +83,39 @@ export default function Avatar({
           <path d="M77 37L91 30L88 45Z" fill="#353d49" />
         </>
       )}
+      {skin === 'paws' && (
+        <g stroke="#241938" strokeWidth="4" strokeLinejoin="round">
+          <path fill="#ff5582" d="M23 32L20 4L42 19ZM77 32L80 4L58 19Z"/>
+          <path stroke="#ffc34c" d="M30 56L9 51M30 61L10 66M70 56L91 51M70 61L90 66"/>
+        </g>
+      )}
+      {skin === 'chef' && (
+        <g stroke="#242138" strokeWidth="3">
+          <path fill="#fff5fc" d="M29 30V23A10 10 0 1 1 38 6Q50 -4 62 6A10 10 0 1 1 71 23V30Z"/>
+          <rect x="28" y="24" width="44" height="9" rx="3" fill="#ff3864"/>
+          <circle cx="50" cy="28" r="5" fill="#ff972d"/>
+        </g>
+      )}
+      {skin === 'pharaoh' && (
+        <g stroke="#302066" strokeWidth="3">
+          <path fill="#ffce45" d="M12 66L18 24Q50 -8 82 24L88 66H72V31H28V66Z"/>
+          <path stroke="#036b86" strokeWidth="6" d="M18 35H27M16 46H27M15 57H27M73 35H82M73 46H84M73 57H85"/>
+          <path fill="#27e0ca" d="M50 5L59 19L50 31L41 19Z"/>
+        </g>
+      )}
+      {skin === 'orbit' && (
+        <g transform="rotate(-20 50 18)">
+          <circle cx="50" cy="18" r="15" fill="#9865ff" stroke="#301f58" strokeWidth="3"/>
+          <ellipse cx="50" cy="18" rx="28" ry="6" stroke="#4ce9de" strokeWidth="4"/>
+          <circle cx="76" cy="16" r="5" fill="#ff962e"/>
+        </g>
+      )}
+      {skin === 'bunny' && (
+        <g fill="#ff699f" stroke="#fff5fc" strokeWidth="5">
+          {[32,68].map(x => <ellipse key={x} cx={x} cy="17" rx="7" ry="14" transform={`rotate(${x-50} ${x} 17)`}/>)}
+          <circle cx="21" cy="52" r="8"/><circle cx="79" cy="52" r="8"/>
+        </g>
+      )}
       {skin in REWARDS && (
         <g fill={REWARDS[skin as RewardSkin].color} stroke="#242138" strokeWidth="3">
           {skin === 'champion'

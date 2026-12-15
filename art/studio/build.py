@@ -60,8 +60,45 @@ def spike(mat,pos,r,h,parent):
     return link('Spire',mesh,pos,parent)
 
 if kind=='looks':
-    for i,name in enumerate(['sprout','crown','headphones','ninja','champion','eclipse']):
+    looks=['sprout','crown','headphones','ninja','champion','eclipse','paws','chef','pharaoh','orbit','bunny']
+    for name in looks:
         root=link(name)
+        if name=='paws':
+            for s in [-1,1]:
+                for m,y,r,h in [(night,0,.218,.42),(pink,-.092,.125,.27)]:
+                    spike(m,(s*.36,y,.423),r,h,root).rotation_euler.y=s*.32
+                for j in [-1,1]:
+                    box('Whisker',gold,(s*.544,-.285,-.066+j*.048),(.27,.032,.032),.01,parent=root).rotation_euler.y=-s*j*.23
+        if name=='chef':
+            circle(pearl,(0,0,.441),.307,.23,parent=root)
+            circle(pink,(0,0,.377),.319,.072,parent=root)
+            for j in range(6):
+                a=j*pi/3
+                orb(pearl,(.214*cos(a),.214*sin(a),.58),(.2,.195,.163),root)
+            orb(pearl,(0,0,.633),(.245,.245,.17),root)
+            orb(salmon,(0,-.324,.389),(.074,.035,.061),root)
+            orb(leaf,(.033,-.335,.449),(.045,.022,.025),root).rotation_euler.y=-.52
+        if name=='pharaoh':
+            orb(indigo,(0,.06,.25),(.61,.4,.295),root)
+            for s in [-1,1]:
+                for j in range(7):
+                    box('Pleat',gold if j%2==0 else teal,(s*(.512+j*.014),0,.291-j*.102),(.203,.51,.109),.027,parent=root)
+            box('Diadem',gold,(0,-.312,.267),(1.04,.208,.12),.046,parent=root)
+            orb(gold,(0,-.385,.389),(.108,.077,.154),root)
+            orb(teal,(0,-.449,.397),(.072,.038,.102),root)
+        if name=='orbit':
+            circle(gold,(0,0,.417),.027,.2,parent=root)
+            orb(lavender,(0,0,.595),(.226,)*3,root)
+            for m,r in [(mint,.37),(gold,.316)]:
+                ring=circle(m,(0,0,.595),r,.022,True,root)
+                ring.rotation_euler=(.36,-.36,0)
+            orb(salmon,(.344,0,.723),(.071,)*3,root)
+        if name=='bunny':
+            for s in [-1,1]:
+                for m,y,w,h in [(pearl,0,.136,.303),(pink,-.074,.075,.223)]:
+                    orb(m,(s*.234,y,.538),(w,.097 if y==0 else .035,h),root).rotation_euler.y=s*.34
+                orb(pearl,(s*.525,0,-.044),(.11,.173,.166),root)
+                orb(pink,(s*.609,0,-.044),(.038,.105,.103),root)
         if name=='sprout':
             circle(leaf,(0,0,.49),.029,.33,parent=root)
             for s in [-1,1]:
@@ -96,8 +133,8 @@ if kind=='looks':
             for s in [-1,1]:
                 spike(pink,(s*.36,.02,.4),.109,.32,root).rotation_euler.y=s*.46
     b.ops.export_scene.gltf(filepath=str(models/'looks.glb'),export_animations=False)
-    for i,name in enumerate(['sprout','crown','headphones','ninja','champion','eclipse']):
-        scene.objects[name].location.x=(i-2.5)*1.72
+    for i,name in enumerate(looks):
+        scene.objects[name].location.x=(i-(len(looks)-1)/2)*1.72
     b.ops.wm.save_as_mainfile(filepath=str(here/'looks.blend'))
     sys.exit(0)
 

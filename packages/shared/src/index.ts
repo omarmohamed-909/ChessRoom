@@ -29,7 +29,10 @@ export const SYMBOLS = ['●', '◆', '▲', '★', '✚', '☾'];
 export const LOBBY_MESSAGES = ['hello', 'readyUp', 'oneMinute', 'goodLuck', '🔥', '😂', '👋', '💚'] as const;
 export type LobbyMessage = (typeof LOBBY_MESSAGES)[number];
 export type LobbyChatEntry = { id: string; name: string; message: LobbyMessage };
-export const FREE_SKINS = ['classic', 'sprout', 'crown', 'headphones', 'ninja'] as const;
+export const FREE_SKINS = [
+  'classic', 'sprout', 'crown', 'headphones', 'ninja',
+  'paws', 'chef', 'pharaoh', 'orbit', 'bunny',
+] as const;
 export const REWARDS = {
   champion: { color: '#ffb34d', achievement: 'firstWin' },
   eclipse: { color: '#f18bff', achievement: 'sweep' },

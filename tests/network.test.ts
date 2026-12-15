@@ -97,6 +97,10 @@ describe('real Socket.IO sessions', () => {
     expect(p.input.x).toBe(1);
     expect((await command(host.socket, { type: 'appearance', skin: 'ninja' })).ok).toBe(true);
     expect(p.skin).toBe('ninja');
+    for (const skin of ['paws', 'chef', 'pharaoh', 'orbit', 'bunny']) {
+      expect((await command(host.socket, { type: 'appearance', skin })).ok).toBe(true);
+      expect(p.skin).toBe(skin);
+    }
     guest2.socket.disconnect();
     const seats = room.players.map(({ id, color }) => ({ id, color }));
     await new Promise((r) => setTimeout(r, 50));
