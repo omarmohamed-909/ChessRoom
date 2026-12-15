@@ -108,14 +108,6 @@
   from { opacity:0; transform: translateY(14px) scale(.985) }
   to { opacity:1; transform: none }
 }
-@keyframes leap {
-  0%,100% { transform: translateY(0) }
-  45% { transform: translateY(-9px) }
-}
-@keyframes give-way {
-  0%,70%,100% { transform: translateY(0) }
-  82% { transform: translateY(16px) }
-}
 @keyframes tick {
   from { transform: scale(1.24) }
   to { transform: scale(1) }
@@ -134,12 +126,6 @@
   }
   html:not([data-motion='reduced']) .app-shell > main.match-page {
     animation: arrive .24s var(--ease-arcade);
-  }
-  html:not([data-motion='reduced']) .dash-flight {
-    animation: leap 3.6s var(--ease-out) infinite;
-  }
-  html:not([data-motion='reduced']) .loose-tile {
-    animation: give-way 3.6s var(--ease-out) infinite;
   }
   html:not([data-motion='reduced']) .screen-enter {
     animation: arrive 0.38s var(--ease-out) both;

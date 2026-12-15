@@ -69,7 +69,9 @@ function dancer(source: T.Group, looks: T.Group) {
       if (actor.ready && !ready) readyAt = t;
       ready = !!actor.ready;
       const wave = t * 2.6 + slot * 1.38;
-      const landing = reduced ? 1 : Math.min(1, Math.max(0, (t - since - slot * 0.044) / 0.56));
+      const landing = reduced || kind === 'home'
+        ? 1
+        : Math.min(1, Math.max(0, (t - since - slot * 0.044) / 0.56));
       const pop = 1 - (1 - landing) ** 3;
       const cheer = kind === 'podium' && actor.rank === 1;
       happy.visible = kind === 'podium';
@@ -276,7 +278,7 @@ export async function mountStudio(
     dirty = false;
     if (!reduced) elapsed += dt;
     const t = reduced ? 0 : elapsed;
-    const intro = reduced ? 1 : 1 - (1 - Math.min(1, t / 0.85)) ** 3;
+    const intro = reduced || kind === 'home' ? 1 : 1 - (1 - Math.min(1, t / 0.85)) ** 3;
     angle = reduced ? data.yaw : T.MathUtils.lerp(angle, data.yaw, 1 - Math.exp(-dt * 12));
     camera.position.set(reduced ? 0 : data.pointer * 0.78, size[2] + 3.8 + (1 - intro) * 1.5, 12);
     camera.lookAt(0, size[2], 0);

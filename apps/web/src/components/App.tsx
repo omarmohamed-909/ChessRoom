@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Globe2, LoaderCircle, Music, Volume2, VolumeX, X } from 'lucide-react';
+import { Globe2, LoaderCircle, Music, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
 import { COLORS, SKINS, type GameKind, type Skin } from '@chaos/shared';
 import { playSfx, setAudioMix, startArcadeMusic, unlockAudio } from '../lib/audio';
 import { useConnection, serverUrl } from '../lib/client';
@@ -42,6 +42,25 @@ export default function App() {
   const isHost = state?.hostId === identity?.id;
   const [audioActive, setAudioActive] = useState(false);
   const previousSound = useRef(settings.sound);
+  const online = connection.connection === 'online';
+  const [showNetwork, setShowNetwork] = useState(false);
+  const [pendingPractice, setPendingPractice] = useState<GameKind | 'all' | null>(null);
+
+  // Allow the first session retry to complete quietly, without delaying in-room warnings.
+  useEffect(() => {
+    if (online) {
+      setShowNetwork(false);
+      return;
+    }
+    const show = () => setShowNetwork(true);
+    if (!navigator.onLine) show();
+    const timer = window.setTimeout(show, 4500);
+    window.addEventListener('offline', show);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('offline', show);
+    };
+  }, [online]);
 
   useEffect(() => {
     const activate = (event: Event) => {
@@ -186,6 +205,26 @@ export default function App() {
       setBusy(false);
     }
   }
+
+  function practice(game?: GameKind) {
+    if (!online) {
+      setPendingPractice(game ?? 'all');
+      return;
+    }
+    if (!name) setName(lang === 'ar' ? 'لاعب' : 'Player');
+    window.scrollTo(0, 0);
+    void enter('create', true, game);
+  }
+
+  useEffect(() => {
+    if (!pendingPractice) return;
+    // Never start a match later if the player moved on or the connection stalled.
+    if (modal || state || showNetwork) setPendingPractice(null);
+    else if (online) {
+      setPendingPractice(null);
+      practice(pendingPractice === 'all' ? undefined : pendingPractice);
+    }
+  }, [online, pendingPractice, showNetwork, modal, state]);
 
   async function leave() {
     setBusy(true);
@@ -412,6 +451,26 @@ export default function App() {
         </div>
       )}
 
+      {!state && !modal && !online && (showNetwork || pendingPractice) && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 z-50 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl border border-white/15 bg-[#191c28]/95 px-4 py-2 text-xs shadow-2xl backdrop-blur-md"
+        >
+          {showNetwork && connection.connection === 'offline' ? (
+            <WifiOff size={17} className="text-orange" />
+          ) : (
+            <LoaderCircle size={17} className="animate-spin text-lime" />
+          )}
+          {showNetwork ? t[connection.connection] : t.connecting}
+          <button
+            className="min-h-9 shrink-0 rounded-lg bg-lime/10 px-3 font-bold text-lime"
+            onClick={showNetwork ? connection.retry : () => setPendingPractice(null)}
+          >
+            {showNetwork ? t.retry : t.cancel}
+          </button>
+        </div>
+      )}
+
       {!state && (
         <HomeScreen
           skin={skin}
@@ -419,19 +478,15 @@ export default function App() {
           lang={lang}
           t={t}
           games={games}
-          busy={busy}
-          connection={connection.connection}
+          busy={busy || !!pendingPractice}
+          unavailable={!online && showNetwork}
           onCreate={() => setModal('create')}
           onJoin={() => setModal('join')}
           onQuickMatch={() => {
-            if (name.trim()) void enter('quickMatch');
+            if (name.trim() && online) void enter('quickMatch');
             else setModal('quickMatch');
           }}
-          onTraining={(game) => {
-            if (!name) setName(lang === 'ar' ? 'لاعب' : 'Player');
-            window.scrollTo(0, 0);
-            void enter('create', true, game);
-          }}
+          onTraining={practice}
         />
       )}
 
@@ -514,7 +569,7 @@ export default function App() {
             {t.terms}
           </a>
           <button
-            className={`server-status status-${connection.connection} inline-flex items-center gap-1.5 hover:text-ink transition`}
+            className={`server-status status-${connection.connection} inline-flex items-center gap-1.5 hover:text-ink transition ${!online && !state ? 'invisible' : ''}`}
             onClick={connection.retry}
           >
             <i
@@ -526,7 +581,7 @@ export default function App() {
                     : 'bg-[#f2b570]'
               }`}
             />
-            {t[connection.connection]}
+            {state ? t[connection.connection] : t.online}
           </button>
           <small className="font-mono text-[9px] text-[#6d7485]" dir="ltr">
             v0.2 · BETA
@@ -560,6 +615,7 @@ export default function App() {
           setSettings={setSettings}
           identity={identity}
           connection={connection.connection}
+          showNetwork={showNetwork}
           busy={busy}
           error={error}
           feedback={feedback}

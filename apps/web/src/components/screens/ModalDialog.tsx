@@ -50,6 +50,7 @@ type Props = {
   setSettings: Dispatch<SetStateAction<Settings>>;
   identity: Identity | null;
   connection: Connection;
+  showNetwork: boolean;
   busy: boolean;
   error: string;
   feedback: string;
@@ -77,6 +78,7 @@ export default function ModalDialog({
   setSettings,
   identity,
   connection,
+  showNetwork,
   busy,
   error,
   feedback,
@@ -229,7 +231,7 @@ export default function ModalDialog({
             {t.guest}
           </p>
 
-          {connection !== 'online' && (
+          {connection !== 'online' && showNetwork && (
             <p role="status" className="mt-3 text-center text-xs text-orange">
               {t[connection]}
             </p>

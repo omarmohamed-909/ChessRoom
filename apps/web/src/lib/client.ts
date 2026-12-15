@@ -125,6 +125,9 @@ export function useConnection() {
     notice,
     setNotice,
     send,
-    retry: () => setAttempt((n) => n + 1),
+    retry: () => {
+      setConnection('connecting');
+      setAttempt((n) => n + 1);
+    },
   };
 }

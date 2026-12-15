@@ -332,6 +332,44 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
   await page.close();
 });
 
+test('landing keeps its 3D poster and accepts early practice while connecting', async ({ page }) => {
+  let resume!: () => void;
+  const ready = new Promise<void>((resolve) => { resume = resolve; });
+  await page.route('**/api/session', async (route) => {
+    await ready;
+    await route.continue();
+  });
+  await page.route('**/models/home.glb.gz', (route) => route.abort());
+  await page.goto('/');
+  const poster = page.locator('[data-stage="home"] img');
+  await expect(poster).toHaveJSProperty('naturalWidth', 1120);
+  await expect(poster.locator('..')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.training-link')).toContainText('خد لفة قبل ما تناديهم');
+  await expect(page.getByText(/بنوصل بالسيرفر|الاتصال اتقطع/)).toHaveCount(0);
+  const cards = page.getByRole('button', { name: /^جرّب لوحدك —/ });
+  await expect(cards.first()).toHaveCSS('opacity', '1');
+  await cards.nth(1).click();
+  await expect(page.getByRole('status')).toContainText('بنوصل بالسيرفر');
+  resume();
+  await expect(page.locator('main.match-page')).toHaveAttribute('data-arena', 'batteries');
+  await expect(page.locator('.match-top .section-kicker')).toContainText('01 / 01');
+});
+
+test('a persistent session failure offers one retry and clears on recovery', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.locator('.status-offline')).toBeAttached();
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('الاتصال اتقطع');
+  await expect(page.locator('.training-link')).toBeDisabled();
+  await expect(page.locator('.training-link')).toContainText('خد لفة قبل ما تناديهم');
+  await page.unroute('**/api/session');
+  await page.getByRole('button', { name: 'حاول تاني' }).click();
+  await expect(page.locator('.status-online')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.locator('.training-link')).toBeEnabled();
+});
+
 test('mobile landing, language, cosmetics and settings', async ({ browser }) => {
   const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -342,9 +380,12 @@ test('mobile landing, language, cosmetics and settings', async ({ browser }) => 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /الفوضى أحلى/ })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator('.dash-flight')).toHaveCSS('animation-name', 'leap');
+  const posterLayer = page.locator('[data-stage="home"] img').locator('..');
+  await expect(posterLayer).toHaveCSS('transition-duration', '0.25s');
+  await expect(page.locator('[data-stage="home"] [data-rendered] canvas')).toBeVisible();
+  await expect(posterLayer).toHaveCSS('opacity', '0');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(page.locator('.dash-flight')).toHaveCSS('animation-name', 'none');
+  await expect(posterLayer).toHaveCSS('transition-duration', '0s');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({
@@ -354,7 +395,7 @@ test('mobile landing, language, cosmetics and settings', async ({ browser }) => 
   });
   await page.getByRole('button', { name: 'الإعدادات', exact: true }).click();
   await page.getByRole('switch', { name: 'تقليل الحركة' }).check();
-  await expect(page.locator('.dash-flight')).toHaveCSS('animation-name', 'none');
+  await expect(posterLayer).toHaveCSS('transition-duration', '0s');
   await page.getByRole('button', { name: 'إغلاق', exact: true }).click();
   await page.getByRole('button', { name: 'Switch language' }).click();
   await expect(page.getByRole('heading', { name: /Chaos is better/ })).toBeVisible();

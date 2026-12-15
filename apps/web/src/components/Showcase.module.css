@@ -52,8 +52,16 @@
   background: radial-gradient(ellipse at 50% 50%, #7149f248, transparent 69%);
   pointer-events: none;
 }
-.home canvas {
+.home canvas,
+.home .fallback {
   mask-image: linear-gradient(transparent, #000 6%, #000 94%, transparent);
+}
+/* The poster and the live scene share a camera. Reveal the canvas underneath it. */
+.home canvas {
+  transition: none;
+}
+.home .viewport[data-rendered] + .fallback {
+  visibility: visible;
 }
 .lobby {
   aspect-ratio: 3.16;

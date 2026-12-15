@@ -5,10 +5,17 @@ const offlinePage = `<!doctype html>
 <meta name="theme-color" content="#0c0e13">
 <title>CHAOS ROOM</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0c0e13; color: #f4f4f6; font: 1rem system-ui, sans-serif; }
-  main { max-width: 26rem; padding: 1.5rem; }
-  strong { color: #c6fa6e; }
-  button { font: inherit; color: #0c0e13; background: #c6fa6e; border: 0; border-radius: .6rem; padding: .7rem 1rem; }
+  body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center;
+    background: radial-gradient(ellipse at 50% 30%, #251e3c, #0c0e13 68%); color: #f6f2e9; font: 1rem system-ui, sans-serif; }
+  main { max-width: 24rem; padding: 2rem 1.25rem; text-align: center; }
+  strong { display: inline-flex; align-items: center; gap: .7rem; font: 900 .95rem system-ui; letter-spacing: .12em; }
+  strong::before { content: ''; width: .72rem; height: .72rem; border-radius: .23rem; margin: 0 .95rem .95rem 0;
+    transform: rotate(-9deg); color: #c6fa6e; background: currentColor; box-shadow: .9rem 0, 0 .9rem, .9rem .9rem; }
+  h1 { font-size: clamp(1.5rem, 6vw, 2rem); margin: 1.5rem 0 .5rem; }
+  p { color: #ced1dd; line-height: 1.7; margin: .5rem 0; }
+  p[lang] { font-size: .85rem; color: #b8afd3; }
+  button { cursor: pointer; font: inherit; font-weight: bold; color: #16210e; background: #c6fa6e; border: 0;
+    border-radius: .8rem; padding: .8rem 2rem; margin-top: 1rem; box-shadow: 0 4px #6b883e, 0 8px 24px #b9f56d24; }
 </style>
 <main>
   <strong dir="ltr">CHAOS ROOM</strong>

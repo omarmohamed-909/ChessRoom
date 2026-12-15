@@ -1,6 +1,6 @@
 import { ArrowUpLeft, ArrowUpRight, ChevronRight, Hash, Play, Plus, Shirt, Sparkles, Users, Zap } from 'lucide-react';
 import { GAMES } from '@chaos/shared';
-import DashScene from '../DashScene';
+import home from '../../../../../art/previews/home.webp';
 import Showcase from '../Showcase';
 import type { GameKind, Skin } from '@chaos/shared';
 import Image from 'next/image';
@@ -8,14 +8,14 @@ import tiles from '../../../../../art/previews/skyfall.webp';
 import batteries from '../../../../../art/previews/batteries.webp';
 import doors from '../../../../../art/previews/doors.webp';
 import zone from '../../../../../art/previews/zone.webp';
-import type { Connection, ScreenProps } from './types';
+import type { ScreenProps } from './types';
 const previews = { tiles, batteries, doors, zone };
 
 type Props = ScreenProps & {
   skin: Skin;
   onWardrobe: () => void;
   busy: boolean;
-  connection: Connection;
+  unavailable: boolean;
   onCreate: () => void;
   onJoin: () => void;
   onQuickMatch: () => void;
@@ -27,7 +27,7 @@ export default function HomeScreen({
   t,
   games,
   busy,
-  connection,
+  unavailable,
   onCreate,
   onJoin,
   onQuickMatch,
@@ -102,7 +102,7 @@ export default function HomeScreen({
           <div className="flex flex-wrap gap-2.5 sm:gap-3 mt-6 sm:mt-7">
             <button
               className="btn btn-lg btn-primary basis-full sm:basis-auto hover:enabled:-translate-y-0.5"
-              disabled={busy || connection !== 'online'}
+              disabled={busy}
               onClick={onQuickMatch}
             >
               <Zap size={20} />
@@ -139,16 +139,12 @@ export default function HomeScreen({
           <button
             className="training-link mt-5 inline-flex flex-wrap items-center gap-2 rounded-full border border-purple/30 bg-purple/12 px-3.5 py-1.5 text-[11px] text-[#d8c7ff] hover:enabled:bg-purple/20 hover:enabled:border-purple/55 hover:enabled:text-[#f2ebff] max-w-full transition"
             onClick={() => onTraining()}
-            disabled={busy || connection !== 'online'}
+            disabled={busy || unavailable}
           >
             <Play size={13} />
             {t.training}
             <span className="text-[10px] text-[#b6b8c4] ms-1">
-              {connection !== 'online'
-                ? t[connection]
-                : ar
-                  ? 'خد لفة قبل ما تناديهم'
-                  : 'Get a feel before inviting the crew'}
+              {ar ? 'خد لفة قبل ما تناديهم' : 'Get a feel before inviting the crew'}
             </span>
             <Arrow size={14} />
           </button>
@@ -164,7 +160,7 @@ export default function HomeScreen({
               { id: 'royal', color: 2, skin: 'crown' },
             ]}
           >
-            <DashScene arabic={ar} />
+            <Image src={home} alt="" preload unoptimized className="size-full object-cover" />
           </Showcase>
           <div
             dir={ar ? 'rtl' : 'ltr'}
@@ -231,7 +227,7 @@ export default function HomeScreen({
                 key={game}
                 className={`group text-start grid grid-cols-[135px_1fr] md:block overflow-hidden rounded-[18px] bg-gradient-to-br from-[#222633] to-[#151821] border border-white/10 shadow-[inset_0_1px_0_#ffffff14,0_14px_32px_#00000044] hover:-translate-y-1 transition duration-200 ${hoverBorder}`}
                 type="button"
-                disabled={busy || connection !== 'online'}
+                disabled={busy || unavailable}
                 onClick={() => onTraining(game)}
                 aria-label={`${t.training} — ${games[game].title}`}
               >
