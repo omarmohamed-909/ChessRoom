@@ -21,7 +21,7 @@ import type { GameSocket } from '../lib/client';
 import { arenaPalette, paintArena } from './arenaScenery';
 import { playSfx, tone } from '../lib/audio';
 import { words, type Lang } from '../lib/i18n';
-import { Zap, MoveUpRight } from 'lucide-react';
+import { Zap, ChevronUp } from 'lucide-react';
 import arenaStyles from './arena3d.module.css';
 export { tone };
 export type Settings = { sound: boolean; music: boolean; motion: boolean; mute: boolean };
@@ -43,10 +43,15 @@ export default function GameBoard(props: Props) {
     localLabel = useRef<HTMLSpanElement>(null),
     current = useRef(props),
     control = useRef({ x: 0, y: 0 }),
-    sendDirection = useRef<() => void>(() => {}),
+    sendDirection = useRef<(reliable?: boolean) => { x: number; y: number } | undefined>(
+      () => undefined,
+    ),
     dashSignal = useRef(0),
     stickPointer = useRef<number | null>(null),
-    [stick, setStick] = useState({ x: 0, y: 0 }),
+    knob = useRef<HTMLSpanElement>(null),
+    lastTurn = useRef(0),
+    dashAim = useRef({ x: 0, y: 0 }),
+    lastDash = useRef(-Infinity),
     [ready, setReady] = useState(false);
   current.current = props;
   const t = words[props.lang],
@@ -57,6 +62,13 @@ export default function GameBoard(props: Props) {
     if (!p.socket?.connected || !me || !me.alive || !['vote', 'playing'].includes(p.state.phase))
       return;
     if (p.state.serverTime < me.dashReadyAt && me.bonus === 0) return;
+    const now = performance.now();
+    if (now - lastDash.current < CONFIG.dashMs || p.state.serverTime < me.dashUntil) return;
+    lastDash.current = now;
+    // Flush the current thumb direction ahead of the dash, even between simulation ticks.
+    const aim = sendDirection.current(true);
+    if (!aim) return;
+    dashAim.current = aim;
     dashSignal.current++;
     if (p.settings.sound) playSfx('dash');
     await p.onDash();
@@ -110,8 +122,8 @@ export default function GameBoard(props: Props) {
         keys.clear();
         stickPointer.current = null;
         control.current = { x: 0, y: 0 };
-        setStick({ x: 0, y: 0 });
-        sendDirection.current();
+        resetKnob();
+        sendDirection.current(true);
       };
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
@@ -127,7 +139,7 @@ export default function GameBoard(props: Props) {
       lastVoteZone: 0 | 1 | null = null;
       dashDirection = { x: 0, y: 1 };
       predicted = { x: 6, y: 4 };
-      pending: { seq: number; x: number; y: number }[] = [];
+      pending: { at: number; seq: number; x: number; y: number }[] = [];
       positions = new Map<string, { x: number; y: number }>();
       receivedAt = Date.now();
       direction(p: Snapshot['players'][number]) {
@@ -151,16 +163,23 @@ export default function GameBoard(props: Props) {
           : { x: 0, y: 0 };
         return { active, dir };
       }
-      send() {
+      send(reliable = false) {
         const { state, playerId, socket } = current.current;
-        const p = state.players.find(player => player.id === playerId);
+        const p = state.players.find((player) => player.id === playerId);
         if (!p || !socket?.connected) return;
         const { active, dir } = this.direction(p);
         if (!active) return;
         this.seq = Math.max(this.seq, p.lastSeq) + 1;
-        socket.volatile.emit('input', { ...dir, seq: this.seq, matchId: state.matchId, round: state.round });
-        this.pending.push({ ...dir, seq: this.seq });
+        const channel = reliable ? socket : socket.volatile;
+        channel.emit('input', {
+          ...dir,
+          seq: this.seq,
+          matchId: state.matchId,
+          round: state.round,
+        });
+        this.pending.push({ ...dir, seq: this.seq, at: performance.now() });
         if (this.pending.length > 30) this.pending.shift();
+        return dir;
       }
       update(delta: number) {
         const { state, playerId, settings } = current.current,
@@ -185,15 +204,28 @@ export default function GameBoard(props: Props) {
           }
           this.pending = this.pending.filter((input) => input.seq > p.lastSeq);
           let reconciled = { x: p.x, y: p.y };
-          for (const input of this.pending)
-            reconciled = advancePosition(reconciled, input, 0.05, serverNow < p.dashUntil);
+          // A turn can arrive between two heartbeats. Replay only the time each input was held.
+          const now = performance.now();
+          for (const [i, input] of this.pending.entries()) {
+            const end = this.pending[i + 1]?.at ?? now;
+            const held = Math.min(0.05, (end - input.at) / 1000);
+            reconciled = advancePosition(
+              reconciled,
+              serverNow < p.dashUntil ? { x: p.dashX, y: p.dashY } : input,
+              held,
+              serverNow < p.dashUntil,
+            );
+          }
           this.predicted = reconciled;
         }
         const { active, dir } = this.direction(p);
         if (this.dashSeen !== dashSignal.current) {
           this.dashSeen = dashSignal.current;
           this.localDash = serverNow + CONFIG.dashMs;
-          this.dashDirection = dir.x || dir.y ? dir : normalize(p.faceX, p.faceY);
+          const aim = dashAim.current;
+          const heading = aim.x || aim.y ? aim : { x: p.faceX, y: p.faceY };
+          const length = Math.hypot(heading.x, heading.y) || 1;
+          this.dashDirection = { x: heading.x / length, y: heading.y / length };
         }
         const dashing = serverNow < Math.max(p.dashUntil, this.localDash);
         if (active) {
@@ -226,7 +258,7 @@ export default function GameBoard(props: Props) {
     }
     const input = new InputLoop();
     // Send transitions immediately and refresh held inputs independently of GPU frame rate.
-    sendDirection.current = () => input.send();
+    sendDirection.current = (reliable) => input.send(reliable);
     const heartbeat = window.setInterval(sendDirection.current, 50);
     const board = mount.current?.parentElement;
     if (board) board.dataset.inputReady = 'true';
@@ -639,51 +671,64 @@ export default function GameBoard(props: Props) {
               } else {
                 const y = py + bob - 12;
                 if (person.skin === 'sprout') {
-                  g.fillRoundedRect(px-12,y-18,24,36,12);
-                  g.fillRoundedRect(px-23,y-7,46,8,4);
-                  g.fillRoundedRect(px-23,y-13,7,12,3);
-                  g.fillRoundedRect(px+16,y-16,7,15,3);
-                  g.fillStyle(0xf47a32).fillRoundedRect(px-12,y+12,24,15,3);
-                  g.fillStyle(0x17b5bc).fillRect(px-14,y+11,28,5);
-                  g.fillStyle(0xff5584).fillCircle(px-4,y-18,5);
+                  g.fillRoundedRect(px - 12, y - 18, 24, 36, 12);
+                  g.fillRoundedRect(px - 23, y - 7, 46, 8, 4);
+                  g.fillRoundedRect(px - 23, y - 13, 7, 12, 3);
+                  g.fillRoundedRect(px + 16, y - 16, 7, 15, 3);
+                  g.fillStyle(0xf47a32).fillRoundedRect(px - 12, y + 12, 24, 15, 3);
+                  g.fillStyle(0x17b5bc).fillRect(px - 14, y + 11, 28, 5);
+                  g.fillStyle(0xff5584).fillCircle(px - 4, y - 18, 5);
                 }
                 if (person.skin === 'crown') {
-                  g.fillEllipse(px,y+15,26,23);
-                  for(let i=0;i<10;i++) {
-                    const a=i*Math.PI/5;
-                    g.fillStyle(0xff912c).fillCircle(px+16*Math.cos(a),y+16*Math.sin(a),6);
+                  g.fillEllipse(px, y + 15, 26, 23);
+                  for (let i = 0; i < 10; i++) {
+                    const a = (i * Math.PI) / 5;
+                    g.fillStyle(0xff912c).fillCircle(
+                      px + 16 * Math.cos(a),
+                      y + 16 * Math.sin(a),
+                      6,
+                    );
                   }
-                  g.fillStyle(color).fillCircle(px,y,15);
-                  g.fillStyle(0xfff2e3).fillEllipse(px,y+7,14,9);
-                  g.fillStyle(0x301423).fillEllipse(px,y+5,6,4);
+                  g.fillStyle(color).fillCircle(px, y, 15);
+                  g.fillStyle(0xfff2e3).fillEllipse(px, y + 7, 14, 9);
+                  g.fillStyle(0x301423).fillEllipse(px, y + 5, 6, 4);
                 }
                 if (person.skin === 'headphones') {
-                  for(let i=-2;i<=2;i++) {
-                    g.fillStyle(color).fillRoundedRect(px+7*i-2,y,5,22+stride*i,2);
-                    g.fillStyle(0xad86ff).fillCircle(px+7*i,y+20+stride*i,4);
+                  for (let i = -2; i <= 2; i++) {
+                    g.fillStyle(color).fillRoundedRect(px + 7 * i - 2, y, 5, 22 + stride * i, 2);
+                    g.fillStyle(0xad86ff).fillCircle(px + 7 * i, y + 20 + stride * i, 4);
                   }
-                  g.fillStyle(color).fillEllipse(px,y,37,31);
-                  g.fillStyle(0xffffff).fillCircle(px,y,10);
+                  g.fillStyle(color).fillEllipse(px, y, 37, 31);
+                  g.fillStyle(0xffffff).fillCircle(px, y, 10);
                 }
                 if (person.skin === 'ninja') {
-                  for(const s of [-1,1]) {
-                    g.fillStyle(0x7541bf).fillTriangle(px,y+5,px+s*29,y-6+stride*7,px+s*19,y+17);
-                    g.fillStyle(0xff648f).fillTriangle(px,y,px+s*15,y-22,px+s*13,y);
+                  for (const s of [-1, 1]) {
+                    g.fillStyle(0x7541bf).fillTriangle(
+                      px,
+                      y + 5,
+                      px + s * 29,
+                      y - 6 + stride * 7,
+                      px + s * 19,
+                      y + 17,
+                    );
+                    g.fillStyle(0xff648f).fillTriangle(px, y, px + s * 15, y - 22, px + s * 13, y);
                   }
-                  g.fillStyle(0x241438).fillEllipse(px,y+14,20,22);
-                  g.fillStyle(color).fillCircle(px,y,14);
+                  g.fillStyle(0x241438).fillEllipse(px, y + 14, 20, 22);
+                  g.fillStyle(color).fillCircle(px, y, 14);
                 }
                 if (person.skin === 'bunny') {
-                  for (const s of [-1,1]) {
-                    g.fillStyle(color).fillEllipse(px+s*8,y-16,10,23);
-                    g.fillStyle(0xff699f).fillEllipse(px+s*8,y-16,5,16);
+                  for (const s of [-1, 1]) {
+                    g.fillStyle(color).fillEllipse(px + s * 8, y - 16, 10, 23);
+                    g.fillStyle(0xff699f).fillEllipse(px + s * 8, y - 16, 5, 16);
                   }
-                  g.fillStyle(color).fillEllipse(px,y+13,27,25).fillCircle(px,y,14);
-                  g.fillStyle(0xff699f).fillEllipse(px,y+6,5,3);
+                  g.fillStyle(color)
+                    .fillEllipse(px, y + 13, 27, 25)
+                    .fillCircle(px, y, 14);
+                  g.fillStyle(0xff699f).fillEllipse(px, y + 6, 5, 3);
                 }
                 g.fillStyle(0x181428);
-                if (person.skin === 'headphones') g.fillCircle(px,y,6);
-                else for (const side of [-1,1]) g.fillEllipse(px+side*6,y,5,7);
+                if (person.skin === 'headphones') g.fillCircle(px, y, 6);
+                else for (const side of [-1, 1]) g.fillEllipse(px + side * 6, y, 5, 7);
               }
               if (state.game === 'batteries') {
                 person.carried.forEach((value, i) => {
@@ -742,7 +787,7 @@ export default function GameBoard(props: Props) {
     return () => {
       disposed = true;
       window.clearInterval(heartbeat);
-      sendDirection.current = () => {};
+      sendDirection.current = () => undefined;
       if (board) delete board.dataset.inputReady;
       cancelAnimationFrame(frameId);
       abort.abort();
@@ -753,22 +798,44 @@ export default function GameBoard(props: Props) {
       document.removeEventListener('visibilitychange', blur);
     };
   }, []);
+  function resetKnob() {
+    if (!knob.current) return;
+    knob.current.style.transform = '';
+    knob.current.parentElement?.removeAttribute('data-held');
+  }
   function move(e: React.PointerEvent<HTMLDivElement>) {
     if (stickPointer.current !== e.pointerId) return;
-    const rect = e.currentTarget.getBoundingClientRect(),
-      x = e.clientX - rect.left - rect.width / 2,
-      y = e.clientY - rect.top - rect.height / 2,
-      travel = Math.max(1, Math.min(rect.width, rect.height) * 0.32),
-      dir = Math.hypot(x, y) < travel * 0.12 ? { x: 0, y: 0 } : normalize(x / travel, y / travel);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left - rect.width / 2;
+    const y = e.clientY - rect.top - rect.height / 2;
+    const distance = Math.hypot(x, y);
+    const travel = Math.max(4, Math.min(rect.width, rect.height) * 0.24);
+    // Let small moves steer precisely and reach full speed before the rim.
+    const strength = Math.min(1, Math.max(0, (distance - 2) / (travel - 2)));
+    const dir = { x: (x * strength) / (distance || 1), y: (y * strength) / (distance || 1) };
+    const previous = control.current;
     control.current = dir;
-    setStick({ x: dir.x * travel, y: dir.y * travel });
+    if (knob.current) {
+      knob.current.style.transform = `translate3d(${dir.x * travel}px,${dir.y * travel}px,0)`;
+    }
+    const now = performance.now();
+    const centered = !dir.x && !dir.y;
+    const wasCentered = !previous.x && !previous.y;
+    if (
+      e.type === 'pointerdown' ||
+      centered !== wasCentered ||
+      (!centered && now - lastTurn.current >= 25)
+    ) {
+      lastTurn.current = now;
+      sendDirection.current(centered || wasCentered);
+    }
   }
   function release(e: React.PointerEvent<HTMLDivElement>) {
     if (stickPointer.current !== e.pointerId) return;
     stickPointer.current = null;
     control.current = { x: 0, y: 0 };
-    setStick({ x: 0, y: 0 });
-    sendDirection.current();
+    resetKnob();
+    sendDirection.current(true);
   }
   const canAct =
     me?.playing &&
@@ -960,43 +1027,66 @@ export default function GameBoard(props: Props) {
       )}
       <div className="touch-controls hidden absolute inset-0 pointer-events-none">
         <div
-          className="joystick absolute bottom-[9%] left-[3.5%] w-[86px] h-[86px] sm:w-[98px] sm:h-[98px] rounded-full border border-[#c7e5a060] bg-[#101b1466] pointer-events-auto touch-none grid place-items-center"
+          className={`joystick ${arenaStyles.pad} absolute bottom-[9%] left-[3.5%] w-[86px] h-[86px] sm:w-[98px] sm:h-[98px] rounded-full pointer-events-auto touch-none grid place-items-center`}
           role="group"
           aria-label={props.lang === 'ar' ? 'عصا الحركة' : 'Movement joystick'}
           onPointerDown={(e) => {
             if (!canAct || stickPointer.current !== null) return;
             stickPointer.current = e.pointerId;
             e.currentTarget.setPointerCapture(e.pointerId);
+            e.currentTarget.dataset.held = 'true';
             move(e);
-            sendDirection.current();
           }}
           onPointerMove={move}
           onPointerUp={release}
           onPointerCancel={release}
           onLostPointerCapture={release}
         >
-          <span
-            className="w-12 h-12 rounded-full border border-[#d1eab570] bg-[#cee6b533] grid place-items-center text-[#d1eab5] pointer-events-none"
-            style={{ transform: `translate(${stick.x}px,${stick.y}px)` }}
-          >
-            <MoveUpRight size={22} />
+          {[0, 90, 180, 270].map((angle) => (
+            <ChevronUp
+              aria-hidden="true"
+              key={angle}
+              style={{ transform: `rotate(${angle}deg)` }}
+            />
+          ))}
+          <span ref={knob} className={arenaStyles.knob}>
+            <i />
           </span>
         </div>
         <button
-          className={`touch-dash absolute bottom-[11%] right-[3.5%] w-[68px] h-[68px] sm:w-[74px] sm:h-[74px] rounded-full border-2 border-lime/50 bg-[#334e23cc] text-lime pointer-events-auto touch-none flex flex-col items-center justify-center ${
-            dashAvailable ? 'opacity-100 shadow-[0_0_24px_#b9f56d2a]' : 'opacity-50'
-          }`}
+          className={`touch-dash ${arenaStyles.dash} absolute bottom-[11%] right-[3.5%] w-[72px] h-[72px] sm:w-[78px] sm:h-[78px] rounded-full pointer-events-auto touch-none flex flex-col items-center justify-center`}
+          data-charging={canAct && !dashAvailable}
           disabled={!dashAvailable}
           onPointerDown={(e) => {
             e.preventDefault();
             void triggerDash();
           }}
+          onClick={(e) => {
+            if (e.detail === 0) void triggerDash();
+          }}
           aria-label={t.dash}
         >
-          <Zap size={26} />
-          <small className="text-[9px] mt-0.5">
-            {canAct && !dashAvailable ? `${dashWait}s` : t.dash}
-          </small>
+          <svg className={arenaStyles.charge} aria-hidden="true" viewBox="0 0 100 100">
+            <circle
+              cx="50"
+              cy="50"
+              r="46"
+              pathLength="100"
+              strokeDasharray="100"
+              strokeDashoffset={
+                dashAvailable
+                  ? 0
+                  : canAct
+                    ? Math.min(
+                        100,
+                        (100 * (me.dashReadyAt - props.state.serverTime)) / CONFIG.dashCooldown,
+                      )
+                    : 100
+              }
+            />
+          </svg>
+          <Zap size={26} fill="currentColor" />
+          <small>{canAct && !dashAvailable ? `${dashWait}s` : t.dash}</small>
           {me && me.bonus > 0 && (
             <b className="absolute -right-1 -top-1 rounded-full bg-purple text-[#241a38] px-1.5 py-0.5 text-[10px]">
               +1

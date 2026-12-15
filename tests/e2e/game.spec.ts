@@ -401,6 +401,39 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
   await page.close();
 });
 
+test('touch steering follows a second finger dash and resets on cancel', async ({browser}) => {
+  const page = await browser.newPage({
+    viewport: {width: 844, height: 390}, hasTouch: true, isMobile: true,
+  });
+  try {
+    await page.goto('/');
+    await page.locator('.status-online').first().waitFor();
+    await page.getByRole('button', {name: /^جرّب لوحدك —/}).nth(1).click();
+    await page.locator('main[data-match-phase=playing] .board-wrap[data-input-ready=true]').waitFor({timeout: 30000});
+    const stick = page.locator('.joystick');
+    const dash = page.locator('.touch-dash');
+    const area = await page.locator('.board-wrap').boundingBox();
+    const pad = (await stick.boundingBox())!;
+    const button = (await dash.boundingBox())!;
+    const touch = await page.context().newCDPSession(page);
+    const right = { id: 1, x: pad.x + pad.width * 0.8, y: pad.y + pad.height / 2 };
+    const press = { id: 2, x: button.x + button.width / 2, y: button.y + button.height / 2 };
+    await touch.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[right,press]});
+    await expect(dash).toHaveAttribute('data-charging', 'true');
+    await touch.send('Input.dispatchTouchEvent', {
+      type:'touchMove', touchPoints:[{...right,x:pad.x + pad.width/2,y:pad.y},press],
+    });
+    await expect.poll(async () => (await stick.locator('span').boundingBox())!.y).toBeLessThan(pad.y + pad.height * 0.15);
+    await touch.send('Input.dispatchTouchEvent', {type:'touchCancel',touchPoints:[]});
+    await expect(stick).not.toHaveAttribute('data-held','true');
+    await expect(dash).toBeEnabled();
+    await expect(dash.locator('circle')).toHaveAttribute('stroke-dashoffset','0');
+    expect(await page.locator('.board-wrap').boundingBox()).toEqual(area);
+  } finally {
+    await page.close();
+  }
+});
+
 test('phone can retry a rejected fullscreen request without interrupting play', async ({ browser }) => {
   const page = await browser.newPage({ viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true });
   await page.addInitScript(() => {

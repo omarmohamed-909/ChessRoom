@@ -325,10 +325,9 @@
     height: var(--stick);
   }
   .touch-controls .joystick { left: calc((var(--side) + var(--stick)) / -2); }
-  .touch-controls .joystick > span { width: 52%; height: 52%; }
   .touch-controls .touch-dash {
     right: calc((var(--side) + var(--stick)) / -2);
-    scale: .85;
+    scale: .96;
   }
   .vote-labels { top: 3%; inset-inline: 2%; }
   .vote-labels > div { padding: 3px 5px; width: 47%; gap: 4px; }

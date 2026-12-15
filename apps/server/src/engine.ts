@@ -221,6 +221,11 @@ export function dash(room: Room, p: Player, now: number) {
   if (now >= p.dashReadyAt) p.dashReadyAt = now + CONFIG.dashCooldown;
   else if (room.phase === 'playing' && p.bonus > 0) p.bonus--;
   else throw new Error('DASH_COOLDOWN');
+  // A touch turn and dash may arrive together before step() updates the facing.
+  if (!p.bot && p.connected && now - p.inputAt <= CONFIG.inputTtl && (p.input.x || p.input.y)) {
+    p.faceX = p.input.x;
+    p.faceY = p.input.y;
+  }
   const length = Math.hypot(p.faceX, p.faceY) || 1;
   p.dashX = p.faceX / length;
   p.dashY = p.faceY / length;

@@ -155,23 +155,6 @@
   width: 100%;
   height: auto;
 }
-.match :global(.joystick) {
-  background: radial-gradient(#75648d47, #25203d);
-  border-color: #d9c6ff66;
-  box-shadow: inset 0 0 0 5px #ffffff05;
-}
-.match :global(.joystick) > span {
-  background: linear-gradient(#b99cef, #694aaf);
-  color: white;
-  border-color: #dac9ff;
-}
-.match :global(.touch-dash):enabled {
-  background: linear-gradient(#d7ff94, #a9e74a);
-  color: #1d2910;
-  box-shadow:
-    0 4px #669334,
-    0 0 22px #c6fa6e40;
-}
 @media not all and (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
   .match {
     padding: 18px 0;
@@ -723,7 +706,7 @@
   .match :global(.touch-dash) small {
     font-size: 8px;
   }
-  .match :global(.touch-dash) svg {
+  .match :global(.touch-dash) svg:last-of-type {
     height: 20px;
   }
 }

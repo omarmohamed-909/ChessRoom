@@ -111,6 +111,28 @@ describe('movement and dash', () => {
     expect(Math.hypot(diagonal.x - 4, diagonal.y - 4)).toBeCloseTo(straight.x - 4);
     expect(advancePosition({ x: 11.7, y: 0.3 }, { x: 1, y: -1 }, 1).x).toBe(12 - CONFIG.radius);
   });
+  it('uses a fresh thumb turn for a same-tick dash and preserves full dash speed', () => {
+    const r = room();
+    startMatch(r, NOW);
+    const p = r.players[0];
+    p.input = { x: 0.3, y: -0.4, seq: 1 };
+    p.inputAt = NOW;
+    dash(r, p, NOW + 1);
+    expect(p.dashX).toBeCloseTo(0.6);
+    expect(p.dashY).toBeCloseTo(-0.8);
+  });
+  it('ignores stale thumb input when aiming a dash', () => {
+    const r = room();
+    startMatch(r, NOW);
+    const p = r.players[0];
+    p.faceX = 0;
+    p.faceY = 1;
+    p.input = { x: -1, y: 0, seq: 1 };
+    p.inputAt = NOW;
+    dash(r, p, NOW + CONFIG.inputTtl + 1);
+    expect(p.dashX).toBe(0);
+    expect(p.dashY).toBe(1);
+  });
   it('consumes normal dash before bonus and rejects repeated activation', () => {
     const r = room();
     startMatch(r, NOW);
