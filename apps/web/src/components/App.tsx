@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Globe2, LoaderCircle, Music, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
+import { Globe2, LoaderCircle, Music, Shirt, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
 import { COLORS, SKINS, type GameKind, type Skin } from '@chaos/shared';
 import { playSfx, setAudioMix, startArcadeMusic, unlockAudio } from '../lib/audio';
 import { useConnection, serverUrl } from '../lib/client';
@@ -322,7 +322,7 @@ export default function App() {
   }, [remaining, state?.phase, settings.sound]);
 
   return (
-    <div className="app-shell min-h-screen max-w-[1600px] mx-auto px-[5%] sm:px-[5.4%] overflow-x-clip">
+    <div data-landing={!state || undefined} className="app-shell min-h-screen max-w-[1600px] mx-auto px-[5%] sm:px-[5.4%] overflow-x-clip">
       <header className="header h-[72px] sm:h-[clamp(74px,6.3vw,92px)] flex items-center justify-between gap-4 sm:gap-6 border-b border-white/10">
         <a
           href="/"
@@ -364,9 +364,7 @@ export default function App() {
             onClick={() => setModal('wardrobe')}
           >
             {t.wardrobe}
-            <span className="ms-2 rounded-md border border-lime/30 bg-lime/15 px-1.5 py-0.5 text-[9px] font-semibold text-lime">
-              {lang === 'ar' ? 'جديد' : 'NEW'}
-            </span>
+            <Shirt size={19} className="ms-2 inline text-purple" />
           </button>
           <button
             className="px-3.5 py-1.5 rounded-full hover:bg-white/10 hover:text-ink transition"
@@ -377,6 +375,11 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-1 min-[390px]:gap-2 sm:gap-3.5">
+          {!state && (
+            <button className="mobile-wardrobe" aria-label={t.wardrobe} onClick={() => setModal('wardrobe')}>
+              <Shirt size={20} />
+            </button>
+          )}
           <button
             className="inline-flex items-center justify-center gap-1.5 h-[34px] px-2.5 rounded-lg border border-white/15 bg-white/5 text-xs text-[#cfd4e0] hover:bg-white/10 hover:text-white transition"
             onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
@@ -474,7 +477,6 @@ export default function App() {
       {!state && (
         <HomeScreen
           skin={skin}
-          onWardrobe={() => setModal('wardrobe')}
           lang={lang}
           t={t}
           games={games}

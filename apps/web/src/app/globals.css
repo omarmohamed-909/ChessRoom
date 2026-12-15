@@ -117,7 +117,7 @@
   to { transform:scale(1.2); opacity:0 }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='reduced']) .app-shell > main:not(.match-page),
+  html:not([data-motion='reduced']) .app-shell:not([data-landing]) > main:not(.match-page),
   html:not([data-motion='reduced']) dialog[open] {
     animation: arrive .48s var(--ease-arcade) both;
   }
@@ -302,4 +302,66 @@ html[data-motion='reduced'] *::before,
 html[data-motion='reduced'] *::after {
   animation: none !important;
   transition: none !important;
+}
+
+body:has([data-landing]) { background: #0e0c22; }
+.app-shell[data-landing] {
+  --bar: clamp(68px,5.45vw,98px);
+  max-width: 1840px;
+  padding-inline: 0;
+}
+[data-landing] > .header {
+  height: var(--bar);
+  position: relative;
+  z-index: 4;
+  margin-inline: 4.25%;
+  gap: 3vw;
+  border-color: #f1dfff30;
+}
+[data-landing] > .header a {font-size:clamp(15px,1.36vw,24px);}
+[data-landing] > .header a > span:last-child span.block {font-size:1.14em;}
+[data-landing] > .header a > span:first-child {gap:.2em;}
+[data-landing] > .header a i {width:.85em; height:.85em;}
+[data-landing] .nav-links {
+  margin-inline: 5vw auto;
+  font-size:clamp(14px,1.08vw,19px);
+  font-weight:600;
+  color:#fdf8ff;
+  gap:1vw;
+  white-space:nowrap;
+}
+[data-landing] .header > div {gap:clamp(6px,1vw,20px);}
+[data-landing] .header > div button:not(:last-child) {text-shadow: 0 1px 6px #0d062e;}
+[data-landing] .header > div button svg {filter: drop-shadow(0 1px 3px #0d062e);}
+[data-landing] .nav-links {text-shadow: 0 1px 6px #0d062e;}
+[data-landing] .header > div button {min-width:40px;min-height:40px;color:#f5eeff;}
+[data-landing] .header > div button:first-of-type + button {font-size:14px; padding-inline:14px; border-radius:12px;}
+[data-landing] .header [data-music-toggle] {width:40px;background:none;border-color:transparent;}
+[data-landing] .header [data-music-toggle][aria-pressed='true'] {color:var(--color-lime);}
+[data-landing] .header [data-music-toggle] span {display:none;}
+[data-landing] .header > div button:last-child {width:clamp(40px,3.36vw,56px); height:clamp(40px,3.36vw,56px);}
+[data-landing] .header > div button:last-child svg {width:86%;height:86%;}
+[data-landing] > .footer {margin-inline:4.25%;}
+.mobile-wardrobe {display:none;}
+@media (max-width: 1000px) {
+  [data-landing] .nav-links {margin-inline:0 auto;gap:0;}
+  [data-landing] .nav-links button {padding-inline:8px;}
+  [data-landing] > .header {gap:1.4vw;}
+}
+@media (max-width: 850px) {
+  [data-landing] .nav-links {display:none;}
+  .mobile-wardrobe {display:grid;place-items:center;}
+  [data-landing] .header > div {gap:3px;}
+  [data-landing] .header > div button.mobile-wardrobe {background:#19132daf;border-radius:10px;}
+  [data-landing] .header > div button:first-of-type + button {padding-inline:6px;font-size:12px;}
+  [data-landing] > .header a {font-size:13px;gap:7px;}
+  [data-landing] .header > div button {min-width:36px;}
+}
+@media (max-width: 370px) {
+  [data-landing] .header > div {gap:1px;}
+  [data-landing] > .header a {font-size:12px;}
+  [data-landing] .header > div button:first-of-type + button svg {display:none;}
+}
+@media (max-height:480px) and (orientation:landscape) {
+  .app-shell[data-landing] {--bar:54px;}
 }
