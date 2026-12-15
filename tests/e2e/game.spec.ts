@@ -366,7 +366,7 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
   await page.goto('/');
   await page.locator('.training-link').click();
   await page.waitForSelector('.board-wrap[data-input-ready=true]');
-  for (const [width, height] of [[760, 220], [844, 390], [568, 320], [390, 844]]) {
+  for (const [width, height] of [[760, 220], [844, 390], [568, 320], [320, 568], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await expect.poll(() => page.evaluate(() => {
       const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
@@ -378,7 +378,7 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
       const clear = innerWidth > innerHeight
         ? stick.right <= board.left && dash.left >= board.right
         : stick.top >= board.bottom && dash.top >= board.bottom;
-      return visible && clear && board.width >= Math.min(innerWidth * 0.55, innerHeight * 1.2);
+      return visible && clear && document.documentElement.scrollWidth <= innerWidth && board.width >= Math.min(innerWidth * 0.55, innerHeight * 1.2);
     })).toBe(true);
   }
   await page.close();

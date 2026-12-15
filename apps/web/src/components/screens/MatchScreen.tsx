@@ -7,12 +7,16 @@ import {
   LogOut,
   Radio,
   Settings2,
-  Trophy,
+  Smile,
+  Users,
   Zap,
 } from 'lucide-react';
 import { COLORS, voteZone } from '@chaos/shared';
 import type { GameSocket } from '../../lib/client';
-import Avatar from '../Avatar';
+import { useState, type CSSProperties } from 'react';
+import Image from 'next/image';
+import { Portrait } from './PlayerPanel';
+import s from './Match.module.css';
 import type { Settings } from '../GameBoard';
 import type { RoomProps } from './types';
 
@@ -48,6 +52,8 @@ export default function MatchScreen({
   remaining,
   onOpenSettings,
 }: Props) {
+  const [reacting, setReacting] = useState(false);
+  const reactionLabel = lang === 'ar' ? 'قولها بإيموجي' : 'Say it with a reaction';
   const player = state.players.find((p) => p.id === identity?.id);
   const activePlayer = player?.playing && player.eligible && player.alive ? player : undefined;
   const zone = state.phase === 'vote' && activePlayer ? voteZone(activePlayer) : null;
@@ -55,10 +61,18 @@ export default function MatchScreen({
     state.phase === 'vote'
       ? state.players.filter((p) => p.playing && p.eligible && p.connected)
       : [];
+  const fraction = Math.max(
+    0,
+    Math.min(1, (state.endsAt - clock) / Math.max(1, state.endsAt - state.phaseStartedAt)),
+  );
   const totalRounds = state.playlist?.length || 3;
 
   return (
-    <main className="match-page py-5 sm:py-7" data-arena={state.game}>
+    <main
+      className={`match-page ${s.match}`}
+      data-match-phase={state.phase}
+      data-arena={state.game}
+    >
       <div className="match-top flex items-center justify-between gap-2.5 sm:gap-4 mb-4 sm:mb-5">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
@@ -90,10 +104,12 @@ export default function MatchScreen({
           )}
         </div>
 
-        <div className="flex items-center gap-2.5 sm:gap-4 rounded-xl border border-[var(--arena-accent)] bg-[#141720cc] px-3 sm:px-4 py-1.5 text-lime shadow-[inset_0_1px_0_#ffffff14,0_8px_20px_#00000033]">
-          <span className="text-[10px] sm:text-xs max-w-[85px] sm:max-w-none leading-tight">
-            {t[state.phase as 'vote' | 'playing' | 'reveal' | 'roundResults']}
-          </span>
+        <div
+          className={s.clock}
+          data-urgent={remaining <= 5 && (state.phase === 'playing' || state.phase === 'vote')}
+        >
+          <i aria-hidden="true" style={{ transform: `scaleX(${fraction})` }} />
+          <span>{t[state.phase as 'vote' | 'playing' | 'reveal' | 'roundResults']}</span>
           <strong
             dir="ltr"
             key={state.phase === 'vote' && remaining <= 3 ? remaining : 'clock'}
@@ -107,6 +123,15 @@ export default function MatchScreen({
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2">
+          <button
+            className={s.reactionToggle}
+            aria-label={reacting ? t.players : reactionLabel}
+            aria-expanded={reacting}
+            aria-controls="match-reactions"
+            onClick={() => setReacting(!reacting)}
+          >
+            {reacting ? <Users size={18} /> : <Smile size={19} />}
+          </button>
           <button
             className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg text-muted hover:bg-white/10 hover:text-ink transition"
             onClick={onOpenSettings}
@@ -124,7 +149,7 @@ export default function MatchScreen({
         </div>
       </div>
 
-      <div className="match-layout grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_210px] lg:grid-cols-[minmax(0,1fr)_235px] gap-4">
+      <div className="match-layout grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_215px] lg:grid-cols-[minmax(0,1fr)_245px] gap-4">
         <section className="arena-panel relative overflow-hidden self-start rounded-[17px] border border-[color-mix(in_srgb,var(--arena-accent)_42%,#171721)] bg-[#151e17] shadow-[0_14px_44px_#00000055]">
           <div className="arena-message flex items-center justify-center gap-2 px-3 py-2.5 sm:py-3.5 min-h-[42px] sm:min-h-[47px] border-b border-white/10 bg-[linear-gradient(115deg,var(--arena-panel),#191c25)] text-[10px] sm:text-xs text-[#f3ebf7]">
             {state.phase === 'vote' ? (
@@ -132,7 +157,10 @@ export default function MatchScreen({
                 <span className="w-1.5 h-1.5 rounded-full bg-lime shadow-[0_0_0_4px_#c6fa6e1f,0_0_10px_#c6fa6e99] shrink-0" />
                 {activePlayer ? t.chooseZone : t.nextMatch}
                 {activePlayer && (
-                  <b className="vote-readout shrink-0 text-ink border-s border-white/15 ps-2.5" role="status">
+                  <b
+                    className="vote-readout shrink-0 text-ink border-s border-white/15 ps-2.5"
+                    role="status"
+                  >
                     {t.yourVote} · {zone === null ? t.noVote : zone === 0 ? 'A' : 'B'}
                   </b>
                 )}
@@ -153,17 +181,20 @@ export default function MatchScreen({
                 state.game === 'doors' &&
                 activePlayer?.finishedAt != null
                   ? t.doorsDone
-                  : state.phase === 'playing' && state.game === 'zone' &&
+                  : state.phase === 'playing' &&
+                      state.game === 'zone' &&
                       activePlayer?.outsideZoneSince !== undefined
-                    ? (lang === 'ar' ? 'ارجع للمنطقة الآمنة بسرعة!' : 'Get back inside the safe zone!')
-                  : state.practiceGapX !== undefined &&
-                      state.phase === 'playing' &&
-                      activePlayer &&
-                      clock - state.phaseStartedAt < 5000 &&
-                      activePlayer.x < state.practiceGapX &&
-                      Math.abs(activePlayer.y - 3.5) < 0.6
-                    ? t.firstJump
-                    : games[state.game].goal}
+                    ? lang === 'ar'
+                      ? 'ارجع للمنطقة الآمنة بسرعة!'
+                      : 'Get back inside the safe zone!'
+                    : state.practiceGapX !== undefined &&
+                        state.phase === 'playing' &&
+                        activePlayer &&
+                        clock - state.phaseStartedAt < 5000 &&
+                        activePlayer.x < state.practiceGapX &&
+                        Math.abs(activePlayer.y - 3.5) < 0.6
+                      ? t.firstJump
+                      : games[state.game].goal}
                 {state.phase === 'playing' && state.game === 'batteries' && activePlayer && (
                   <b className="vote-readout shrink-0 text-ink border-s border-white/15 ps-2.5">
                     {t.carrying} {activePlayer.carried.length}/3
@@ -174,7 +205,10 @@ export default function MatchScreen({
           </div>
 
           {state.phase === 'vote' && (
-            <div className="vote-labels absolute top-[17%] sm:top-[18%] inset-x-[10%] z-[2] flex justify-around pointer-events-none" dir="ltr">
+            <div
+              className="vote-labels absolute top-[17%] sm:top-[18%] inset-x-[10%] z-[2] flex justify-around pointer-events-none"
+              dir="ltr"
+            >
               {([0, 1] as const).map((side) => {
                 const count = voters.filter((p) => voteZone(p) === side).length;
                 const selected = zone === side;
@@ -182,6 +216,7 @@ export default function MatchScreen({
                   <div
                     key={side}
                     data-selected={selected}
+                    data-side={side}
                     dir={lang === 'ar' ? 'rtl' : 'ltr'}
                     className={`relative overflow-hidden w-[43%] sm:w-[39%] rounded-xl border p-2 sm:p-2.5 flex items-center gap-2 text-[clamp(8px,1vw,13px)] backdrop-blur-md shadow-[0_10px_26px_#00000055] transition duration-200 ${
                       side === 0
@@ -193,7 +228,7 @@ export default function MatchScreen({
                       {side === 0 ? 'A' : 'B'}
                       {selected ? ' ✓' : ''}
                     </span>
-                    <span className="truncate">{games[state.game].rules[side]}</span>
+                    <span>{games[state.game].rules[side]}</span>
                     <b
                       className="vote-count ms-auto font-mono tabular-nums"
                       aria-label={lang === 'ar' ? `عدد الأصوات ${count}` : `Votes: ${count}`}
@@ -234,9 +269,7 @@ export default function MatchScreen({
           {state.phase === 'reveal' && (
             <div
               className={`reveal-overlay absolute inset-x-[20%] top-[50%] -translate-y-1/2 pointer-events-none rounded-2xl border border-white/20 z-[4] isolate overflow-hidden flex flex-col items-center justify-center p-2 sm:p-4 text-center shadow-xl ${
-                state.vote!.selected === 1
-                  ? 'bg-[#211b36eb]'
-                  : 'bg-[#16241deb]'
+                state.vote!.selected === 1 ? 'bg-[#211b36eb]' : 'bg-[#16241deb]'
               }`}
               data-choice={state.vote!.selected}
             >
@@ -244,7 +277,9 @@ export default function MatchScreen({
                 aria-hidden="true"
                 className="reveal-ring absolute -z-10 w-[48%] aspect-square rounded-full border-2 border-[#eee9ff30]"
               />
-              <span className="text-xs tracking-wider text-[#b7c5a3]">{t.reveal}</span>
+              <span className={s.winningRule}>
+                {t.reveal} · {state.vote!.selected === 0 ? 'A' : 'B'}
+              </span>
               <h2
                 className={`text-[15px] sm:text-[24px] font-bold my-1.5 ${
                   state.vote!.selected === 1 ? 'text-[#d6bcff]' : 'text-lime'
@@ -283,21 +318,25 @@ export default function MatchScreen({
 
           {state.phase === 'roundResults' && (
             <div className="round-overlay absolute inset-x-0 top-[42px] sm:top-[47px] bottom-[38px] sm:bottom-[45px] z-[4] flex flex-col items-center justify-center bg-[#101b14ee] backdrop-blur-sm p-4">
-              <Trophy size={34} className="hidden sm:block text-[#e4c67e] mb-2" />
+              <Image src="/characters/trophy.webp" width={82} height={82} unoptimized alt="" />
               <h2 className="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">{t.roundResults}</h2>
               {player?.feedback?.kind === 'fellThrough' && (
                 <small className="mb-2 text-xs text-orange">{t.fellThrough}</small>
               )}
-              {state.history.at(-1)?.standings.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center gap-5 min-w-[75%] sm:min-w-[50%] py-2 px-2.5 border-b border-white/10 text-xs sm:text-[13px]"
-                >
-                  <b className="font-mono text-muted">#{p.rank}</b>
-                  <span>{p.name}</span>
-                  <strong className="ms-auto font-mono text-lime">+{p.points}</strong>
-                </div>
-              ))}
+              {state.history.at(-1)?.standings.map((p) => {
+                const actor = state.players.find((a) => a.id === p.id);
+                return (
+                  <div key={p.id} className={s.roundRow} data-first={p.rank === 1}>
+                    <b dir="ltr">#{p.rank}</b>
+                    {actor && <Portrait skin={actor.skin} size={34} />}
+                    <bdi>{p.name}</bdi>
+                    {player?.id === p.id && <small className="text-lime">{t.you}</small>}
+                    <strong dir="ltr" className="ms-auto font-mono text-lime">
+                      +{p.points}
+                    </strong>
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -316,7 +355,7 @@ export default function MatchScreen({
               <Zap size={15} className="text-lime" />
               {t.dash}
               <b className="font-mono rounded border border-lime/35 px-2 py-0.5 text-lime">
-                {player && clock >= player.dashReadyAt
+                {player && (clock >= player.dashReadyAt || player.bonus > 0)
                   ? t.dashReady
                   : Math.max(0, Math.ceil(((player?.dashReadyAt || 0) - clock) / 1000)) + 's'}
               </b>
@@ -325,7 +364,10 @@ export default function MatchScreen({
           </div>
         </section>
 
-        <aside className="score-panel glass-panel rounded-[17px] p-3 sm:p-4 self-start flex flex-wrap md:block items-center gap-2">
+        <aside
+          data-reacting={reacting}
+          className="score-panel glass-panel rounded-[17px] p-3 sm:p-4 self-start flex flex-wrap md:block items-center gap-2"
+        >
           <h3 className="w-full flex items-center justify-between text-[13px] font-bold mb-1 md:mb-3.5">
             {t.players}
             <span className="font-mono text-[10px] text-muted">{state.players.length}/6</span>
@@ -336,19 +378,25 @@ export default function MatchScreen({
             .map((p) => (
               <div
                 key={p.id}
+                data-me={p.id === identity?.id}
+                style={{ '--player': COLORS[p.color] } as CSSProperties}
                 className={`score-row flex-1 min-w-[105px] md:min-w-0 flex items-center gap-2 py-1.5 md:py-2 px-1.5 md:border-b md:border-white/10 ${
                   p.id === identity?.id
                     ? 'rounded-lg bg-gradient-to-r from-lime/12 to-transparent border-s-2 border-s-lime ps-2'
                     : ''
                 } ${!p.alive ? 'opacity-55' : ''}`}
               >
-                <div className="[&_svg]:w-[32px] [&_svg]:h-[35px] md:[&_svg]:w-[44px] md:[&_svg]:h-[44px]">
-                  <Avatar color={COLORS[p.color]} skin={p.skin} size={44} />
+                <div className={s.face}>
+                  <Portrait skin={p.skin} size={44} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <strong className="block truncate text-[10px]">
-                    {p.name}
-                    {p.id === identity?.id && <small className="text-[8px] text-lime"> {t.you}</small>}
+                  <strong className="flex items-center gap-1 text-[10px]">
+                    <bdi className="truncate" title={p.name}>
+                      {p.name}
+                    </bdi>
+                    {p.id === identity?.id && (
+                      <small className="shrink-0 text-[9px] text-lime"> {t.you}</small>
+                    )}
                     {p.bot && (
                       <em className="not-italic ms-1 rounded-full border border-purple/40 bg-purple/15 px-1.5 py-0.5 text-[8px] font-bold text-purple">
                         {t.botTag}
@@ -367,7 +415,8 @@ export default function MatchScreen({
                             : '—'}
                     {!p.connected &&
                       (() => {
-                        const timer = (p as { reconnectTimer?: { remainingMs: number } }).reconnectTimer;
+                        const timer = (p as { reconnectTimer?: { remainingMs: number } })
+                          .reconnectTimer;
                         if (!timer) return null;
                         const seconds = Math.ceil(timer.remainingMs / 1000);
                         return (
@@ -390,17 +439,21 @@ export default function MatchScreen({
               </div>
             ))}
 
-          <div className="w-full md:w-auto pt-2 md:pt-5 border-t md:border-t-0 border-white/10 flex md:block justify-center">
-            <span className="hidden md:block text-[9px] text-muted mb-2.5">
-              {lang === 'ar' ? 'قولها بإيموجي' : 'Say it with a reaction'}
-            </span>
+          <div
+            id="match-reactions"
+            className="w-full md:w-auto pt-2 md:pt-5 border-t md:border-t-0 border-white/10 flex md:block justify-center"
+          >
+            <span className="hidden md:block text-[9px] text-muted mb-2.5">{reactionLabel}</span>
             <div className="flex md:grid md:grid-cols-3 gap-2">
               {['🔥', '😂', '💚', '👀', '😎', '💀'].map((emoji) => (
                 <button
                   key={emoji}
                   aria-label={emoji}
                   className="text-lg sm:text-xl rounded-xl border border-white/12 bg-[#0f1219] p-1.5 sm:p-2 hover:bg-[#252b3b] hover:border-white/25 transition"
-                  onClick={() => void command({ type: 'emoji', emoji }, true)}
+                  onClick={() => {
+                    setReacting(false);
+                    void command({ type: 'emoji', emoji }, true);
+                  }}
                 >
                   {emoji}
                 </button>
