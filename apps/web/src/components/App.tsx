@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Globe2, LoaderCircle, Music, Shirt, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
+import { previewColor } from './characters';
 import { COLORS, SKINS, type GameKind, type Skin } from '@chaos/shared';
 import { playSfx, setAudioMix, startArcadeMusic, unlockAudio } from '../lib/audio';
 import { useConnection, serverUrl } from '../lib/client';
@@ -420,7 +421,7 @@ export default function App() {
             onClick={() => setModal('account')}
             aria-label={t.account}
           >
-            <Avatar color={COLORS[0]} skin={skin} size={34} />
+            <Avatar color={COLORS[previewColor(skin)]} skin={skin} size={34} />
           </button>
         </div>
       </header>
@@ -593,7 +594,7 @@ export default function App() {
 
       {modal && (
         <ModalDialog
-          color={state?.players.find(p=>p.id===identity?.id)?.color??0}
+          color={state?.players.find(p=>p.id===identity?.id)?.color??previewColor(skin)}
           dialog={dialog}
           modal={modal}
           setModal={(next) => {

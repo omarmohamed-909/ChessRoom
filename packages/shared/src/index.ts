@@ -31,7 +31,7 @@ export type LobbyMessage = (typeof LOBBY_MESSAGES)[number];
 export type LobbyChatEntry = { id: string; name: string; message: LobbyMessage };
 export const FREE_SKINS = [
   'classic', 'sprout', 'crown', 'headphones', 'ninja',
-  'paws', 'chef', 'pharaoh', 'orbit', 'bunny',
+  'bunny',
 ] as const;
 export const REWARDS = {
   champion: { color: '#ffb34d', achievement: 'firstWin' },

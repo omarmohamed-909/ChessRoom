@@ -97,7 +97,7 @@ describe('real Socket.IO sessions', () => {
     expect(p.input.x).toBe(1);
     expect((await command(host.socket, { type: 'appearance', skin: 'ninja' })).ok).toBe(true);
     expect(p.skin).toBe('ninja');
-    for (const skin of ['paws', 'chef', 'pharaoh', 'orbit', 'bunny']) {
+    for (const skin of ['classic', 'sprout', 'crown', 'headphones', 'bunny']) {
       expect((await command(host.socket, { type: 'appearance', skin })).ok).toBe(true);
       expect(p.skin).toBe(skin);
     }

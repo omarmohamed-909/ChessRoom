@@ -10,6 +10,7 @@ import tiles from '../../../../../art/previews/card-tiles.webp';
 import batteries from '../../../../../art/previews/card-batteries.webp';
 import doors from '../../../../../art/previews/card-doors.webp';
 import zone from '../../../../../art/previews/card-zone.webp';
+import { previewColor } from '../characters';
 import Showcase from '../Showcase';
 import type { ScreenProps } from './types';
 import s from './HomeScreen.module.css';
@@ -92,9 +93,9 @@ function Crew({ skin, ar }: { skin: Skin; ar: boolean }) {
           kind="home"
           ar={ar}
           actors={[
-            { id: 'you', color: 0, skin },
-            { id: 'dj', color: 1, skin: 'headphones' },
-            { id: 'royal', color: 2, skin: 'crown' },
+            { id: 'you', color: previewColor(skin), skin },
+            { id: 'dj', color: skin === 'headphones' ? 5 : 1, skin: skin === 'headphones' ? 'bunny' : 'headphones' },
+            { id: 'royal', color: skin === 'crown' ? 3 : 4, skin: skin === 'crown' ? 'classic' : 'crown' },
           ]}
         >
           <Image src={crew} alt="" unoptimized className="size-full object-cover" />

@@ -12,8 +12,9 @@ test('a new guest sees the leaderboard and locked rewards', async ({ page }) => 
     .getByRole('button', { name: /Your character/ })
     .first()
     .click();
-  await expect(page.getByRole('button', { name: /Eclipse/ })).toBeDisabled();
-  for (const name of ['Clawzilla', 'Chef Chili', 'Tutankhabot', 'Ring Rush', 'Boing']) {
+  await expect(page.getByRole('button', { name: /Eclipse/ })).toHaveCount(0);
+  await expect(page.getByRole('dialog').locator('button[aria-pressed]')).toHaveCount(6);
+  for (const name of ['Bolt', 'Prickle', 'Roary', 'DJ Sting', 'Batzo', 'Boing']) {
     const character = page.getByRole('dialog').getByRole('button', { name: new RegExp(name) });
     await character.click();
     await expect(character).toHaveAttribute('aria-pressed', 'true');
@@ -202,7 +203,7 @@ test('two guests finish all four games, save results and rematch', async ({ brow
   await host.getByRole('button', { name: 'Create a room', exact: true }).click();
   await host.getByLabel('Your nickname').fill('Omar');
   await host.getByRole('dialog').getByRole('button', { name: 'Your character' }).click();
-  await host.getByRole('button', { name: /Room royalty/ }).click();
+  await host.getByRole('button', { name: /Roary/ }).click();
   await host.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(host.getByLabel('Your nickname')).toHaveValue('Omar');
   await host.getByRole('button', { name: 'Let’s go' }).click();

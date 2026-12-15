@@ -1,3 +1,4 @@
+import { characterRig } from './characterRig';
 import { frameGate, softwareRendering } from './renderQuality';
 import * as T from 'three';
 import { loadModel } from '../lib/models';
@@ -17,7 +18,8 @@ export type Actor = {
 export type StageInput = { actors: Actor[]; yaw: number; pointer: number; paused: boolean };
 
 function dancer(source: T.Group, looks: T.Group) {
-  const model = source.clone();
+  const model = new T.Group(), robot = source.clone();
+  model.add(robot);
   const head = model.getObjectByName('Helmet')!;
   const shoulders = ['L', 'R'].map((side) => model.getObjectByName('Shoulder' + side)!);
   const suit = model.getObjectByName('Suit')!;
@@ -32,10 +34,10 @@ function dancer(source: T.Group, looks: T.Group) {
       paints.push(obj.material);
     }
   });
-  const kit = looks.clone();
+  const rig = characterRig(looks);
   const happy = expression('happy');
   head.add(happy);
-  head.add(kit);
+
   const shadow = new T.Mesh(
     new T.CircleGeometry(0.4, 40),
     new T.MeshBasicMaterial({
@@ -63,7 +65,7 @@ function dancer(source: T.Group, looks: T.Group) {
           mat.color.set(COLORS[actor.color]);
           if (mat.name === 'Mango trim') mat.color.multiplyScalar(0.58);
         });
-        kit.children.forEach((obj) => (obj.visible = obj.name === actor.skin));
+
         ears.forEach((ear) => (ear.visible = actor.skin === 'classic'));
       }
       if (actor.ready && !ready) readyAt = t;
@@ -83,6 +85,10 @@ function dancer(source: T.Group, looks: T.Group) {
         : cheer
           ? 0.24 * Math.max(0, Math.sin(t * 4)) ** 2
           : 0.31 * Math.max(0, Math.sin(Math.min(1, (t - readyAt) / 0.53) * Math.PI));
+      const creature = rig.pose(actor.skin, COLORS[actor.color], t + slot, cheer, reduced, jump, kind === 'podium' ? 'happy' : 'idle');
+      robot.visible = !creature;
+      const parent = creature ? model : head;
+      if (rig.group.parent !== parent) parent.add(rig.group);
       suit.position.y = jump + 0.019 * (pulse + 1);
       head.rotation.set(
         -0.1 + 0.043 * pulse,

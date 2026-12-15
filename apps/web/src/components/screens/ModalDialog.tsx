@@ -15,6 +15,7 @@ import {
 import { COLORS, REWARDS, SKINS, type RewardSkin, type Skin } from '@chaos/shared';
 import { serverUrl, type Identity } from '../../lib/client';
 import { achievementText, type Lang } from '../../lib/i18n';
+import { cast, previewColor } from '../characters';
 import Avatar from '../Avatar';
 import Showcase from '../Showcase';
 import type { Settings } from '../GameBoard';
@@ -262,12 +263,12 @@ export default function ModalDialog({
             <Avatar skin={skin} color={COLORS[color]} size={150}/>
           </Showcase>
           <p className="text-xs leading-relaxed text-muted mb-4">
-            {ar?'اسحب عشان تلف الشخصية. اكسب إنجازات عشان تفتح المظاهر المقفولة.':'Drag to rotate. Earn achievements to unlock more looks.'}
+            {ar?'اسحب عشان تلف الشخصية. اكسب إنجازات عشان تفتح شخصيات إضافية.':'Drag to rotate. Earn achievements to unlock more looks.'}
           </p>
-          <div className="grid grid-cols-3 min-[390px]:grid-cols-4 sm:grid-cols-6 gap-1.5">
-            {SKINS.map((s, i) => {
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            {SKINS.map((s) => {
               const achievement = achievementText[lang][s as RewardSkin];
-              const locked = achievement && !unlocked?.includes(s as RewardSkin);
+              if (achievement && !unlocked?.includes(s as RewardSkin)) return null;
               return (
               <button
                 key={s}
@@ -278,20 +279,14 @@ export default function ModalDialog({
                 }`}
                 onClick={() => void saveSkin(s)}
                 aria-pressed={skin === s}
-                disabled={Boolean(locked)}
+
               >
-                <Avatar skin={s} color={COLORS[color]} size={54} />
+                <Avatar skin={s} color={COLORS[previewColor(s)]} size={54} />
                 <strong className="mt-1.5 text-[10px] font-medium text-center">
-                  {
-                    achievement?.skin ?? (ar
-                      ? ['الكلاسيكي', 'نبتة الفوضى', 'ملك الأوضة', 'دي جي', 'نينجا',
-                         'مخلبش', 'شيف شطّة', 'توت عنخ بوت', 'زحلوقة', 'زنبرك']
-                      : ['Classic', 'Little sprout', 'Room royalty', 'DJ chaos', 'Ninja',
-                         'Clawzilla', 'Chef Chili', 'Tutankhabot', 'Ring Rush', 'Boing'])[i]
-                  }
+                  {achievement?.skin ?? cast[s as keyof typeof cast][lang]}
                 </strong>
                 <span className="mt-1.5 min-h-4 text-[9px] text-lime flex items-center">
-                  {locked ? (unlocked ? achievement.title : (ar ? 'تعذّر التحقق بعد' : 'Checking unlock…')) :
+                  {
                     s === skin ? <Check size={14} /> : achievement ? (ar ? 'اتفتح' : 'Unlocked') : t.free}
                 </span>
               </button>

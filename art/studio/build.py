@@ -59,50 +59,119 @@ def spike(mat,pos,r,h,parent):
     mesh.materials.append(mat)
     return link('Spire',mesh,pos,parent)
 
+# Free characters have their own floor-relative rig. Only rewards attach to Bolt's helmet.
 if kind=='looks':
-    looks=['sprout','crown','headphones','ninja','champion','eclipse','paws','chef','pharaoh','orbit','bunny']
-    for name in looks:
+    paint=material('Player tint',(.48,.9,.095),.08,.29)
+    def dot(parent,x,y,z,r=.058):
+        orb(void,(x,y,z),(r,r*.58,r*1.34),parent).name='Pupil'
+        orb(white,(x-.012,y-r*.52,z+.032),(.016,)*3,parent).name='Glint'
+    def foot(parent,s,x,y,z,w=.155):
+        ob=orb(paint,(s*x,y,z),(w,.21,z),parent)
+        ob.name='StepL' if s<0 else 'StepR'
+
+    # A ribbed cactus in a glazed clay pot, with asymmetric branches.
+    root=link('sprout')
+    circle(salmon,(0,0,.26),.334,.38,parent=root)
+    circle(brass,(0,0,.092),.348,.09,parent=root)
+    circle(teal,(0,0,.439),.402,.129,parent=root)
+    circle(gold,(0,0,.46),.408,.027,parent=root)
+    for j in range(8):
+        a=j*pi/4
+        orb(paint,(.14*cos(a),.14*sin(a),.88),(.225,.215,.547),root)
+    for s in [-1,1]:
+        z=.85+s*.089
+        orb(paint,(s*.384,0,z-.128),(.233,.125,.117),root)
+        orb(paint,(s*.542,0,z),(.107,.11,.238),root)
+        dot(root,s*.133,-.332,1.02)
+        orb(pink,(s*.207,-.291,.928),(.053,.021,.029),root)
+        for i in range(3):
+            spike(pearl,(s*.322,0,.85+i*.156),.034,.121,root).rotation_euler.y=s*1.1
+    orb(void,(0,-.373,.929),(.046,.022,.049),root)
+    flower=link('Bloom',None,(-.095,0,1.411),root)
+    for i in range(6):
+        a=i*pi/3
+        orb(pink,(.104*cos(a),0,.104*sin(a)),(.082,.075,.082),flower)
+    orb(amber,(0,-.068,0),(.077,)*3,flower)
+
+    # King cub, with four paws, round ears and a swinging tufted tail.
+    root=link('crown')
+    orb(paint,(0,.149,.47),(.431,.505,.368),root)
+    tail=link('Tail',None,(.263,.407,.375),root)
+    orb(gold,(.204,0,.176),(.066,.065,.293),tail).rotation_euler.y=.77
+    orb(salmon,(.404,0,.392),(.12,.105,.159),tail)
+    for j in range(12):
+        a=j*pi/6
+        orb(brass if j%2 else salmon,(.436*cos(a),-.08,.928+.409*sin(a)),(.185,.226,.183),root)
+    orb(paint,(0,-.217,.94),(.484,.39,.444),root)
+    for s in [-1,1]:
+        foot(root,s,.244,-.25,.149)
+        foot(root,-s,.281,.348,.143)
+        orb(paint,(s*.345,-.194,1.262),(.157,.123,.153),root)
+        orb(pink,(s*.345,-.294,1.262),(.086,.044,.087),root)
+        dot(root,s*.19,-.579,.991,.067)
+        orb(pearl,(s*.094,-.574,.836),(.133,.086,.109),root)
+    orb(night,(0,-.663,.896),(.082,.037,.051),root)
+    for j in range(3):
+        spike(gold,((j-1)*.114,-.229,1.431),.083,.181 if j!=1 else .27,root)
+    circle(gold,(0,-.229,1.367),.19,.092,parent=root)
+
+    # A drifting one-eyed deep sea DJ.
+    root=link('headphones')
+    orb(paint,(0,0,1.003),(.573,.464,.458),root)
+    circle(indigo,(0,0,.852),.515,.153,parent=root)
+    circle(mint,(0,0,.816),.511,.026,True,root)
+    for j in range(8):
+        a=j*pi/4
+        cord=link('Tendril',None,(.351*cos(a),.291*sin(a),.807),root)
+        h=.22+.065*(j%2)
+        orb(paint,(0,0,-h),(.074,.074,h+.02),cord)
+        orb(lavender,(0,0,-2*h),(.1,.1,.119),cord)
+        orb(mint,(0,0,-2*h-.075),(.057,)*3,cord)
+    orb(pearl,(0,-.414,1.087),(.228,.091,.229),root)
+    orb(teal,(0,-.49,1.087),(.152,.045,.154),root)
+    dot(root,0,-.526,1.093,.091)
+    for s in [-1,1]:
+        for x,m,r in [(.55,night,.207),(.624,lavender,.169),(.681,mint,.109)]:
+            circle(m,(s*x,0,1.026),r,.083,parent=root).rotation_euler.y=pi/2
+        for i in range(3):
+            orb(pearl,(s*(.253+.062*i),-.318,1.27-.044*i),(.029,)*3,root)
+
+    # Tiny vampire with hinged, scalloped wings.
+    root=link('ninja')
+    orb(night,(0,0,.737),(.329,.288,.445),root)
+    orb(paint,(0,-.225,.662),(.217,.115,.255),root)
+    orb(paint,(0,0,1.029),(.437,.359,.353),root)
+    for s in [-1,1]:
+        wing=link('WingL' if s<0 else 'WingR',None,(s*.264,.057,.917),root)
+        for i in range(3):
+            spike(indigo,(s*(.126+.143*i),0,-.055+.065*i),.171,.519-.055*i,wing).rotation_euler.y=pi+s*.39
+        orb(paint,(s*.292,0,.12),(.376,.09,.073),wing).rotation_euler.y=-s*.39
+        spike(night,(s*.305,0,1.363),.187,.451,root).rotation_euler.y=s*.34
+        spike(pink,(s*.305,-.089,1.373),.099,.274,root).rotation_euler.y=s*.34
+        dot(root,s*.165,-.336,1.056,.073)
+        spike(pearl,(s*.079,-.34,.908),.038,.129,root).rotation_euler.y=pi
+        orb(night,(s*.126,0,.336),(.107,.14,.122),root)
+    orb(pink,(0,-.361,.969),(.048,.035,.032),root)
+
+    # Pear-shaped sprint bunny, floppy ears and oversized slippers.
+    root=link('bunny')
+    orb(paint,(0,0,.589),(.444,.365,.465),root)
+    orb(pearl,(0,-.291,.525),(.269,.104,.308),root)
+    orb(paint,(0,-.032,.979),(.395,.328,.359),root)
+    orb(pearl,(0,.355,.393),(.188,)*3,root)
+    for s in [-1,1]:
+        ear=link('FlopL' if s<0 else 'FlopR',None,(s*.172,0,1.192),root)
+        orb(paint,(0,0,.246),(.116,.092,.315),ear)
+        orb(pink,(0,-.079,.259),(.063,.029,.218),ear)
+        foot(root,s,.248,-.133,.138,.19)
+        orb(pearl,(s*.405,-.134,.629),(.103,.101,.202),root).rotation_euler.y=-s*.42
+        dot(root,s*.145,-.339,1.015)
+        orb(pearl,(s*.066,-.349,.903),(.093,.051,.068),root)
+    orb(pink,(0,-.399,.946),(.047,.028,.034),root)
+    circle(pink,(0,0,.783),.407,.079,parent=root)
+    looks=['sprout','crown','headphones','ninja','bunny','champion','eclipse']
+    for name in ['champion','eclipse']:
         root=link(name)
-        if name=='paws':
-            for s in [-1,1]:
-                for m,y,r,h in [(night,0,.218,.42),(pink,-.092,.125,.27)]:
-                    spike(m,(s*.36,y,.423),r,h,root).rotation_euler.y=s*.32
-                for j in [-1,1]:
-                    box('Whisker',gold,(s*.544,-.285,-.066+j*.048),(.27,.032,.032),.01,parent=root).rotation_euler.y=-s*j*.23
-        if name=='chef':
-            circle(pearl,(0,0,.441),.307,.23,parent=root)
-            circle(pink,(0,0,.377),.319,.072,parent=root)
-            for j in range(6):
-                a=j*pi/3
-                orb(pearl,(.214*cos(a),.214*sin(a),.58),(.2,.195,.163),root)
-            orb(pearl,(0,0,.633),(.245,.245,.17),root)
-            orb(salmon,(0,-.324,.389),(.074,.035,.061),root)
-            orb(leaf,(.033,-.335,.449),(.045,.022,.025),root).rotation_euler.y=-.52
-        if name=='pharaoh':
-            orb(indigo,(0,.06,.25),(.61,.4,.295),root)
-            for s in [-1,1]:
-                for j in range(7):
-                    box('Pleat',gold if j%2==0 else teal,(s*(.512+j*.014),0,.291-j*.102),(.203,.51,.109),.027,parent=root)
-            box('Diadem',gold,(0,-.312,.267),(1.04,.208,.12),.046,parent=root)
-            orb(gold,(0,-.385,.389),(.108,.077,.154),root)
-            orb(teal,(0,-.449,.397),(.072,.038,.102),root)
-        if name=='orbit':
-            circle(gold,(0,0,.417),.027,.2,parent=root)
-            orb(lavender,(0,0,.595),(.226,)*3,root)
-            for m,r in [(mint,.37),(gold,.316)]:
-                ring=circle(m,(0,0,.595),r,.022,True,root)
-                ring.rotation_euler=(.36,-.36,0)
-            orb(salmon,(.344,0,.723),(.071,)*3,root)
-        if name=='bunny':
-            for s in [-1,1]:
-                for m,y,w,h in [(pearl,0,.136,.303),(pink,-.074,.075,.223)]:
-                    orb(m,(s*.234,y,.538),(w,.097 if y==0 else .035,h),root).rotation_euler.y=s*.34
-                orb(pearl,(s*.525,0,-.044),(.11,.173,.166),root)
-                orb(pink,(s*.609,0,-.044),(.038,.105,.103),root)
-        if name=='sprout':
-            circle(leaf,(0,0,.49),.029,.33,parent=root)
-            for s in [-1,1]:
-                orb(leaf if s<0 else lime,(s*.147,0,.641+s*.049),(.213,.09,.091),root).rotation_euler.y=-s*.54
         if name in ['crown','champion']:
             for z,r,h,m in [(.41,.299,.148,gold),(.36,.32,.055,brass),(.456,.314,.03,amber)]:
                 circle(m,(0,0,z),r,h,parent=root)
@@ -115,18 +184,6 @@ if kind=='looks':
                 for s in [-1,1]:
                     for j in range(3):
                         orb(gold,(s*(.47+.069*j),-.12,.14+.09*j),(.064,.059,.169),root).rotation_euler.y=s*.74
-        if name=='headphones':
-            for s in [-1,1]:
-                for x,r,h,m in [(.531,.239,.18,night),(.62,.212,.092,lavender),(.674,.143,.034,mint),(.69,.091,.034,indigo)]:
-                    circle(m,(s*x,0,0),r,h,parent=root).rotation_euler.y=pi/2
-            for i in range(17):
-                a=pi*i/16
-                box('Band',lavender,(.55*cos(a),0,.446*sin(a)),(.13,.16,.084),.021,parent=root).rotation_euler.y=a-pi/2
-        if name=='ninja':
-            box('Band',pink,(0,-.31,.201),(.935,.22,.114),.05,parent=root)
-            for s in [-1,1]:
-                box('Ribbon',pink,(.599,.083,.168+s*.086),(.49,.068,.121),.025,parent=root).rotation_euler.y=s*.37
-            box('Insignia',gold,(0,-.427,.209),(.104,.031,.104),.015,parent=root).rotation_euler.y=.785
         if name=='eclipse':
             circle(purple,(0,0,.61),.382,.044,True,root).rotation_euler.x=.32
             orb(night,(0,0,.586),(.174,)*3,root)
@@ -265,7 +322,15 @@ for index,(x,y,z,scale) in enumerate(cast):
     keep=set(accessory.children_recursive)|{accessory}
     for ob in parts-keep:
         b.data.objects.remove(ob,do_unlink=True)
-    accessory.parent=helmet
+    if costume in ['champion','eclipse']:
+        accessory.parent=helmet
+    else:
+        for ob in objects:
+            if ob.type=='MESH': ob.hide_render=ob.hide_viewport=True
+        for ob in accessory.children_recursive:
+            if ob.type=='MESH' and ob.active_material.name.startswith('Player tint'):
+                ob.active_material=material('Body',colors[index])
+        accessory.parent=robot
 scene.frame_set(2)
 scene.render.engine='CYCLES'
 scene.cycles.samples=8

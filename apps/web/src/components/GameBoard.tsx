@@ -611,104 +611,85 @@ export default function GameBoard(props: Props) {
                 }
               }
               g.fillStyle(color);
-              const ink = 0x242138;
-              const bodyWidth = inDash && !reduceMotion ? 40 : 36;
-              const bodyTop = py - 30 + bob;
-              g.fillStyle(ink);
-              g.fillRoundedRect(px - bodyWidth / 2 - 2, bodyTop - 2, bodyWidth + 4, 46, 17);
-              g.fillStyle(color);
-              g.fillRoundedRect(px - bodyWidth / 2, bodyTop, bodyWidth, 41, 15);
-              g.fillStyle(0xffffff, 0.57);
-              g.fillEllipse(px - 8, bodyTop + 6, 11, 4);
-              g.fillStyle(ink, 0.17);
-              g.fillEllipse(px + 4, bodyTop + 35, 18, 5);
-              g.fillStyle(color);
-              g.fillRoundedRect(px - 15, py + 6 + bob + stride * 3, 11, 12, 4);
-              g.fillRoundedRect(px + 4, py + 6 + bob - stride * 3, 11, 12, 4);
+              if (person.skin === 'classic' || person.skin in REWARDS) {
+                const ink = 0x242138;
+                const bodyWidth = inDash && !reduceMotion ? 40 : 36;
+                const bodyTop = py - 30 + bob;
+                g.fillStyle(ink);
+                g.fillRoundedRect(px - bodyWidth / 2 - 2, bodyTop - 2, bodyWidth + 4, 46, 17);
+                g.fillStyle(color);
+                g.fillRoundedRect(px - bodyWidth / 2, bodyTop, bodyWidth, 41, 15);
+                g.fillStyle(0xffffff, 0.57);
+                g.fillEllipse(px - 8, bodyTop + 6, 11, 4);
+                g.fillStyle(ink, 0.17);
+                g.fillEllipse(px + 4, bodyTop + 35, 18, 5);
+                g.fillStyle(color);
+                g.fillRoundedRect(px - 15, py + 6 + bob + stride * 3, 11, 12, 4);
+                g.fillRoundedRect(px + 4, py + 6 + bob - stride * 3, 11, 12, 4);
+                g.fillStyle(color);
+                g.fillCircle(px - 19, py - 4 + bob - stride * 3, 6);
+                g.fillCircle(px + 19, py - 4 + bob + stride * 3, 6);
+                g.fillStyle(0x18251c);
+                g.fillRoundedRect(px - 14, py - 18 + bob, 28, 17, 8);
+                g.fillStyle(0xffffff);
+                const blink = !reduceMotion && (time + person.color * 483) % 3400 < 95;
+                const eyeHeight = blink ? 2 : inDash ? 4 : 8;
+                g.fillEllipse(px - 5 + person.faceX * 2, py - 10 + bob, 5, eyeHeight);
+                g.fillEllipse(px + 6 + person.faceX * 2, py - 10 + bob, 5, eyeHeight);
+              } else {
+                const y = py + bob - 12;
+                if (person.skin === 'sprout') {
+                  g.fillRoundedRect(px-12,y-18,24,36,12);
+                  g.fillRoundedRect(px-23,y-7,46,8,4);
+                  g.fillRoundedRect(px-23,y-13,7,12,3);
+                  g.fillRoundedRect(px+16,y-16,7,15,3);
+                  g.fillStyle(0xf47a32).fillRoundedRect(px-12,y+12,24,15,3);
+                  g.fillStyle(0x17b5bc).fillRect(px-14,y+11,28,5);
+                  g.fillStyle(0xff5584).fillCircle(px-4,y-18,5);
+                }
+                if (person.skin === 'crown') {
+                  g.fillEllipse(px,y+15,26,23);
+                  for(let i=0;i<10;i++) {
+                    const a=i*Math.PI/5;
+                    g.fillStyle(0xff912c).fillCircle(px+16*Math.cos(a),y+16*Math.sin(a),6);
+                  }
+                  g.fillStyle(color).fillCircle(px,y,15);
+                  g.fillStyle(0xfff2e3).fillEllipse(px,y+7,14,9);
+                  g.fillStyle(0x301423).fillEllipse(px,y+5,6,4);
+                }
+                if (person.skin === 'headphones') {
+                  for(let i=-2;i<=2;i++) {
+                    g.fillStyle(color).fillRoundedRect(px+7*i-2,y,5,22+stride*i,2);
+                    g.fillStyle(0xad86ff).fillCircle(px+7*i,y+20+stride*i,4);
+                  }
+                  g.fillStyle(color).fillEllipse(px,y,37,31);
+                  g.fillStyle(0xffffff).fillCircle(px,y,10);
+                }
+                if (person.skin === 'ninja') {
+                  for(const s of [-1,1]) {
+                    g.fillStyle(0x7541bf).fillTriangle(px,y+5,px+s*29,y-6+stride*7,px+s*19,y+17);
+                    g.fillStyle(0xff648f).fillTriangle(px,y,px+s*15,y-22,px+s*13,y);
+                  }
+                  g.fillStyle(0x241438).fillEllipse(px,y+14,20,22);
+                  g.fillStyle(color).fillCircle(px,y,14);
+                }
+                if (person.skin === 'bunny') {
+                  for (const s of [-1,1]) {
+                    g.fillStyle(color).fillEllipse(px+s*8,y-16,10,23);
+                    g.fillStyle(0xff699f).fillEllipse(px+s*8,y-16,5,16);
+                  }
+                  g.fillStyle(color).fillEllipse(px,y+13,27,25).fillCircle(px,y,14);
+                  g.fillStyle(0xff699f).fillEllipse(px,y+6,5,3);
+                }
+                g.fillStyle(0x181428);
+                if (person.skin === 'headphones') g.fillCircle(px,y,6);
+                else for (const side of [-1,1]) g.fillEllipse(px+side*6,y,5,7);
+              }
               if (state.game === 'batteries') {
                 person.carried.forEach((value, i) => {
                   g.fillStyle(value === 2 ? 0xffd16a : 0xb9ff66);
                   g.fillRoundedRect(px - 10 + i * 8, py + 2 + bob, 6, 8, 2);
                 });
-              }
-              g.fillStyle(color);
-              g.fillCircle(px - 19, py - 4 + bob - stride * 3, 6);
-              g.fillCircle(px + 19, py - 4 + bob + stride * 3, 6);
-              g.fillStyle(0x18251c);
-              g.fillRoundedRect(px - 14, py - 18 + bob, 28, 17, 8);
-              g.fillStyle(0xffffff);
-              const blink = !reduceMotion && (time + person.color * 483) % 3400 < 95;
-              const eyeHeight = blink ? 2 : inDash ? 4 : 8;
-              g.fillEllipse(px - 5 + person.faceX * 2, py - 10 + bob, 5, eyeHeight);
-              g.fillEllipse(px + 6 + person.faceX * 2, py - 10 + bob, 5, eyeHeight);
-              if (person.skin === 'sprout') {
-                g.lineStyle(3, 0xb9ff66);
-                g.lineBetween(px, py - 28 + bob, px, py - 40 + bob);
-                g.fillStyle(0xb9ff66);
-                g.fillEllipse(px - 5, py - 38 + bob, 12, 6);
-                g.fillEllipse(px + 6, py - 42 + bob, 12, 6);
-              }
-              if (person.skin === 'crown') {
-                g.fillStyle(0xffd16a);
-                g.fillTriangle(px - 15, py - 32, px - 13, py - 44, px, py - 30);
-                g.fillTriangle(px - 6, py - 30, px, py - 48, px + 6, py - 30);
-                g.fillTriangle(px, py - 30, px + 14, py - 44, px + 15, py - 32);
-                g.fillRect(px - 14, py - 34, 28, 6);
-              }
-              if (person.skin === 'headphones') {
-                g.lineStyle(5, 0xab9dff);
-                g.strokeEllipse(px, py - 17, 34, 28);
-                g.fillStyle(0xab9dff);
-                g.fillRoundedRect(px - 20, py - 17, 8, 15, 3);
-                g.fillRoundedRect(px + 13, py - 17, 8, 15, 3);
-              }
-              if (person.skin === 'ninja') {
-                g.fillStyle(0x27343f);
-                g.fillRect(px - 15, py - 22, 30, 7);
-                g.fillTriangle(px + 15, py - 21, px + 28, py - 27, px + 23, py - 13);
-              }
-              const hatY = py - 29 + bob;
-              if (person.skin === 'paws') {
-                for (const side of [-1, 1]) {
-                  g.fillStyle(0x241938);
-                  g.fillTriangle(px+side*18,hatY+6,px+side*18,hatY-13,px+side*3,hatY);
-                  g.fillStyle(0xff5582);
-                  g.fillTriangle(px+side*15,hatY+1,px+side*15,hatY-7,px+side*8,hatY);
-                }
-              }
-              if (person.skin === 'chef') {
-                g.fillStyle(0xfff5fc);
-                for (const x of [-9, 0, 9]) g.fillCircle(px+x,hatY-(x ? 7 : 11),8);
-                g.fillStyle(0xff3864);
-                g.fillRoundedRect(px-13,hatY-2,26,5,2);
-              }
-              if (person.skin === 'pharaoh') {
-                g.fillStyle(0xffce45);
-                g.fillRoundedRect(px-19,hatY-4,38,10,4);
-                for (const side of [-1,1]) {
-                  for (let j=0;j<6;j++) {
-                    g.fillStyle(j%2 ? 0x036b86 : 0xffce45);
-                    g.fillRect(px+side*18-3,hatY+3+j*4,7,4);
-                  }
-                }
-                g.fillStyle(0x27e0ca);
-                g.fillEllipse(px,hatY,8,13);
-              }
-              if (person.skin === 'orbit') {
-                g.fillStyle(0x9865ff);
-                g.fillCircle(px,hatY-7,10);
-                g.lineStyle(3,0x4ce9de);
-                g.strokeEllipse(px,hatY-7,33,8);
-                g.fillStyle(0xff962e);
-                g.fillCircle(px+15,hatY-9,3);
-              }
-              if (person.skin === 'bunny') {
-                for (const side of [-1,1]) {
-                  g.fillStyle(0xfff5fc);
-                  g.fillEllipse(px+side*9,hatY-6,11,23);
-                  g.fillStyle(0xff699f);
-                  g.fillEllipse(px+side*9,hatY-6,5,16);
-                }
               }
               if (!person.connected) {
                 g.lineStyle(2, 0xff987a);

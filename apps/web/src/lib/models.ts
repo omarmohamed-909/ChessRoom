@@ -15,7 +15,7 @@ export async function unpack(bytes: ArrayBuffer) {
 export async function loadModel(name: string) {
   let data = models.get(name);
   if (!data) {
-    data = fetch('/models/' + name + '.glb.gz')
+    data = fetch('/models/' + name + '.glb.gz' + (name === 'looks' ? '?v=crew2' : ''))
       .then(async (response) => {
         if (!response.ok) throw Error(name + ' unavailable');
         return unpack(await response.arrayBuffer());

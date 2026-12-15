@@ -1,3 +1,4 @@
+import { characterRig } from './characterRig';
 import { frameGate, softwareRendering } from './renderQuality';
 import * as T from 'three';
 import { loadModel, takeArena } from '../lib/models';
@@ -71,7 +72,8 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
   });
   const seats = COLORS.map((color, i) => {
     const model = bolt.scene.clone();
-    const kit = looks?.scene.clone();
+    const rig = looks && characterRig(looks.scene);
+    const kit = rig?.group;
     const helmet = model.getObjectByName('Helmet')!;
     const face = new T.Group(),
       surprise = expression('fall'),
@@ -112,6 +114,7 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
       mixer,
       ring,
       shadow,
+      rig,
       kit,
       helmet,
       face,
@@ -173,7 +176,9 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
         'YXZ',
       );
       model.updateMatrixWorld(true);
-      seat.face.visible = dash || !p.alive;
+      const creature = seat.rig?.pose(p.skin, COLORS[slot], serverNow / 1000 + slot, moving, reduced, 0,
+        !p.alive ? 'surprise' : dash ? 'dash' : 'idle');
+      seat.face.visible = !creature && (dash || !p.alive);
       seat.boost.visible = dash;
       seat.surprise.visible = !p.alive;
       seat.face.matrix.copy(seat.helmet.matrixWorld);
@@ -181,16 +186,16 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
       if (dash && !reduced) fx.trail(model.position, serverNow, slot);
       if (seat.kit) {
         seat.kit.visible = true;
-        seat.kit.matrix.copy(seat.helmet.matrixWorld);
+        seat.kit.matrix.copy(creature ? model.matrixWorld : seat.helmet.matrixWorld);
         seat.kit.matrixWorldNeedsUpdate = true;
-        seat.kit.children.forEach((obj) => (obj.visible = obj.name === p.skin));
+
       }
       parts.forEach((part, j) => {
         const fin = seat.kit && p.skin !== 'classic' && part.parent?.name.startsWith('Antenna');
         const replace =
           (seat.face.visible && part.name.startsWith('Eye')) ||
           (!p.alive && part.name.startsWith('Smile'));
-        batches[j].setMatrixAt(slot, fin || replace ? hidden : part.matrixWorld);
+        batches[j].setMatrixAt(slot, creature || fin || replace ? hidden : part.matrixWorld);
       });
       ring.visible = p.alive;
       shadow.visible = p.alive;
