@@ -440,6 +440,15 @@ test('mobile landing, language, cosmetics and settings', async ({ browser }) => 
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   await expect(page.getByText(/Account linking is unavailable/)).toBeVisible();
+  const profile = page.getByRole('dialog');
+  await expect(profile.locator('dd')).toHaveText(['0', '0', '0']);
+  await profile.getByRole('button', { name: 'Your character' }).click();
+  await profile.getByRole('button', { name: 'Boing' }).click();
+  await profile.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(profile.getByRole('heading', { name: /Account/ })).toBeVisible();
+  await expect(profile.getByText('Boing', { exact: true })).toBeVisible();
+  await profile.getByRole('button', { name: 'Your stats' }).click();
+  await expect(profile.getByRole('heading', { name: /Server leaderboard/ })).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole('button', { name: 'Switch language' }).click();

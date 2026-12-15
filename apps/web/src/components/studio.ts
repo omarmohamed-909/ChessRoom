@@ -249,7 +249,7 @@ export async function mountStudio(
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(
-      software ? Math.min(0.75, 480 / w) : Math.min(devicePixelRatio, 1.75, 1440 / w),
+      software ? (turn ? Math.min(1.25, 540 / w) : Math.min(0.75, 480 / w)) : Math.min(devicePixelRatio, 1.75, 1440 / w),
     );
     renderer.setSize(w, h, false);
     dirty = true;

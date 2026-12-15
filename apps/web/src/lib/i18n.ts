@@ -92,7 +92,7 @@ const ar = {
   noAccount: 'تقدر تلعب كل الألعاب كضيف. اربط حسابك لحفظ شخصيتك على أجهزتك.',
   google: 'اربط حساب Google',
   googleUnavailable:
-    'ربط الحساب مش متاح في النسخة المحلية. تقدر تلعب كضيف وتحفظ إعداداتك على الجهاز.',
+    'ربط الحساب مش متاح حاليًا. شخصيتك وإعداداتك محفوظين على الجهاز ده.',
   linked: 'حسابك مربوط',
   backHome: 'ارجع للرئيسية',
   lobbyHint: 'كل واحد يجهّز نفسه، والمضيف يبدأ. ابعت الرابط لصحابك!',
@@ -216,7 +216,7 @@ const en: typeof ar = {
     'Every game is available as a guest. Link an account to save your look across devices.',
   google: 'Link Google account',
   googleUnavailable:
-    'Account linking is unavailable in this local preview. Play as a guest and keep your settings on this device.',
+    'Account linking is unavailable right now. Your character and settings stay on this device.',
   linked: 'Account linked',
   backHome: 'Back to home',
   lobbyHint: 'Get ready, invite your crew, and let the host start!',

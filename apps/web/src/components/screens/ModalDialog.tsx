@@ -1,5 +1,6 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import { useEffect, useState } from 'react';
+import PlayerPanel from './PlayerPanel';
+import panel from './PlayerPanel.module.css';
 import {
   ArrowUpLeft,
   ArrowUpRight,
@@ -9,15 +10,12 @@ import {
   LoaderCircle,
   ShieldCheck,
   Shirt,
-  Trophy,
   X,
 } from 'lucide-react';
-import { COLORS, REWARDS, SKINS, type RewardSkin, type Skin } from '@chaos/shared';
-import { serverUrl, type Identity } from '../../lib/client';
-import { achievementText, type Lang } from '../../lib/i18n';
-import { cast, previewColor } from '../characters';
+import type { Skin } from '@chaos/shared';
+import type { Identity } from '../../lib/client';
+import type { Lang } from '../../lib/i18n';
 import Avatar from '../Avatar';
-import Showcase from '../Showcase';
 import type { Settings } from '../GameBoard';
 import StatsView from './StatsView';
 import type { Connection, Words } from './types';
@@ -91,18 +89,7 @@ export default function ModalDialog({
 }: Props) {
   const Arrow = lang === 'ar' ? ArrowUpLeft : ArrowUpRight;
   const ar = lang === 'ar';
-  const [unlocked, setUnlocked] = useState<RewardSkin[] | null>(null);
-  useEffect(() => {
-    if (modal !== 'wardrobe') return;
-    const controller = new AbortController();
-    setUnlocked(null);
-    fetch(`${serverUrl()}/api/history`, { credentials: 'include', signal: controller.signal })
-      .then(async (res) => {
-        if (res.ok) setUnlocked((await res.json()).unlocked ?? []);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [modal, identity?.id]);
+  const profile = modal === 'wardrobe' || modal === 'account';
   const title = {
     create: t.play,
     join: t.join,
@@ -122,7 +109,7 @@ export default function ModalDialog({
     <dialog
       ref={dialog}
       className={`fixed inset-0 m-auto h-fit max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-gradient-to-br from-[#212532] to-[#151822] text-ink p-5 sm:p-7 shadow-[inset_0_1px_0_#ffffff1c,0_32px_96px_#000000b3] ${
-        modal==='wardrobe'?'w-[min(680px,calc(100vw-24px))]':modal === 'stats'
+        profile ? panel.shell : modal === 'stats'
           ? 'w-[min(520px,calc(100vw-30px))]'
           : 'w-[min(450px,calc(100vw-30px))]'
       }`}
@@ -135,10 +122,17 @@ export default function ModalDialog({
         if (e.target === e.currentTarget) setModal(null);
       }}
     >
-      <div className="flex items-center justify-between">
-        <span className="section-kicker font-mono text-[10px] font-semibold tracking-widest text-muted" dir="ltr">
-          CHAOS ROOM / {modal.toUpperCase()}
-        </span>
+      <div className={profile ? panel.header : 'flex items-center justify-between'}>
+        {profile ? (
+          <h2 id="modal-title">
+            {modal === 'wardrobe' ? <Shirt/> : <CircleUserRound/>}
+            <span>{title}<b className="text-lime">.</b></span>
+          </h2>
+        ) : (
+          <span className="section-kicker font-mono text-[10px] font-semibold tracking-widest text-muted" dir="ltr">
+            CHAOS ROOM / {modal.toUpperCase()}
+          </span>
+        )}
         <button
           className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-muted hover:bg-white/10 hover:text-ink transition"
           aria-label={t.close}
@@ -147,11 +141,11 @@ export default function ModalDialog({
           <X size={20} />
         </button>
       </div>
-
-      <h2 id="modal-title" className="text-[26px] sm:text-[29px] font-bold mt-2 mb-5">
-        {title}
-        <span className="text-lime">.</span>
-      </h2>
+      {!profile && (
+        <h2 id="modal-title" className="text-[26px] sm:text-[29px] font-bold mt-2 mb-5">
+          {title}<span className="text-lime">.</span>
+        </h2>
+      )}
 
       {modal === 'leave' && (
         <>
@@ -257,83 +251,8 @@ export default function ModalDialog({
         </div>
       )}
 
-      {modal === 'wardrobe' && (
-        <>
-          <Showcase kind="wardrobe" actors={[{id:'preview',color,skin}]} ar={ar}>
-            <Avatar skin={skin} color={COLORS[color]} size={150}/>
-          </Showcase>
-          <p className="text-xs leading-relaxed text-muted mb-4">
-            {ar?'اسحب عشان تلف الشخصية. اكسب إنجازات عشان تفتح شخصيات إضافية.':'Drag to rotate. Earn achievements to unlock more looks.'}
-          </p>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-            {SKINS.map((s) => {
-              const achievement = achievementText[lang][s as RewardSkin];
-              if (achievement && !unlocked?.includes(s as RewardSkin)) return null;
-              return (
-              <button
-                key={s}
-                className={`flex flex-col items-center rounded-xl border py-2 px-1 transition ${
-                  s === skin
-                    ? 'border-lime bg-[radial-gradient(circle_at_50%_35%,#c6fa6e1a,#0f1219)] shadow-[0_0_20px_#c6fa6e18]'
-                    : 'border-white/12 bg-[#0f1219] hover:border-white/25'
-                }`}
-                onClick={() => void saveSkin(s)}
-                aria-pressed={skin === s}
-
-              >
-                <Avatar skin={s} color={COLORS[previewColor(s)]} size={54} />
-                <strong className="mt-1.5 text-[10px] font-medium text-center">
-                  {achievement?.skin ?? cast[s as keyof typeof cast][lang]}
-                </strong>
-                <span className="mt-1.5 min-h-4 text-[9px] text-lime flex items-center">
-                  {
-                    s === skin ? <Check size={14} /> : achievement ? (ar ? 'اتفتح' : 'Unlocked') : t.free}
-                </span>
-              </button>
-              );
-            })}
-          </div>
-          <button className="btn btn-primary w-full mt-5" onClick={() => setModal(null)}>
-            {t.save}
-            <Check size={17} />
-          </button>
-        </>
-      )}
-
-      {modal === 'account' && (
-        <div className="flex flex-col items-center">
-          <Avatar skin={skin} size={110} />
-          <p className="my-4 text-[13px] leading-relaxed text-[#c3c9d6] text-center">
-            {identity?.user ? `${t.linked}: ${identity.user.name}` : t.noAccount}
-          </p>
-          {!identity?.user &&
-            (identity?.googleEnabled ? (
-              <a
-                className="btn btn-secondary w-full mt-2"
-                href={`${serverUrl()}/auth/google`}
-                onClick={async (e) => {
-                  e.preventDefault();
-                  await saveSkin(skin);
-                  window.location.assign(`${serverUrl()}/auth/google`);
-                }}
-              >
-                <CircleUserRound size={18} />
-                {t.google}
-              </a>
-            ) : (
-              <div className="w-full rounded-xl border border-lime/30 bg-lime/8 p-3.5 text-[11px] leading-relaxed text-[#cfe0b8] text-center">
-                {t.googleUnavailable}
-              </div>
-            ))}
-          <button
-            type="button"
-            className="btn btn-secondary w-full mt-3"
-            onClick={() => setModal('stats')}
-          >
-            <Trophy size={17} />
-            {t.stats}
-          </button>
-        </div>
+      {profile && (
+        <PlayerPanel wardrobe={modal === 'wardrobe'} {...{lang,t,skin,color,identity,name,saveSkin,setModal}}/>
       )}
 
       {modal === 'stats' && <StatsView lang={lang} t={t} />}
