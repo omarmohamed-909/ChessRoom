@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect, useState} from 'react';
 import Showcase from '../Showcase';
 import type { CSSProperties } from 'react';
 import {
@@ -17,7 +17,10 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { COLORS, CONFIG, GAMES, ZONE_DURATION, type GameKind } from '@chaos/shared';
+import {
+  BOT_DIFFICULTIES, COLORS, CONFIG, DEFAULT_BOT_DIFFICULTY, GAMES, ZONE_DURATION,
+  type BotDifficulty, type GameKind,
+} from '@chaos/shared';
 import Avatar from '../Avatar';
 import LobbyChat from './LobbyChat';
 import type { RoomProps } from './types';
@@ -40,6 +43,7 @@ export default function LobbyScreen({
   const connected = state.players.filter((p) => p.connected).length;
   const allReady = !state.players.some((p) => p.connected && !p.ready);
   const ar = lang === 'ar';
+  const [difficulty, setDifficulty] = useState<BotDifficulty>(DEFAULT_BOT_DIFFICULTY);
   const readyCount = state.players.filter((p) => p.connected && p.ready).length;
   const playlist = state.playlist?.length ? state.playlist : GAMES;
   const first=playlist[0];
@@ -149,6 +153,23 @@ export default function LobbyScreen({
           <Showcase kind="lobby" actors={state.players} ar={ar}>
             {state.players.map(p=><Avatar key={p.id} skin={p.skin} color={COLORS[p.color]} size={90}/>)}
           </Showcase>
+          {isHost && !state.training && state.players.length < CONFIG.maxPlayers && (
+            <div role="group" aria-label={t.newBotDifficulty}
+              className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#d8c7ff]">
+                <Bot size={16} /> {t.newBotDifficulty}
+              </span>
+              <div className="grid grid-cols-3 rounded-xl border border-white/10 bg-[#0e1118] p-1 w-full sm:w-auto">
+                {BOT_DIFFICULTIES.map((level) => (
+                  <button key={level} type="button" aria-pressed={difficulty === level}
+                    onClick={() => setDifficulty(level)}
+                    className="min-h-9 rounded-lg px-4 text-xs font-bold text-muted transition hover:text-white aria-pressed:bg-[#d8c7ff] aria-pressed:text-[#19112b]">
+                    {t[level]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 py-3">
             {Array.from({ length: 6 }, (_, i) => {
               const p = state.players[i];
@@ -183,7 +204,22 @@ export default function LobbyScreen({
                         )}
                       </strong>
                       <span className="mt-1.5 inline-flex items-center gap-1 text-[10px] text-muted">
-                        {p.id === state.hostId ? (
+                        {p.bot ? (
+                          isHost && !state.training ? (
+                            <select
+                              aria-label={`${t.botDifficulty} ${p.name}`}
+                              className="rounded-lg border border-white/15 bg-[#151822] px-2 py-1.5 text-xs font-semibold text-[#d8c7ff] cursor-pointer hover:border-purple/60"
+                              value={p.botDifficulty ?? DEFAULT_BOT_DIFFICULTY}
+                              onChange={(event) => void command({
+                                type: 'setBotDifficulty', playerId: p.id, difficulty: event.target.value,
+                              })}
+                            >
+                              {BOT_DIFFICULTIES.map((level) => (
+                                <option key={level} value={level}>{t[level]}</option>
+                              ))}
+                            </select>
+                          ) : t[p.botDifficulty ?? DEFAULT_BOT_DIFFICULTY]
+                        ) : p.id === state.hostId ? (
                           <>
                             <Crown size={12} className="text-[#ffd16a]" />
                             {t.host}
@@ -217,7 +253,7 @@ export default function LobbyScreen({
                         <button
                           type="button"
                           className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-full border border-purple/35 bg-purple/15 px-2.5 py-1 text-[10px] font-semibold text-[#d8c7ff] hover:bg-purple/25 hover:border-purple/60 hover:text-white transition"
-                          onClick={() => void command({ type: 'addBot', lang })}
+                          onClick={() => void command({ type: 'addBot', lang, difficulty })}
                         >
                           <Bot size={13} />
                           {t.addBot}

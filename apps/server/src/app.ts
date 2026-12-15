@@ -511,7 +511,14 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
           x.disconnectedAt === null ||
           now - x.disconnectedAt < CONFIG.reconnectMs,
       );
-      addBotToRoom(room, now, c.lang);
+      addBotToRoom(room, now, c.lang, c.difficulty);
+    }
+    if (c.type === 'setBotDifficulty') {
+      if (room.hostId !== id) throw new Error('HOST_ONLY');
+      if (room.phase !== 'lobby' || room.training) throw new Error('MATCH_ACTIVE');
+      const bot = room.players.find((p) => p.bot && p.id === c.playerId);
+      if (!bot) throw new Error('PLAYER_NOT_FOUND');
+      bot.botDifficulty = c.difficulty;
     }
     if (c.type === 'kick') {
       if (room.hostId !== id) throw new Error('HOST_ONLY');

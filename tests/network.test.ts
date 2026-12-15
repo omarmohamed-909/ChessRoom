@@ -248,11 +248,20 @@ describe('real Socket.IO sessions', () => {
     const room = server.rooms.get(code)!;
     const bot = room.players.find((p) => p.bot)!;
     expect(bot).toBeDefined();
+    expect(bot.botDifficulty).toBe('medium');
+    const change = { type: 'setBotDifficulty', playerId: bot.id, difficulty: 'easy' };
+    expect((await command(other.socket, change)).error).toBe('HOST_ONLY');
+    expect((await command(host.socket, { ...change, playerId: room.hostId })).error).toBe('PLAYER_NOT_FOUND');
+    expect((await command(host.socket, { ...change, difficulty: 'unfair' })).error).toBe('INVALID_COMMAND');
+    expect((await command(host.socket, change)).ok).toBe(true);
+    expect(bot.botDifficulty).toBe('easy');
     expect((await command(host.socket, { type: 'kick', playerId: bot.id })).ok).toBe(true);
     expect(room.players.some((p) => p.bot)).toBe(false);
     expect((await command(other.socket, { type: 'leave' })).ok).toBe(true);
     expect(server.rooms.has(code)).toBe(true);
-    expect((await command(host.socket, { type: 'addBot', lang: 'en' })).ok).toBe(true);
+    expect((await command(host.socket, { type: 'addBot', lang: 'en', difficulty: 'hard' })).ok).toBe(true);
+    const hardBot = room.players.find((p) => p.bot)!;
+    expect(hardBot.botDifficulty).toBe('hard');
     expect(
       (await command(host.socket, { type: 'playlist', playlist: [] })).error,
     ).toBe('INVALID_COMMAND');
@@ -263,6 +272,8 @@ describe('real Socket.IO sessions', () => {
     expect((await command(host.socket, { type: 'start' })).ok).toBe(true);
     expect(room.phase).toBe('vote');
     expect(room.game).toBe('doors');
+    expect((await command(host.socket, { ...change, playerId: hardBot.id })).error).toBe('MATCH_ACTIVE');
+    expect(hardBot.botDifficulty).toBe('hard');
     expect(
       (await command(host.socket, { type: 'playlist', playlist: ['tiles'] })).error,
     ).toBe('MATCH_ACTIVE');

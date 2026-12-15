@@ -8,6 +8,7 @@ A browser party game for 2–6 friends. Move to vote on the next rule. Players o
 
 - **Playing solo?** Pick an arena card to practice one game, or choose **Try solo** (جرّب لوحدك) for all four.
 - **Playing with friends?** Choose **Create a room** (افتح أوضة), share the invite link and have everyone mark themselves ready. The host starts the match.
+- **Want a bot opponent?** In the lobby, choose Easy, Medium (default) or Hard, then select **Add bot** (ضيف بوت). The host can change each bot’s level under its name before starting.
 
 Select **EN** in the header for English. Rooms and scores in the demo are temporary.
 

@@ -424,6 +424,77 @@ describe('rounds, scoring and reconnects', () => {
 });
 
 describe('AI bots', () => {
+  it('mixes levels in one room and gives slower bots more time to react', () => {
+    const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
+    r.players[0].ready = true;
+    const easy = addBotToRoom(r, NOW, 'ar', 'easy');
+    const medium = addBotToRoom(r, NOW);
+    const hard = addBotToRoom(r, NOW, 'en', 'hard');
+    r.playlist = ['zone'];
+    startMatch(r, NOW);
+    closeVote(r, r.endsAt);
+    const start = r.endsAt;
+    beginRound(r, start);
+    expect(snapshot(r, start).players.map((p) => p.botDifficulty))
+      .toEqual([undefined, 'easy', 'medium', 'hard']);
+    for (const bot of [easy, medium, hard]) Object.assign(bot, { x: 2, y: 2 });
+    const speed = (p: typeof easy) => Math.hypot(p.input.x, p.input.y);
+    step(r, start + 300, 1 / 30);
+    expect(speed(hard)).toBeCloseTo(1);
+    expect(speed(medium)).toBe(0);
+    step(r, start + 600, 1 / 30);
+    expect(speed(medium)).toBeGreaterThan(0);
+    expect(speed(easy)).toBe(0);
+    step(r, start + 1000, 1 / 30);
+    expect(speed(easy)).toBeGreaterThan(0);
+    expect(speed(easy)).toBeLessThan(speed(medium));
+    expect(speed(medium)).toBeLessThan(speed(hard));
+    step(r, start + 1100, 1 / 30);
+    expect(easy.inputAt).toBe(start + 1000);
+    expect(hard.inputAt).toBe(start + 1100);
+  });
+
+  it('ignores tile fall times before a warning is visible', () => {
+    const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
+    r.players[0].ready = true;
+    const bot = addBotToRoom(r, NOW, 'en', 'hard');
+    startMatch(r, NOW);
+    closeVote(r, r.endsAt);
+    const start = r.endsAt;
+    beginRound(r, start);
+    const now = start + 1000;
+    const decide = (safeX: number) => {
+      Object.assign(bot, { x: 6, y: 3.5, inputAt: 0 });
+      for (const tile of r.tiles) {
+        tile.fallsAt = now + (tile.x === safeX ? 9000 : CONFIG.tileWarningMs + 1);
+      }
+      step(r, now, 1 / 30);
+      return bot.input.x;
+    };
+    expect(decide(5)).toBe(decide(6));
+  });
+
+  it.each([0, 1] as const)('recovers from wrong doors under rule %i', (rule) => {
+    const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
+    r.players[0].ready = true;
+    const bot = addBotToRoom(r, NOW, 'en', 'easy');
+    r.playlist = ['doors'];
+    startMatch(r, NOW);
+    r.seed = 6; // The easy bot misremembers the first two doors for this layout.
+    closeVote(r, r.endsAt);
+    r.vote!.selected = rule;
+    const start = r.endsAt;
+    beginRound(r, start);
+    const mistakes = new Set<number>();
+    for (let t = start; t < start + CONFIG.roundMs && !bot.finishedAt; t += 50) {
+      step(r, t, 0.05);
+      if (bot.feedback?.kind === 'wrongDoor') mistakes.add(bot.feedback.at);
+    }
+    expect(mistakes.size).toBeGreaterThan(0);
+    expect(mistakes.size).toBeLessThanOrEqual(3);
+    expect(bot.doorStage).toBe(3);
+  });
+
   it('fills up to six slots with ready bots and starts with one human host', () => {
     const r = createRoom('BOT234', 'host', 'عمر', 'sprout', NOW);
     r.players[0].ready = true;

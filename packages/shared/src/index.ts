@@ -40,6 +40,9 @@ export type RewardSkin = keyof typeof REWARDS;
 export type LeaderboardEntry = { name: string; wins: number; points: number; matches: number; you: boolean };
 export const GAMES = ['tiles', 'batteries', 'doors', 'zone'] as const;
 export type GameKind = (typeof GAMES)[number];
+export const BOT_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export type BotDifficulty = (typeof BOT_DIFFICULTIES)[number];
+export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'medium';
 export const ZONE_DURATION = 30000;
 export const ZONE_GRACE = 1200;
 
@@ -63,6 +66,7 @@ export type Player = Point & {
   color: number;
   skin: Skin;
   bot?: boolean;
+  botDifficulty?: BotDifficulty;
   ready: boolean;
   connected: boolean;
   joinedAt: number;
@@ -256,6 +260,13 @@ export const commandSchema = z.discriminatedUnion('type', [
     type: z.literal('addBot'),
     id: z.string().uuid(),
     lang: z.enum(['ar', 'en']).default('ar'),
+    difficulty: z.enum(BOT_DIFFICULTIES).default(DEFAULT_BOT_DIFFICULTY),
+  }),
+  z.object({
+    type: z.literal('setBotDifficulty'),
+    id: z.string().uuid(),
+    playerId: z.string().uuid(),
+    difficulty: z.enum(BOT_DIFFICULTIES),
   }),
   z.object({
     type: z.literal('playlist'),
