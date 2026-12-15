@@ -54,6 +54,8 @@ To configure services, copy each app's `.env.example` to `.env` (server) or `.en
 ## What works
 
 - Arabic/English home, nickname entry, private room invite, lobby, readiness, host controls, 2–6 players, and solo practice.
+- **Quick match** (ماتش سريع) joins an open public lobby or creates one if none is available. Use **Quick chat** in the lobby to send preset messages and emoji.
+- **Your stats** (إحصائياتك) shows match history and the server leaderboard. Only completed matches with at least two human players and no bots count toward the leaderboard. Solo practice is excluded.
 - Three.js arenas from voting through reveal and play, on-demand Phaser Canvas fallback, eight-direction movement, keyboard and multitouch controls, local prediction, reconciliation, and remote interpolation.
 - Eight-second positional voting, neutral abstention zone, seeded tie resolution, a normal dash and one minority bonus.
 - Falling tiles, battery pickup/deposit/traps, three-stage symbol doors, and a shrinking safe zone, followed by competition-rank scoring and rematch.
@@ -62,7 +64,7 @@ To configure services, copy each app's `.env.example` to `.env` (server) or `.en
 - MongoDB result upserts and optional Google account linking with state, PKCE, nonce, signature and audience checks. OAuth needs real credentials to run.
 - Admin page at `/admin`, authenticated server metrics, match admission pause and room cancellation.
 
-Purchasing is deliberately disabled. All preview skins are free and do not change hitboxes. No payment provider, purchase endpoint, currency, public matchmaking, chat, or rankings are enabled.
+Six characters are free from the start. Achievements unlock additional cosmetics. All characters share the same hitbox. Purchases, payments and in-game currency are disabled.
 
 ## Commands
 
