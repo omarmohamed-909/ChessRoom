@@ -527,6 +527,11 @@ test('branding assets, room preview metadata, privacy and terms pages', async ({
   await expect(page.getByRole('heading', { name: /Privacy Policy/ })).toBeVisible();
   await page.getByRole('link', { name: 'Terms of Use' }).click();
   await expect(page.getByRole('heading', { name: /Terms of Use/ })).toBeVisible();
+  const licenses = page.locator('a[href="#licenses"]');
+  await licenses.click();
+  await expect(page.locator('#licenses')).toBeInViewport();
+  await expect(licenses).toHaveAttribute('aria-current', 'location');
+  await page.getByRole('link', { name: 'Back to top' }).click();
   await page.getByRole('link', { name: 'Back to game' }).click();
   await expect(page.getByRole('heading', { name: /Chaos is better/ })).toBeVisible();
   await page.getByRole('button', { name: 'Your stats' }).click();

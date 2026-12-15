@@ -1,7 +1,24 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
+import s from './LegalPage.module.css';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, FileText, Globe2, ShieldCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  List,
+  Database,
+  EyeOff,
+  SlidersHorizontal,
+  Gamepad2,
+  Handshake,
+  Shirt,
+  Copyright,
+  FileText,
+  Globe2,
+  ShieldCheck,
+} from 'lucide-react';
 import type { Lang } from '../lib/i18n';
 
 type Section = { title: string; items: string[] };
@@ -28,25 +45,27 @@ const content: Record<
         'صمّمنا CHAOS ROOM (أوضة الفوضى) عشان تلعب مع صحابك بسرعة ومن غير تعقيد. تقدر تلعب كل الألعاب كضيف من غير إنشاء حساب، وبنحتفظ بس بالبيانات الضرورية لتشغيل الغرف وحفظ نتائج الماتشات.',
       sections: [
         {
-          title: '١. البيانات اللي بنجمعها ونحفظها',
+          title: 'البيانات اللي بنجمعها ونحفظها',
           items: [
             'جلسة الضيف (Guest Cookie): ملف تعريف ارتباط محمي (HttpOnly موقّع) بيحتوي على معرّف عشوائي مجهول (UUID) فقط ولمدة ٣٠ يوم عشان تقدر ترجع لنفس الجلسة لو الاتصال قطع.',
             'تفضيلات المتصفح المحلية (localStorage): اللغة المختارة، اسمك المستعار في الأوضة، مظهر شخصيتك المجاني، وإعدادات الصوت وتقليل الحركة، وبتتحفظ على جهازك إنت بس.',
-            'نتائج الماتشات: كود الأوضة، معرّف الماتش، القواعد المختارة، أسماء اللاعبين في الماتش، والنقاط النهائية لمنع تكرار التسجيل وعرض ملخص النتيجة.',
+            'نتائج الماتشات: كود الأوضة، معرّف الماتش، القواعد المختارة، معرّفات اللاعبين وأسماؤهم وشخصياتهم، والنقاط النهائية لمنع تكرار التسجيل وعرض ملخص النتيجة.',
+            'شات اللوبي: أعضاء الأوضة بيشوفوا آخر ١٢ رسالة جاهزة واسم كل لاعب بعت رسالة. السيرفر بيمسح الرسائل لما يبدأ الماتش.',
+            'لوحة المتصدرين: في الماتشات من غير بوتات، لو وصلت لأول ١٠ على السيرفر، بيظهر اسمك المستعار وشخصيتك من آخر ماتش محسوب وعدد مرات الفوز ومجموع نقاطك.',
             'بلاغات الأعطال الاختيارية: نص الرسالة اللي بتبعتها بنفسك من نافذة المساعدة مع معرّف الجلسة ومعرّف الماتش الحالي (إن وجد) لمساعدتنا في إصلاح المشاكل.',
             'ربط حساب Google الاختياري (عند تفعيله): عند اختيارك ربط حساب Google عبر OIDC، بنستلم المعرّف الفريد للحساب (sub) والاسم والبريد الإلكتروني لحفظ مظهر شخصيتك المختار عبر أجهزتك فقط.',
           ],
         },
         {
-          title: '٢. حاجات مش بنجمعها أبداً',
+          title: 'حاجات مش بنجمعها أبداً',
           items: [
-            'مفيش شات كتابي أو تسجيل صوتي أو وصول للكاميرا أو الميكروفون.',
+            'مفيش رسائل حرة في شات اللوبي، ولا تسجيل صوتي أو وصول للكاميرا أو الميكروفون.',
             'مفيش إعلانات موجهة أو سكربتات تتبع إعلانية من أطراف خارجية.',
             'مفيش بيانات دفع أو بطاقات بنكية — كل مظاهر الشخصيات الحالية مجانية بالكامل والشراء غير مفعّل.',
           ],
         },
         {
-          title: '٣. التحكم في بياناتك وحذفها',
+          title: 'التحكم في بياناتك وحذفها',
           items: [
             'تقدر تمسح بيانات جهازك في أي وقت بمسح بيانات الموقع (Site Data / Cookies) من المتصفح.',
             'الغرف النشطة بتعيش في ذاكرة السيرفر المؤقتة وقت اللعب بس ومش بتتحفظ بعد انتهاء الجلسة إلا ملخص النتيجة النهائية.',
@@ -63,14 +82,14 @@ const content: Record<
         'باستخدامك للعبة CHAOS ROOM (أوضة الفوضى)، فإنت موافق على الشروط البسيطة دي لضمان تجربة لعب ممتعة وآمنة ليك ولصحابك.',
       sections: [
         {
-          title: '١. طبيعة الخدمة (نسخة تجريبية Beta)',
+          title: 'طبيعة الخدمة (نسخة تجريبية Beta)',
           items: [
-            'اللعبة مخصصة للعب الجماعي في غرف خاصة بالدعوة (٢–٦ لاعبين) أو التدريب الفردي عبر المتصفح.',
+            'اللعبة مخصصة للعب الجماعي في غرف خاصة بالدعوة أو ماتش سريع مع لاعبين تانيين (٢–٦ لاعبين)، وكمان للتدريب الفردي عبر المتصفح.',
             'الخدمة مقدمة «كما هي» في مرحلة Beta 0.2؛ الغرف المباشرة تعمل في ذاكرة السيرفر، وبالتالي قد تتوقف الماتشات الجارية أثناء فترات الصيانة أو إعادة تشغيل السيرفر.',
           ],
         },
         {
-          title: '٢. قواعد السلوك واللعب النظيف',
+          title: 'قواعد السلوك واللعب النظيف',
           items: [
             'اختار اسم مستعار لائق ومحترم (من ١ إلى ١٨ حرف) وماتنتحلش صفة غيرك.',
             'ممنوع استخدام بوتات آلية أو استغلال ثغرات أو محاولة تعطيل السيرفر أو التحايل على حدود الطلبات (Rate Limits).',
@@ -78,14 +97,14 @@ const content: Record<
           ],
         },
         {
-          title: '٣. المظاهر والعناصر التجميلية',
+          title: 'المظاهر والعناصر التجميلية',
           items: [
             'كل مظاهر الشخصيات المتاحة حالياً هي مظاهر تجريبية مجانية بالكامل ولا تمنح أي ميزة تنافسية في السرعة أو التصادم (Hitbox).',
             'لا توجد أي عمليات شراء بأموال حقيقية أو عملات افتراضية في هذا الإصدار.',
           ],
         },
         {
-          title: '٤. الملكية الفكرية والتراخيص مفتوحة المصدر',
+          title: 'الملكية الفكرية والتراخيص مفتوحة المصدر',
           items: [
             'الرسومات المتجهة للشخصيات والساحات والمؤثرات الصوتية المولّدة مصممة خصيصاً للمشروع، والكود المصدري متاح وفق رخصة المستودع (MIT License).',
             'الخطوط المدمجة محلياً (Cairo و Space Grotesk) مرخصة بموجب SIL Open Font License 1.1 وموجودة في المسار /licenses/، وأيقونات الواجهة من مكتبة lucide-react بموجب رخصة ISC.',
@@ -100,31 +119,33 @@ const content: Record<
       title: 'Privacy Policy',
       updated: 'Last updated: Beta 0.2',
       intro:
-        'CHAOS ROOM is built so you and your friends can jump into a private match in seconds. Every game is playable as a guest without signing up, and we only store the minimum data required to run rooms and save match summaries.',
+        'CHAOS ROOM is built so you and your friends can jump into a match in seconds. Every game is playable as a guest without signing up, and we only store the minimum data required to run rooms and save match summaries.',
       sections: [
         {
-          title: '1. Information we collect and store',
+          title: 'Information we collect and store',
           items: [
             'Guest session cookie: A signed HttpOnly cookie storing only a random anonymous player UUID for 30 days so your browser can reconnect if your network drops.',
             'Local browser preferences (localStorage): Your chosen language, room nickname, free character skin, and audio/motion/reaction toggles, stored locally on your device.',
-            'Match results: Room code, match ID, voted round rules, player nicknames, and final scores persisted to prevent duplicate writes and generate result cards.',
+            'Match results: Room code, match ID, voted round rules, player IDs, nicknames, characters and final scores persisted to prevent duplicate writes and generate result cards.',
+            'Lobby chat: Room members can see the last 12 preset messages and the nicknames of their senders. The server clears these messages when the match starts.',
+            'Server leaderboard: The top 10 players in matches without bots are shown with their latest qualifying nickname and character, win count and total points.',
             'Optional issue reports: When you voluntarily submit a report in the Help dialog, we store your message alongside your session UUID and current match ID (if any) to diagnose bugs.',
             'Optional Google account linking (when enabled): If you choose to link Google via OIDC, we store your Google subject ID, display name, and email solely to sync your chosen character skin across devices.',
           ],
         },
         {
-          title: '2. What we never collect',
+          title: 'What we never collect',
           items: [
-            'No text chat, voice chat, camera access, or microphone recording.',
+            'No free-form lobby messages, voice chat, camera access, or microphone recording.',
             'No third-party advertising trackers or behavioral profiling scripts.',
             'No payment or billing details — all preview skins are completely free and purchases are disabled.',
           ],
         },
         {
-          title: '3. Data retention and your choices',
+          title: 'Data retention and your choices',
           items: [
             'You can clear local preferences and your guest cookie at any time through your browser site settings.',
-            'Live game rooms exist only in server process memory while active; only final match summaries and voluntary issue reports are persisted.',
+            'Live game rooms exist only in server process memory while active. Saved match results are separate from live rooms.',
             'If you linked a Google account or submitted feedback and want your stored records removed, contact the deployment operator or open a request on the project repository.',
           ],
         },
@@ -138,14 +159,14 @@ const content: Record<
         'By accessing or playing CHAOS ROOM, you agree to these straightforward rules designed to keep matches fair, safe, and fun for everyone.',
       sections: [
         {
-          title: '1. Beta service scope',
+          title: 'Beta service scope',
           items: [
-            'CHAOS ROOM provides invite-only multiplayer browser party rooms (2–6 players) and solo practice.',
+            'CHAOS ROOM offers private rooms by invitation, public Quick matches (2–6 players) and solo practice in the browser.',
             'The service is provided “as is” during Beta 0.2. Because live rooms run in server memory, active matches may be interrupted during maintenance windows, restarts, or network outages.',
           ],
         },
         {
-          title: '2. Fair play and acceptable conduct',
+          title: 'Fair play and acceptable conduct',
           items: [
             'Pick respectful nicknames (1–18 characters) and do not impersonate others.',
             'Do not automate bots against hosted servers, exploit protocol bugs, evade rate limits, or disrupt rooms.',
@@ -153,14 +174,14 @@ const content: Record<
           ],
         },
         {
-          title: '3. Cosmetics and disabled purchases',
+          title: 'Cosmetics and disabled purchases',
           items: [
             'All character skins are free preview cosmetics and never alter movement speed or collision hitboxes.',
             'No real-money purchases, virtual currencies, or paid entitlements are enabled in this release.',
           ],
         },
         {
-          title: '4. Intellectual property and open-source notices',
+          title: 'Intellectual property and open-source notices',
           items: [
             'Procedural character vectors, arenas, and synthesized audio were authored for CHAOS ROOM, and repository source code is licensed under the MIT License.',
             'Bundled fonts (Cairo and Space Grotesk) ship under the SIL Open Font License 1.1 (/licenses/), and UI icons use lucide-react under the ISC License.',
@@ -168,6 +189,14 @@ const content: Record<
         },
       ],
     },
+  },
+};
+
+const chapters = {
+  privacy: { ids: ['data', 'exclusions', 'choices'], icons: [Database, EyeOff, SlidersHorizontal] },
+  terms: {
+    ids: ['service', 'fair-play', 'cosmetics', 'licenses'],
+    icons: [Gamepad2, Handshake, Shirt, Copyright],
   },
 };
 
@@ -183,17 +212,51 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    try {
-      localStorage.setItem('chaos.lang', lang);
-    } catch {}
   }, [lang]);
+
+  function switchLanguage() {
+    const next = lang === 'ar' ? 'en' : 'ar';
+    setLang(next);
+    try {
+      localStorage.setItem('chaos.lang', next);
+    } catch {}
+  }
 
   const ar = lang === 'ar';
   const copy = content[lang][kind];
+  const { ids, icons } = chapters[kind];
+  const [active, setActive] = useState(0);
+  const number = new Intl.NumberFormat(ar ? 'ar-EG' : 'en', { minimumIntegerDigits: 2 });
+  useEffect(() => {
+    const sections = ids.map((id) => document.getElementById(id)!);
+    function sync() {
+      const bottom =
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      // The last two anchors may share the same scroll position on tall screens.
+      const target = ids.indexOf(window.location.hash.slice(1));
+      if (bottom && target >= 0 && sections[target].getBoundingClientRect().top >= 0) {
+        setActive(target);
+        return;
+      }
+      const next = sections.findIndex(
+        (node) => node.getBoundingClientRect().top > window.innerHeight * 0.33,
+      );
+      setActive(bottom || next === -1 ? sections.length - 1 : Math.max(0, next - 1));
+    }
+    sync();
+    window.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('resize', sync);
+    window.addEventListener('hashchange', sync);
+    return () => {
+      window.removeEventListener('scroll', sync);
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('hashchange', sync);
+    };
+  }, [ids, lang]);
   const BackArrow = ar ? ArrowRight : ArrowLeft;
 
   return (
-    <div className="min-h-screen max-w-[1600px] mx-auto px-[5%] sm:px-[5.4%] overflow-x-clip">
+    <div id="top" className={s.page} data-kind={kind}>
       <header className="h-[72px] sm:h-[clamp(74px,6.3vw,92px)] flex items-center justify-between gap-4 border-b border-white/10">
         <Link
           href="/"
@@ -218,7 +281,7 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
         <div className="flex items-center gap-2.5 sm:gap-3">
           <button
             className="inline-flex items-center justify-center gap-1.5 h-[34px] px-2.5 rounded-lg border border-white/15 bg-white/5 text-xs text-[#cfd4e0] hover:bg-white/10 hover:text-white transition"
-            onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
+            onClick={switchLanguage}
             aria-label="Switch language"
           >
             <Globe2 size={17} />
@@ -231,66 +294,109 @@ export default function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
         </div>
       </header>
 
-      <main className="max-w-[860px] mx-auto py-8 sm:py-14 min-h-[calc(100vh-190px)]">
-        <div>
-          <span className="section-kicker block font-mono text-[10px] font-semibold tracking-widest text-muted" dir="ltr">
-            {copy.kicker}
-          </span>
-          <h1 className="mt-2.5 text-[32px] sm:text-[48px] font-extrabold tracking-tight">
-            {copy.title}
-            <span className="text-lime">.</span>
-          </h1>
-          <p className="mt-2 text-xs text-muted">{copy.updated}</p>
-
-          <div className="flex flex-wrap gap-2.5 mt-6" role="navigation" aria-label="Legal pages">
-            <Link
-              href="/privacy"
-              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition ${
-                kind === 'privacy'
-                  ? 'border-lime/55 bg-lime/15 text-lime'
-                  : 'border-white/12 bg-white/5 text-[#c2c6d2] hover:bg-white/10 hover:text-ink'
-              }`}
-              aria-current={kind === 'privacy' ? 'page' : undefined}
-            >
-              <ShieldCheck size={16} />
-              {ar ? 'سياسة الخصوصية' : 'Privacy Policy'}
-            </Link>
-            <Link
-              href="/terms"
-              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition ${
-                kind === 'terms'
-                  ? 'border-lime/55 bg-lime/15 text-lime'
-                  : 'border-white/12 bg-white/5 text-[#c2c6d2] hover:bg-white/10 hover:text-ink'
-              }`}
-              aria-current={kind === 'terms' ? 'page' : undefined}
-            >
-              <FileText size={16} />
-              {ar ? 'شروط الاستخدام' : 'Terms of Use'}
-            </Link>
+      <main>
+        <section className={s.hero}>
+          <div className={s.title}>
+            <small dir="ltr">{copy.kicker}</small>
+            <h1>
+              {copy.title}
+              <span>.</span>
+            </h1>
+            <div className={s.version}>{copy.updated}</div>
+          </div>
+          <p>{copy.intro}</p>
+          <div className={s.visual} aria-hidden="true">
+            <i />
+            <i />
+            <Image
+              src={`/${kind}.webp`}
+              alt=""
+              width={270}
+              height={270}
+              unoptimized
+              loading="eager"
+            />
+          </div>
+        </section>
+        <div className={s.layout}>
+          <aside>
+            <nav className={s.pages} aria-label={ar ? 'الخصوصية والشروط' : 'Legal pages'}>
+              {(['privacy', 'terms'] as const).map((page) => {
+                const Icon = page === 'privacy' ? ShieldCheck : FileText;
+                return (
+                  <Link
+                    key={page}
+                    href={'/' + page}
+                    aria-current={kind === page ? 'page' : undefined}
+                  >
+                    <Icon size={17} />
+                    {content[lang][page].title}
+                  </Link>
+                );
+              })}
+            </nav>
+            <nav className={s.index} aria-label={ar ? 'فهرس الصفحة' : 'On this page'}>
+              <strong>
+                <List size={17} />
+                {ar ? 'في الصفحة دي' : 'On this page'}
+              </strong>
+              {copy.sections.map((section, i) => (
+                <a
+                  key={ids[i]}
+                  href={'#' + ids[i]}
+                  aria-current={active === i ? 'location' : undefined}
+                >
+                  <b>{number.format(i + 1)}</b>
+                  {section.title}
+                </a>
+              ))}
+            </nav>
+          </aside>
+          <div className={s.sections}>
+            {copy.sections.map((section, i) => {
+              const Icon = icons[i];
+              return (
+                <section key={ids[i]} id={ids[i]} tabIndex={-1}>
+                  <h2>
+                    <span>
+                      <Icon size={22} />
+                    </span>
+                    {section.title}
+                    <small dir="ltr">{number.format(i + 1)}</small>
+                  </h2>
+                  <ul>
+                    {section.items.map((item, j) => {
+                      const split = item.indexOf(': ');
+                      return (
+                        <li key={j}>
+                          {split > 0 && split < 60 ? (
+                            <>
+                              <strong>{item.slice(0, split)}</strong>
+                              {item.slice(split + 2)}
+                            </>
+                          ) : (
+                            item
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })}
+            <a className={s.up} href="#top">
+              <ArrowUp size={16} />
+              {ar ? 'ارجع لفوق' : 'Back to top'}
+            </a>
           </div>
         </div>
-
-        <p className="mt-7 text-sm leading-[1.9] text-[#cfd3df]">{copy.intro}</p>
-
-        <div className="flex flex-col gap-4 mt-6">
-          {copy.sections.map((section, idx) => (
-            <section className="glass-panel rounded-2xl p-5 sm:p-6" key={idx}>
-              <h2 className="text-lg font-bold text-lime mb-3.5">{section.title}</h2>
-              <ul className="list-disc ps-5 flex flex-col gap-2.5">
-                {section.items.map((item, j) => (
-                  <li key={j} className="text-[13px] leading-[1.85] text-[#c5c9d6]">
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
       </main>
-
       <footer className="flex flex-wrap items-center justify-between gap-5 py-6 border-t border-white/10 text-[10px] text-muted">
         <span className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
-          <span className="font-display font-extrabold text-[11px] tracking-wider text-[#c5ced8]" dir="ltr">
+          <span
+            className="font-display font-extrabold text-[11px] tracking-wider text-[#c5ced8]"
+            dir="ltr"
+          >
             CHAOS ROOM.
           </span>
           <span>
