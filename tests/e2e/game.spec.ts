@@ -295,7 +295,19 @@ test('two guests finish all four games, save results and rematch', async ({ brow
           if (!document.querySelector('.board-wrap[data-input-ready=true] .touch-dash:enabled')) return null;
           const stick = point('.joystick', 0.8);
           const dash = point('.touch-dash', 0.5);
-          return stick && dash ? { stick, dash } : null;
+          if (!stick || !dash) return null;
+          // Observe the short server-confirmed cooldown even when the compositor
+          // blocks the CDP client until after the text changes back.
+          const board = document.querySelector<HTMLElement>('.board-wrap')!;
+          const observer = new MutationObserver(() => {
+            const label = board.querySelector('.touch-dash[data-confirmed=true] small');
+            if (label && /^[1-4]s$/.test(label.textContent || '')) {
+              board.dataset.observedCooldown = label.textContent!;
+              observer.disconnect();
+            }
+          });
+          observer.observe(board, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-confirmed'] });
+          return { stick, dash };
         },
         undefined,
         { timeout: 5000 },
@@ -307,7 +319,7 @@ test('two guests finish all four games, save results and rematch', async ({ brow
       // UI states before waiting for the compositor to acknowledge the input.
       try {
         await Promise.all([
-          expect(guest.locator('.touch-dash small')).toHaveText(/^[1-4]s$/),
+          expect(guest.locator('.board-wrap')).toHaveAttribute('data-observed-cooldown', /^[1-4]s$/),
           expect(guest.locator('.vote-labels > [data-selected="true"]')).toContainText('B'),
           touch.send('Input.dispatchTouchEvent', {
             type: 'touchStart',

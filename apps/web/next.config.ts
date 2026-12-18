@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 const config: NextConfig = {
+  env: { NEXT_PUBLIC_BETA_GATE: process.env.BETA_INVITE_CODE?.trim() ? '1' : '0' },
   transpilePackages: ['@chaos/shared'],
   devIndicators: false,
   ...(process.env.NEXT_PUBLIC_VERCEL_TRIAL === '1' && { images: { unoptimized: true } }),

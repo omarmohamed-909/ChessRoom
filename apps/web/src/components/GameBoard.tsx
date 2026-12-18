@@ -52,6 +52,7 @@ export default function GameBoard(props: Props) {
     lastTurn = useRef(0),
     dashAim = useRef({ x: 0, y: 0 }),
     lastDash = useRef(-Infinity),
+    [pendingDash, setPendingDash] = useState<{phase: number; at: number} | null>(null),
     [ready, setReady] = useState(false);
   current.current = props;
   const t = words[props.lang],
@@ -64,14 +65,20 @@ export default function GameBoard(props: Props) {
     if (p.state.serverTime < me.dashReadyAt && me.bonus === 0) return;
     const now = performance.now();
     if (now - lastDash.current < CONFIG.dashMs || p.state.serverTime < me.dashUntil) return;
-    lastDash.current = now;
     // Flush the current thumb direction ahead of the dash, even between simulation ticks.
     const aim = sendDirection.current(true);
     if (!aim) return;
+    lastDash.current = now;
+    const pending = { phase: p.state.phaseStartedAt, at: p.state.serverTime };
+    if (!me.bonus) setPendingDash(pending);
     dashAim.current = aim;
     dashSignal.current++;
+    const confirmation = p.onDash();
     if (p.settings.sound) playSfx('dash');
-    await p.onDash();
+    if (!(await confirmation)) {
+      setPendingDash((value) => value === pending ? null : value);
+      if (lastDash.current === now) lastDash.current = -Infinity;
+    }
   }
   const dashAction = useRef(triggerDash);
   dashAction.current = triggerDash;
@@ -843,7 +850,12 @@ export default function GameBoard(props: Props) {
     me.alive &&
     me.finishedAt === null &&
     ['vote', 'playing'].includes(props.state.phase);
-  const dashWait = Math.max(0, Math.ceil(((me?.dashReadyAt ?? 0) - props.state.serverTime) / 1000));
+  // Cover the network round trip, then use the authoritative cooldown.
+  const confirmedAt = me?.dashReadyAt ?? 0;
+  const predicting = pendingDash?.phase === props.state.phaseStartedAt &&
+    confirmedAt <= pendingDash.at && props.state.serverTime < pendingDash.at + 700;
+  const readyAt = predicting ? pendingDash.at + CONFIG.dashCooldown : confirmedAt;
+  const dashWait = Math.max(0, Math.ceil((readyAt - props.state.serverTime) / 1000));
   const dashAvailable = canAct && (dashWait === 0 || me.bonus > 0);
   const stage = me && props.state.doors[me.doorStage];
   const feedback = me?.feedback;
@@ -1056,6 +1068,7 @@ export default function GameBoard(props: Props) {
         <button
           className={`touch-dash ${arenaStyles.dash} absolute bottom-[11%] right-[3.5%] w-[72px] h-[72px] sm:w-[78px] sm:h-[78px] rounded-full pointer-events-auto touch-none flex flex-col items-center justify-center`}
           data-charging={canAct && !dashAvailable}
+          data-confirmed={canAct && !dashAvailable && !predicting}
           disabled={!dashAvailable}
           onPointerDown={(e) => {
             e.preventDefault();
@@ -1079,7 +1092,7 @@ export default function GameBoard(props: Props) {
                   : canAct
                     ? Math.min(
                         100,
-                        (100 * (me.dashReadyAt - props.state.serverTime)) / CONFIG.dashCooldown,
+                        (100 * (readyAt - props.state.serverTime)) / CONFIG.dashCooldown,
                       )
                     : 100
               }

@@ -15,6 +15,7 @@ import MatchScreen from './screens/MatchScreen';
 import ResultsScreen from './screens/ResultsScreen';
 import ModalDialog, { type Modal } from './screens/ModalDialog';
 import InstallGame from './InstallGame';
+import BetaGate from './BetaGate';
 
 
 export default function App() {
@@ -46,6 +47,8 @@ export default function App() {
   const [audioActive, setAudioActive] = useState(false);
   const previousSound = useRef(settings.sound);
   const online = connection.connection === 'online';
+  const checking = process.env.NEXT_PUBLIC_BETA_GATE === '1' && !identity && !connection.locked;
+  const gated = checking || connection.locked;
   const [showNetwork, setShowNetwork] = useState(false);
   const [pendingPractice, setPendingPractice] = useState<GameKind | 'all' | null>(null);
 
@@ -138,7 +141,7 @@ export default function App() {
     if (modal && !dialog.current?.open) dialog.current?.showModal();
     setError('');
     setSent(false);
-  }, [modal]);
+  }, [modal, gated]);
 
   useEffect(() => {
     if (connection.notice) {
@@ -336,6 +339,8 @@ export default function App() {
     }
   }, [remaining, state?.phase, settings.sound]);
 
+  if (gated) return <BetaGate lang={lang} setLang={setLang} checking={checking}
+    offline={connection.connection === 'offline'} retry={connection.retry} />;
   return (
     <div data-landing={!state || undefined} className="app-shell min-h-screen max-w-[1600px] mx-auto px-[5%] sm:px-[5.4%] overflow-x-clip">
       <header className="header h-[72px] sm:h-[clamp(74px,6.3vw,92px)] flex items-center justify-between gap-4 sm:gap-6 border-b border-white/10">

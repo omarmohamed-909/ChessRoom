@@ -33,6 +33,7 @@ export function useConnection() {
     [state, setState] = useState<Snapshot | null>(null),
     [connection, setConnection] = useState<'connecting' | 'online' | 'offline'>('connecting'),
     [notice, setNotice] = useState(''),
+    [locked, setLocked] = useState(false),
     [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let disposed = false;
@@ -45,9 +46,14 @@ export function useConnection() {
           credentials: 'include',
           signal: controller.signal,
         });
+        if (response.status === 403 && (await response.json()).error === 'BETA_REQUIRED') {
+          if (!disposed) setLocked(true);
+          return;
+        }
         if (!response.ok) throw new Error();
         const value = (await response.json()) as Identity;
         if (disposed) return;
+        setLocked(false);
         setIdentity(value);
         const s = io(serverUrl(), {
           ...(process.env.NEXT_PUBLIC_VERCEL_TRIAL === '1' && {
@@ -65,6 +71,12 @@ export function useConnection() {
         s.on('disconnect', () => setConnection('offline'));
         s.on('connect_error', (error) => {
           setConnection('offline');
+          if (error.message === 'BETA_REQUIRED') {
+            s.disconnect();
+            setState(null);
+            setLocked(true);
+            return;
+          }
           if (error.message === 'SESSION_REQUIRED') {
             s.disconnect();
             setState(null);
@@ -117,6 +129,7 @@ export function useConnection() {
     });
   }
   return {
+    locked,
     socket,
     identity,
     state,

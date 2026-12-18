@@ -1,7 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import { createServer } from 'node:http';
-import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { parse, serialize } from 'cookie';
 import { SignJWT, jwtVerify, createRemoteJWKSet } from 'jose';
 import { Server, type Socket } from 'socket.io';
@@ -55,6 +55,10 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     path: '/',
     maxAge: 60 * 60 * 24 * 30,
   };
+  const invite = process.env.BETA_INVITE_CODE?.trim().toUpperCase();
+  if (invite && !/^[A-Z0-9-]{12,64}$/.test(invite)) {
+    throw new Error('BETA_INVITE_CODE must contain 12–64 letters, digits or hyphens');
+  }
   const store = new Store(options.store);
   await store.init();
   const app = express(),
@@ -118,6 +122,39 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
   app.get('/ready', (_, res) =>
     res.status(store.healthy() && !draining ? 200 : 503).json({ ok: store.healthy() && !draining }),
   );
+  // Admission and player identity have separate lifetimes. Rotating the
+  // invitation must never replace a returning player's session cookie.
+  const passName = production ? '__Host-chaos_beta' : 'chaos_beta';
+  const signPass = (nonce: string) =>
+    createHmac('sha256', secret).update(`beta:${invite}:${nonce}`).digest('hex');
+  function admitted(cookies?: string) {
+    if (!invite) return true;
+    const pass = parse(cookies || '')[passName];
+    if (!pass || !/^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(pass)) return false;
+    return timingSafeEqual(Buffer.from(pass.slice(33)), Buffer.from(signPass(pass.slice(0, 32))));
+  }
+  app.use((req, res, next) => {
+    if (admitted(req.headers.cookie) || /^\/api\/admin(?:\/|$)/.test(req.path)) return next();
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method !== 'POST' || req.path !== '/api/session' || typeof req.body?.inviteCode !== 'string') {
+      res.status(403).json({ error: 'BETA_REQUIRED' });
+      return;
+    }
+    if (limited(`invite:${req.ip}`, 10, 60000)) {
+      res.status(429).json({ error: 'RATE_LIMITED' });
+      return;
+    }
+    const submitted = req.body.inviteCode.trim().toUpperCase();
+    if (!invite || !timingSafeEqual(Buffer.from(hash(submitted)), Buffer.from(hash(invite)))) {
+      res.status(403).json({ error: 'INVALID_INVITE' });
+      return;
+    }
+    const nonce = randomBytes(16).toString('hex');
+    res.setHeader('Set-Cookie', serialize(passName, nonce + '.' + signPass(nonce), {
+      ...cookieOptions, maxAge: 400 * 86400,
+    }));
+    res.sendStatus(204);
+  });
   app.post('/api/session', async (req, res) => {
     let s = await session(req.headers.cookie);
     if (!s) {
@@ -304,6 +341,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
   let draining = false;
   let shuttingDown = false;
   io.use(async (socket, next) => {
+    if (!admitted(socket.request.headers.cookie)) return next(new Error('BETA_REQUIRED'));
     const s = await session(socket.request.headers.cookie);
     if (!s) {
       next(new Error('SESSION_REQUIRED'));

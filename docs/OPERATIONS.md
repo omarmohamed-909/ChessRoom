@@ -1,5 +1,13 @@
 # Deployment and operations
 
+## Closed beta invitations
+
+The public demo stays open while `BETA_INVITE_CODE` is unset or empty. For a private session, set this server-side secret in the target environment, keep `SESSION_SECRET` stable and redeploy both web and server. Use a fresh random code of 12–64 ASCII letters, digits or hyphens, for example the output of `node -p "require('node:crypto').randomBytes(12).toString('hex')"`. Never commit it, put it in a link or expose it through a public environment variable. Only the presence of the setting is compiled into the UI.
+
+Share the invite separately from the room link. A signed HttpOnly cookie remembers access per browser profile until the code changes, site data is cleared or the cookie expires (up to 400 days). Guest identity and history use a different cookie. Between sessions, wait for active games to finish, replace the code with a never-used value and redeploy. Reusing a previous code would revalidate old passes. Check that an old browser must enter the new code and retains the same stats. Any alternate public deployment or preview with access to production data must have equivalent protection or be disabled before a private launch.
+
+On a locked server the normal session request returns 403 until a successful JSON POST to `/api/session` with an `inviteCode` field. Keep the returned cookie and retry the normal session request. The public smoke tests below expect the gate to be off.
+
 ## Closed beta connection check
 
 Run `npm run test:beta -- --parallel` on Node 22.18+ for two isolated rooms on a temporary local server. Omit `--parallel` for one room. Add `--six` to verify individual scores with six guests per room instead of two. Only use `npm run test:beta -- --live --parallel` against the current Vercel trial when intentionally creating four real guest sessions and two match results. This is a manual test, outside CI. The live target and WebSocket route are pinned in `scripts/beta-smoke.ts`.
