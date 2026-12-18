@@ -339,9 +339,6 @@
   display: none;
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
-  .match .clock {
-    position: absolute;
-  }
   .reactionToggle {
     display: grid;
     place-items: center;
@@ -376,35 +373,6 @@
   }
   .match :global(.score-panel) {
     overscroll-behavior: contain;
-  }
-  .match :global(.score-row) em {
-    display: none;
-  }
-  .match :global(.score-row)[data-me='true'] bdi {
-    display: none;
-  }
-  .match :global(.score-row)[data-me='true'] small {
-    font-size: 10px;
-  }
-  .match :global(.score-row) {
-    padding-block: 1px;
-  }
-
-  .face {
-    width: 19px;
-  }
-  .match :global(.score-row) {
-    margin-block: 1px;
-  }
-  .clock span {
-    min-width: 0;
-    line-height: 1.1;
-  }
-  .clock strong {
-    flex: none;
-  }
-  .clock strong small {
-    display: none;
   }
   .match :global(.vote-labels) > div {
     font-size: 9px;
@@ -772,5 +740,277 @@
   }
   .match .clock span {
     display: none;
+  }
+}
+
+.dial,
+.phaseLabel,
+.crewIcon {
+  display: none;
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+  .match .clock {
+    position: absolute;
+    height: 72px;
+    border: none;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+    padding: 0;
+    box-shadow: none;
+    isolation: isolate;
+    color: var(--pulse);
+  }
+  .dial {
+    display: block;
+    position: absolute;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 80%, var(--arena-panel), #0f0e20 80%);
+    transform: rotate(-90deg);
+    box-shadow:
+      inset 0 0 0 1px #ffffff1a,
+      0 0 15px color-mix(in srgb, var(--pulse) 14%, transparent);
+    fill: none;
+    stroke-width: 3.5;
+    stroke: #ffffff16;
+  }
+  .dial circle:nth-child(2) {
+    stroke: currentColor;
+    stroke-linecap: round;
+  }
+  .dial circle:last-child {
+    stroke: currentColor;
+    stroke-width: 2;
+    opacity: 0.45;
+  }
+  .match .clock strong {
+    position: relative;
+    font-size: 26px;
+    line-height: 1;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    margin-bottom: 9px;
+    color: #fff;
+    text-shadow: 0 0 12px color-mix(in srgb, var(--pulse) 36%, transparent);
+  }
+  .match .clock[data-urgent='true'] strong {
+    color: var(--pulse);
+  }
+  .match .clock :is(i, span, small) {
+    display: none;
+  }
+  .phaseLabel {
+    position: absolute;
+    display: block;
+    top: 44px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  .match :global(.score-panel) {
+    padding: 3px;
+    border-radius: 14px;
+    border: 1px solid #cfc0ff33;
+    box-shadow:
+      0 5px 14px #07051859,
+      inset 0 1px #ffffff0a;
+    background: linear-gradient(155deg, #2b2443, #161326 55%);
+    scrollbar-color: #776697 transparent;
+    scrollbar-width: thin;
+    width: calc(var(--side) - 6px);
+    right: 3px;
+  }
+  .match :global(.score-panel) h3 {
+    padding: 1px 3px 4px;
+    gap: 3px;
+    color: #e9e1ff;
+    font-size: 11px;
+    line-height: 15px;
+  }
+  .match :global(.score-panel) h3 span:last-child {
+    color: var(--arena-accent);
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .crewIcon {
+    display: block;
+    color: var(--arena-accent);
+  }
+  .match :global(.score-row) {
+    position: relative;
+    gap: 3px;
+    padding: 4px;
+    margin: 2px 0 0;
+    border-radius: 8px;
+    border-inline-start: 2px solid var(--player);
+    background: linear-gradient(
+      105deg,
+      color-mix(in srgb, var(--player) 11%, transparent),
+      #ffffff04
+    );
+    opacity: 1;
+    min-height: 24px;
+  }
+  .match :global(.score-row)[data-me='true'] {
+    background: color-mix(in srgb, var(--player) 13%, #18152a);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--player) 62%, transparent);
+  }
+  .match :global(.score-row)[data-connected='false'] {
+    opacity: 0.66;
+    border-inline-start-style: dashed;
+  }
+  .match :global(.score-row) > b {
+    font: 800 13px/1.1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+    flex: none;
+  }
+  .match .nickname {
+    display: block;
+    font-size: clamp(11px, 1.38vw, 13px);
+    font-weight: 700;
+    line-height: 1.32;
+    color: #f8f6ff;
+  }
+  .nickname bdi {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .match :global(.score-row)[data-me='true'] .nickname {
+    color: var(--player);
+  }
+  .match .nickname small,
+  .match .nickname em,
+  .match .face {
+    display: none;
+  }
+  .match .nickname small {
+    color: var(--player);
+  }
+  @container (min-height: 348px) {
+    .match :global(.score-panel)[data-compact='false'][data-reacting='false'] :global(.score-row) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      padding: 4px 6px;
+      gap: 2px;
+    }
+    .match :global(.score-panel)[data-compact='false'][data-reacting='false'] .face {
+      display: block;
+      width: 26px;
+    }
+    .match :global(.score-panel)[data-compact='false'][data-reacting='false'] :global(.score-row) > b {
+      grid-column: 3;
+      grid-row: 1;
+      font-size: 16px;
+    }
+    .match :global(.score-panel)[data-compact='false'][data-reacting='false'] :global(.score-row) > div:nth-child(2) {
+      grid-column: 1/-1;
+      grid-row: 2;
+    }
+    .match :global(.score-panel)[data-compact='false'][data-reacting='false'] .nickname small {
+      display: block;
+      position: absolute;
+      top: 9px;
+      inset-inline-start: 35px;
+      font-size: 10px;
+    }
+  }
+  @container (max-height: 347px) {
+    .match .clock {
+      display: grid;
+      grid-template-columns: 35px auto;
+      place-items: center;
+      height: 39px;
+      gap: 2px;
+      background: #1c192f;
+      border-radius: 12px;
+      border: 1px solid #ffffff1f;
+    }
+    .dial {
+      grid-area: 1/1;
+      width: 35px;
+      height: 35px;
+      position: relative;
+      flex: none;
+    }
+    .match .clock strong {
+      font-size: 21px;
+      margin: 0;
+    }
+    .phaseLabel {
+      position: relative;
+      grid-area: 1/1;
+      top: auto;
+      font-size: 9px;
+    }
+    .dial circle:last-child {
+      display: none;
+    }
+    .match :global(.score-row) {
+      padding: 2px 3px;
+      min-height: 18px;
+    }
+  }
+  @container (max-width: 740px) {
+    .rulePrefix,
+    .crewIcon {
+      display: none;
+    }
+    .match :global(.score-panel) {
+      width: calc(var(--side) - 2px);
+      right: 1px;
+      padding: 2px;
+    }
+    .match :global(.score-panel) h3 {
+      padding-bottom: 1px;
+    }
+    .match :global(.score-row) {
+      padding-inline: 2px;
+      gap: 2px;
+      margin-top: 1px;
+    }
+    .match .nickname {
+      font-size: 11px;
+      letter-spacing: -0.02em;
+    }
+    .match :global(.score-row) > b {
+      font-size: 12px;
+    }
+  }
+  @container (max-height:347px) {
+    .match :global(.score-row) {
+      padding-block: 1px;
+      min-height: 17px;
+    }
+  }
+  @container (aspect-ratio > 2.75) and (min-width:730px) {
+    .match :global(.score-panel)[data-compact='true'][data-reacting='false'] {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      padding: 2px;
+      gap: 1px 3px;
+    }
+    .match :global(.score-panel)[data-compact='true'] h3 {
+      display: none;
+    }
+    .match :global(.score-row) {
+      margin: 0;
+      gap: 2px;
+      padding-inline: 2px;
+    }
+    .match .nickname {
+      font-size: 11px;
+      line-height: 1.2;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-motion='reduced'])) .dial circle:nth-child(2) {
+    transition: stroke-dashoffset 0.1s linear;
   }
 }

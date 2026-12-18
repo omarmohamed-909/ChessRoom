@@ -210,7 +210,7 @@
     --side: calc((100cqw - var(--field)) / 2);
     --stick: min(102px, var(--side) - 18px, 33cqh);
     --actions: 82px;
-    --info: 130px;
+    --info: 158px;
   }
   /* The Canvas fallback has fixed 960x600 coordinates, including its labels. */
   .match-page:not(:has(.board-wrap[data-world])) :is(.match-top, .match-layout) > * {
@@ -225,8 +225,8 @@
     pointer-events: auto;
   }
   .match-top > :first-child {
-    top: 46px;
-    max-height: calc(var(--info) - 50px);
+    top: 76px;
+    max-height: calc(var(--info) - 79px);
     overflow: auto;
     line-height: 1.35;
   }
@@ -263,9 +263,9 @@
     height: 100cqh;
     aspect-ratio: auto;
   }
-  @container (max-height: 315px) {
-    .match-top > *, .match-layout > * { --info: 100px; }
-    .match-top > :first-child { top: 40px; max-height: 58px; }
+  @container (max-height: 347px) {
+    .match-top > *, .match-layout > * { --info: 110px; }
+    .match-top > :first-child { top: 44px; max-height: 63px; }
     .match-top > :nth-child(2) { height: 36px; }
     .match-top h1 { font-size: 11px; }
   }

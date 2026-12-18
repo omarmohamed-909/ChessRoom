@@ -401,6 +401,48 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
   await page.close();
 });
 
+test('landscape HUD keeps six names readable outside the full-size arena', async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true,
+  });
+  try {
+    await page.addInitScript(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }));
+    await page.goto('/');
+    await page.locator('.status-online').first().waitFor();
+    const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    const nickname = 'صقر الصحراء السريع';
+    await click('افتح أوضة');
+    await page.getByLabel('اسمك في الأوضة').fill(nickname);
+    await click('يلا نبدأ');
+    for (let count = 2; count <= 6; count++) {
+      await click('ضيف بوت');
+      await expect(page.locator('.crew-slot.occupied')).toHaveCount(count);
+    }
+    await click('أنا جاهز');
+    await click('ابدأ الفوضى');
+    await page.locator('.board-wrap[data-world]').waitFor();
+    await expect(page.locator('.score-row[data-me=true] bdi')).toHaveText(nickname);
+    await expect(page.locator('.score-row bdi')).toHaveCount(6);
+    for (const [width, height, fieldWidth] of [[844,390,625], [568,320,388], [760,220,411]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => page.evaluate((minWidth) => {
+        const rect = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+        const field = rect('.board-wrap');
+        const list = rect('.score-panel');
+        const timer = rect('[role=timer]');
+        const names = Array.from(document.querySelectorAll('.score-row bdi'));
+        return names.every(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1)
+          && field.width >= minWidth && field.height >= innerHeight - 10
+          && timer.right <= field.left && timer.bottom <= rect('.match-top > :first-child').top
+          && list.left >= field.right && list.bottom < rect('.touch-dash').top;
+      }, fieldWidth)).toBe(true);
+      await page.screenshot({ path: `test-results/hud-${width}.png` });
+    }
+  } finally {
+    await page.close();
+  }
+});
+
 test('touch steering follows a second finger dash and resets on cancel', async ({browser}) => {
   const page = await browser.newPage({
     viewport: {width: 844, height: 390}, hasTouch: true, isMobile: true,

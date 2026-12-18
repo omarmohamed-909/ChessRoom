@@ -71,6 +71,12 @@ export default function MatchScreen({
     0,
     Math.min(1, (state.endsAt - clock) / Math.max(1, state.endsAt - state.phaseStartedAt)),
   );
+  const phaseLabel = {
+    vote: lang === 'ar' ? 'تصويت' : 'Vote',
+    reveal: lang === 'ar' ? 'القاعدة' : 'Rule',
+    playing: lang === 'ar' ? 'ثانية' : 'Sec',
+    roundResults: lang === 'ar' ? 'النتيجة' : 'Results',
+  }[state.phase as 'vote' | 'playing' | 'reveal' | 'roundResults'];
   const totalRounds = state.playlist?.length || 3;
 
   return (
@@ -105,15 +111,30 @@ export default function MatchScreen({
           </h1>
           {state.phase === 'playing' && state.vote && (
             <p className="mt-1 text-[clamp(10px,1vw,13px)] leading-snug text-[var(--arena-accent)]">
-              {t.roundRule} · {games[state.game].rules[state.vote.selected]}
+              <span className={s.rulePrefix}>{t.roundRule} · </span>{games[state.game].rules[state.vote.selected]}
             </p>
           )}
         </div>
 
         <div
           className={s.clock}
+          role="timer"
+          aria-label={lang === 'ar' ? 'الوقت المتبقي' : 'Time remaining'}
           data-urgent={remaining <= 5 && (state.phase === 'playing' || state.phase === 'vote')}
         >
+          <svg className={s.dial} aria-hidden="true" viewBox="0 0 72 72">
+            <circle cx="36" cy="36" r="32" />
+            <circle
+              cx="36"
+              cy="36"
+              r="32"
+              pathLength="100"
+              strokeDasharray="100"
+              strokeDashoffset={100 * (1 - fraction)}
+            />
+            <circle cx="36" cy="36" r="26" pathLength="120" strokeDasharray="1 4" />
+          </svg>
+          <b className={s.phaseLabel}>{phaseLabel}</b>
           <i aria-hidden="true" style={{ transform: `scaleX(${fraction})` }} />
           <span>{t[state.phase as 'vote' | 'playing' | 'reveal' | 'roundResults']}</span>
           <strong
@@ -398,12 +419,17 @@ export default function MatchScreen({
         </section>
 
         <aside
+          aria-label={t.players}
           data-reacting={reacting}
+          data-compact={state.players.length > 3}
           className="score-panel glass-panel rounded-[17px] p-3 sm:p-4 self-start flex flex-wrap md:block items-center gap-2"
         >
           <h3 className="w-full flex items-center justify-between text-[13px] font-bold mb-1 md:mb-3.5">
-            {t.players}
-            <span className="font-mono text-[10px] text-muted">{state.players.length}/6</span>
+            <Users className={s.crewIcon} size={14} aria-hidden="true" />
+            <span>{t.players}</span>
+            <span dir="ltr" className="font-mono text-[10px] text-muted">
+              {state.players.length}/6
+            </span>
           </h3>
 
           {[...state.players]
@@ -412,6 +438,7 @@ export default function MatchScreen({
               <div
                 key={p.id}
                 data-me={p.id === identity?.id}
+                data-connected={p.connected}
                 style={{ '--player': COLORS[p.color] } as CSSProperties}
                 className={`score-row flex-1 min-w-[105px] md:min-w-0 flex items-center gap-2 py-1.5 md:py-2 px-1.5 md:border-b md:border-white/10 ${
                   p.id === identity?.id
@@ -423,8 +450,8 @@ export default function MatchScreen({
                   <Portrait skin={p.skin} size={44} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <strong className="flex items-center gap-1 text-[10px]">
-                    <bdi className="truncate" title={p.name}>
+                  <strong className={`${s.nickname} flex items-center gap-1 text-[10px]`}>
+                    <bdi className="truncate" title={p.name} dir="auto">
                       {p.name}
                     </bdi>
                     {p.id === identity?.id && (
