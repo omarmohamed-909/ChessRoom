@@ -243,6 +243,16 @@ test('two guests finish all four games, save results and rematch', async ({ brow
   const errors: string[] = [];
   host.on('pageerror', (e) => errors.push(e.message));
   guest.on('pageerror', (e) => errors.push(e.message));
+  // Exercise input while the first arena is loading. Two simultaneous shader
+  // compilations on software WebGL can queue CDP touches past the vote window.
+  let releaseArena!: () => void;
+  const arenaReady = new Promise<void>((resolve) => { releaseArena = resolve; });
+  for (const page of [host, guest]) {
+    await page.route('**/models/skyfall.glb.gz', async (route) => {
+      await arenaReady;
+      await route.continue();
+    }, { times: 1 });
+  }
   await host.goto('/');
   await host.getByRole('button', { name: 'Switch language' }).click();
   await expect(host.getByRole('button', { name: 'Server connected' })).toBeVisible();
@@ -264,8 +274,8 @@ test('two guests finish all four games, save results and rematch', async ({ brow
   await guest.getByRole('button', { name: 'أنا جاهز', exact: true }).click();
   await expect(host.locator('.ready-summary')).toContainText('2/2');
   const touch = await b.newCDPSession(guest);
-  await host.getByRole('button', { name: 'Start the chaos' }).click();
   await Promise.all([
+    host.getByRole('button', { name: 'Start the chaos' }).click(),
     (async () => {
       await Promise.all([
         expect(host.locator('.vote-readout')).toContainText('Abstaining'),
@@ -296,21 +306,10 @@ test('two guests finish all four games, save results and rematch', async ({ brow
           const stick = point('.joystick', 0.8);
           const dash = point('.touch-dash', 0.5);
           if (!stick || !dash) return null;
-          // Observe the short server-confirmed cooldown even when the compositor
-          // blocks the CDP client until after the text changes back.
-          const board = document.querySelector<HTMLElement>('.board-wrap')!;
-          const observer = new MutationObserver(() => {
-            const label = board.querySelector('.touch-dash[data-confirmed=true] small');
-            if (label && /^[1-4]s$/.test(label.textContent || '')) {
-              board.dataset.observedCooldown = label.textContent!;
-              observer.disconnect();
-            }
-          });
-          observer.observe(board, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-confirmed'] });
           return { stick, dash };
         },
         undefined,
-        { timeout: 5000 },
+        { polling: 50, timeout: 15000 },
       );
       const points = await controls.jsonValue();
       if (!points) throw new Error('Touch controls did not settle inside the viewport');
@@ -319,7 +318,7 @@ test('two guests finish all four games, save results and rematch', async ({ brow
       // UI states before waiting for the compositor to acknowledge the input.
       try {
         await Promise.all([
-          expect(guest.locator('.board-wrap')).toHaveAttribute('data-observed-cooldown', /^[1-4]s$/),
+          expect(guest.locator('.touch-dash[data-confirmed=true] small')).toHaveText(/^[1-4]s$/),
           expect(guest.locator('.vote-labels > [data-selected="true"]')).toContainText('B'),
           touch.send('Input.dispatchTouchEvent', {
             type: 'touchStart',
@@ -330,7 +329,7 @@ test('two guests finish all four games, save results and rematch', async ({ brow
         await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       }
     })(),
-  ]);
+  ]).finally(releaseArena);
   await Promise.all(
     [host, guest].map((page) => expect(page.locator('canvas[data-arena=skyfall]')).toBeVisible()),
   );
@@ -464,6 +463,7 @@ test('touch steering follows a second finger dash and resets on cancel', async (
     await page.locator('.status-online').first().waitFor();
     await page.getByRole('button', {name: /^جرّب لوحدك —/}).nth(1).click();
     await page.locator('main[data-match-phase=playing] .board-wrap[data-input-ready=true]').waitFor({timeout: 30000});
+    await expect(page.locator('.board-wrap[data-world] canvas[data-arena]')).toBeVisible();
     const stick = page.locator('.joystick');
     const dash = page.locator('.touch-dash');
     const area = await page.locator('.board-wrap').boundingBox();
