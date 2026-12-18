@@ -10,7 +10,9 @@
   },
   "rewrites": [
     { "source": "/room/:code", "destination": "/index.html" },
-    { "source": "/api/:action(session|history|skin|feedback)", "destination": "/api/game?action=:action" },
+    { "source": "/api/:action(session|history|skin|feedback|logout)", "destination": "/api/game?action=:action" },
+    { "source": "/auth/google", "destination": "/api/game?action=google" },
+    { "source": "/auth/google/callback", "destination": "/api/game?action=callback" },
     { "source": "/ready", "destination": "/api/game?action=ready" },
     { "source": "/health", "destination": "/api/game?action=health" }
   ]

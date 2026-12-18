@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { Store } from '../../apps/server/src/store';
 import { makeServer } from '../../apps/server/src/app';
 import { createRoom, startMatch } from '../../apps/server/src/engine';
-import { snapshot } from '../../packages/shared/src/index';
+import { makePlayer, snapshot } from '../../packages/shared/src/index';
+import { SignJWT } from 'jose';
 import { mongoFixture, mongoProxy } from '../helpers/mongo';
 import { io } from 'socket.io-client';
 
@@ -84,9 +85,17 @@ describe('real MongoDB persistence', () => {
       await server!.close();
       server = undefined;
       url = await boot();
+      const stale = await fetch(`${url}/api/history`, { headers: { Cookie: cookie } });
+      expect(stale.status).toBe(401);
+      const signed = await new SignJWT({ linked: true })
+        .setIssuer('chaos-room')
+        .setSubject(guest.id)
+        .setProtectedHeader({ alg: 'HS256' })
+        .setExpirationTime('1h')
+        .sign(new TextEncoder().encode(process.env.SESSION_SECRET));
       const restored = await fetch(`${url}/api/session`, {
         method: 'POST',
-        headers: { Cookie: cookie },
+        headers: { Cookie: 'chaos_session=' + signed },
       });
       expect(await restored.json()).toMatchObject({
         id: guest.id,
@@ -98,6 +107,55 @@ describe('real MongoDB persistence', () => {
       if (original === undefined) delete process.env.SESSION_SECRET;
       else process.env.SESSION_SECRET = original;
     }
+  });
+  it('combines guest progress once, preferring the original Google seat while preserving rewards', async () => {
+    const db = await store(),
+      account = randomUUID(),
+      guest = randomUUID(),
+      sub = randomUUID(),
+      other = randomUUID();
+    await db.link(account, sub, 'a@example.invalid', 'Original');
+    async function match(a: string, b: string, score: number, opponent: number) {
+      const room = createRoom('ABC234', a, 'A', 'classic', Date.now());
+      room.players.push(makePlayer(b, 'B', 1, 'sprout', Date.now()));
+      room.players.forEach((p) => (p.ready = true));
+      startMatch(room, Date.now());
+      room.players[0].score = score;
+      room.players[1].score = opponent;
+      room.phase = 'finished';
+      room.history = [
+        {
+          game: 'tiles',
+          rule: 0,
+          vote: { counts: [1, 1], selected: 0, minority: [], tied: true },
+          standings: [],
+        },
+      ];
+      await db.save(snapshot(room, Date.now()));
+      return room.matchId;
+    }
+    await match(account, other, 4, 6);
+    await match(guest, other, 3, 5);
+    const shared = await match(guest, account, 10, 2);
+    await db.leaderboard(guest);
+    await db.link(guest, sub, 'a@example.invalid', 'Original');
+    await db.link(guest, sub, 'a@example.invalid', 'Original');
+    const history = await db.history(account);
+    expect(history.stats).toMatchObject({ matches: 3, points: 9, wins: 0 });
+    expect(history.recent.find((m) => m.matchId === shared)?.score).toBe(2);
+    expect(history.unlocked).toContain('champion');
+    expect(await db.canEquip(account, 'champion')).toBe(true);
+    expect((await db.leaderboard(account)).find((row) => row.you)).toMatchObject({
+      matches: 3,
+      points: 9,
+      wins: 0,
+    });
+    expect((await db.history(other)).stats).toMatchObject({ matches: 2, points: 11 });
+    await expect(db.link(guest, randomUUID(), 'x@example.invalid', 'Other')).rejects.toThrow(
+      'ACCOUNT_ALREADY_LINKED',
+    );
+    const fresh = await store();
+    expect((await fresh.history(account)).stats).toEqual(history.stats);
   });
   it('upserts one immutable, confirmed result across concurrent saves and an app restart', async () => {
     const first = await store();
@@ -143,6 +201,18 @@ describe('real MongoDB persistence', () => {
     ]);
     expect(results[0]?.id).toBe(results[1]?.id);
     expect(await reader.db!.collection('users').countDocuments({ googleSub: sub })).toBe(1);
+  });
+  it('allows only one Google account to claim a guest across instances', async () => {
+    const a = await store(),
+      b = await store(),
+      guest = randomUUID();
+    const subs = [randomUUID(), randomUUID()];
+    await Promise.all(subs.map((sub) => a.link(randomUUID(), sub, 'a@example.invalid', 'A')));
+    const attempts = await Promise.allSettled(
+      [a, b].map((db, i) => db.link(guest, subs[i], 'a@example.invalid', 'A')),
+    );
+    expect(attempts.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    expect(attempts.filter((x) => x.status === 'rejected')).toHaveLength(1);
   });
   it('keeps independent stores connected when one store closes', async () => {
     const a = await store(),

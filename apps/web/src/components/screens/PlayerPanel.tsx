@@ -109,6 +109,21 @@ export default function PlayerPanel({
     (id) => !(id in REWARDS) || summary?.unlocked.includes(id as RewardSkin),
   );
   const user = identity?.user;
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
+  async function logout() {
+    setSigningOut(true);
+    try {
+      const response = await fetch(serverUrl() + '/api/logout', { method: 'POST', credentials: 'include' });
+      if (!response.ok) throw new Error();
+      localStorage.removeItem('chaos.skin');
+      localStorage.removeItem('chaos.name');
+      window.location.replace('/');
+    } catch {
+      setSigningOut(false);
+      setLogoutError(true);
+    }
+  }
   const metrics = [
     [Gamepad2, ar ? 'ماتشات' : 'Matches', summary?.stats.matches],
     [Trophy, ar ? 'انتصارات' : 'Wins', summary?.stats.wins],
@@ -174,6 +189,12 @@ export default function PlayerPanel({
               </div>
             ))}
           </dl>
+          {user && <>
+            <button className="btn btn-secondary" disabled={signingOut} onClick={logout}>
+              {ar ? 'سجّل الخروج والعب كضيف' : 'Sign out and play as guest'}
+            </button>
+            {logoutError && <p role="alert">{ar ? 'تعذّر تسجيل الخروج. جرّب تاني.' : 'Could not sign out. Please retry.'}</p>}
+          </>}
           {!user &&
             identity &&
             (identity.googleEnabled ? (
@@ -182,11 +203,6 @@ export default function PlayerPanel({
                 <a
                   className="btn btn-secondary"
                   href={`${serverUrl()}/auth/google`}
-                  onClick={async (e) => {
-                    e.preventDefault();
-                    await saveSkin(skin);
-                    window.location.assign(`${serverUrl()}/auth/google`);
-                  }}
                 >
                   <CircleUserRound size={18} />
                   {t.google}

@@ -51,6 +51,7 @@ export default function App() {
   const gated = checking || connection.locked;
   const [showNetwork, setShowNetwork] = useState(false);
   const [pendingPractice, setPendingPractice] = useState<GameKind | 'all' | null>(null);
+  const [authResult, setAuthResult] = useState('');
 
   // Allow the first session retry to complete quietly, without delaying in-room warnings.
   useEffect(() => {
@@ -102,6 +103,13 @@ export default function App() {
       setSettings({ ...defaults, ...JSON.parse(localStorage.getItem('chaos.settings') || '{}') });
     } catch {}
     setLoaded(true);
+    const url = new URL(window.location.href);
+    const auth = url.searchParams.get('auth');
+    if (auth) {
+      setAuthResult(auth);
+      url.searchParams.delete('auth');
+      history.replaceState(null, '', url);
+    }
     const invite = window.location.pathname.match(/^\/room\/([A-Z2-9]{6})\/?$/i);
     if (invite) {
       setCode(invite[1].toUpperCase());
@@ -445,6 +453,16 @@ export default function App() {
         </div>
       </header>
 
+      {authResult && identity && (
+        <div role="status" className="fixed z-50 top-4 left-1/2 -translate-x-1/2 flex items-center gap-3 rounded-xl border border-purple/40 bg-panel px-4 py-3 text-sm shadow-xl w-max max-w-[92vw]">
+          {authResult === 'linked' && identity.user
+            ? lang === 'ar' ? 'تم تسجيل الدخول ودمج تقدّمك.' : 'Signed in. Your progress has been merged.'
+            : authResult === 'cancelled'
+              ? lang === 'ar' ? 'ألغيت تسجيل الدخول. تقدر تكمّل اللعب.' : 'Sign-in cancelled. Keep playing.'
+              : lang === 'ar' ? 'تسجيل الدخول ما اكتملش. جرّب تاني من الحساب.' : 'Sign-in failed. Retry from Account.'}
+          <button aria-label={t.close} onClick={() => setAuthResult('')}><X size={18}/></button>
+        </div>
+      )}
       {error && (
         <div
           role="alert"

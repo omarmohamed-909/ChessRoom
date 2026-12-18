@@ -1,8 +1,22 @@
 import mongoose, { type Connection, type InferSchemaType, type Model } from 'mongoose';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { FREE_SKINS, SKINS, REWARDS, type Snapshot, type Skin, type RewardSkin, type LeaderboardEntry } from '../../../packages/shared/src/index.js';
-import { buildHistory, earnedRewards, rankedMatch, summarize, type HistoryEntry } from './history.js';
+import {
+  FREE_SKINS,
+  SKINS,
+  REWARDS,
+  type Snapshot,
+  type Skin,
+  type RewardSkin,
+  type LeaderboardEntry,
+} from '../../../packages/shared/src/index.js';
+import {
+  buildHistory,
+  earnedRewards,
+  rankedMatch,
+  summarize,
+  type HistoryEntry,
+} from './history.js';
 
 const resultSchema = new mongoose.Schema(
   {
@@ -17,6 +31,7 @@ const userSchema = new mongoose.Schema(
   {
     id: { type: String, unique: true, required: true },
     googleSub: { type: String, unique: true, sparse: true },
+    mergedInto: { type: String, index: true, sparse: true },
     email: String,
     name: String,
     skin: { type: String, default: 'classic' },
@@ -47,7 +62,10 @@ export class Store {
   private seen = new Set<string>();
   private queue: Promise<void> = Promise.resolve();
   private directory: string;
-  private ranking?: { until: number; rows: Promise<Map<string, Omit<LeaderboardEntry, 'you'> & { at: number }>> };
+  private ranking?: {
+    until: number;
+    rows: Promise<Map<string, Omit<LeaderboardEntry, 'you'> & { at: number }>>;
+  };
   constructor(private options: StoreOptions = {}) {
     this.directory = resolve(options.dataDir || process.env.DATA_DIR || '.local-data');
   }
@@ -137,9 +155,9 @@ export class Store {
   async user(id: string) {
     return this.mongo ? await this.users!.findOne({ id }).lean() : null;
   }
-  private async *matches(playerId?: string): AsyncGenerator<Snapshot> {
+  private async *matches(ids?: string[]): AsyncGenerator<Snapshot> {
     if (this.mongo) {
-      const filter = playerId ? { 'result.players.id': playerId } : {};
+      const filter = ids ? { 'result.players.id': { $in: ids } } : {};
       for await (const row of this.results!.find(filter).select('result').lean().cursor())
         yield row.result as Snapshot;
     } else {
@@ -154,8 +172,7 @@ export class Store {
         if (!line.trim()) continue;
         try {
           const result = JSON.parse(line).result as Snapshot | undefined;
-          if (result && (!playerId || result.players?.some((p) => p.id === playerId)))
-            yield result;
+          if (result && (!ids || result.players?.some((p) => ids.includes(p.id)))) yield result;
         } catch {
           /* Ignore an interrupted final record. */
         }
@@ -165,27 +182,63 @@ export class Store {
   async history(playerId: string, limit = 10) {
     const entries: HistoryEntry[] = [];
     const unlocked = new Set<RewardSkin>();
-    for await (const result of this.matches(playerId)) {
-      const entry = summarize(result, playerId);
+    const sources = this.mongo
+      ? await this.users!.find({ mergedInto: playerId })
+          .sort({ createdAt: 1, id: 1 })
+          .select('id owned')
+          .lean()
+      : [];
+    const ids = [playerId, ...sources.map((u) => u.id)];
+    const owned = [
+      ...((await this.user(playerId))?.owned ?? []),
+      ...sources.flatMap((u) => u.owned),
+    ];
+    for (const skin of owned) if (Object.hasOwn(REWARDS, skin)) unlocked.add(skin as RewardSkin);
+    // Match documents are unique by matchId. Keep their original standings
+    // for all opponents and prefer the Google seat whenever it actually played.
+    for await (const result of this.matches(ids)) {
+      const seats = ids.filter((id) => result.players.some((p) => p.playing && p.id === id));
+      if (!seats.length) continue;
+      const entry = summarize(result, seats[0]);
       if (entry) entries.push(entry);
-      for (const reward of earnedRewards(result, playerId)) unlocked.add(reward);
+      for (const seat of seats)
+        for (const reward of earnedRewards(result, seat)) unlocked.add(reward);
     }
     return { ...buildHistory(entries, limit), unlocked: [...unlocked] };
   }
   async canEquip(playerId: string, skin: Skin) {
     if (!(skin in REWARDS)) return true;
-    for await (const result of this.matches(playerId)) {
-      if (earnedRewards(result, playerId).includes(skin as RewardSkin)) return true;
-    }
-    return false;
+    return (await this.history(playerId, 0)).unlocked.includes(skin as RewardSkin);
   }
   private async calculateRanking() {
+    const aliases = this.mongo
+      ? await this.users!.find({ mergedInto: { $exists: true } })
+          .sort({ createdAt: 1, id: 1 })
+          .select('id mergedInto')
+          .lean()
+      : [];
+    const owners = new Map(aliases.map((u, i) => [u.id, { id: u.mergedInto!, order: i + 1 }]));
     const rows = new Map<string, Omit<LeaderboardEntry, 'you'> & { at: number }>();
     for await (const result of this.matches()) {
       const players = rankedMatch(result);
       const top = Math.max(...players.map((p) => p.score));
-      for (const player of players) {
-        const row = rows.get(player.id) ?? { name: player.name, skin: 'classic' as Skin, wins: 0, points: 0, matches: 0, at: 0 };
+      const seats = new Map<string, (typeof players)[number]>();
+      for (const p of players) {
+        const owner = owners.get(p.id);
+        const id = owner?.id ?? p.id;
+        const previous = seats.get(id);
+        if (!previous || (owner?.order ?? 0) < (owners.get(previous.id)?.order ?? 0))
+          seats.set(id, p);
+      }
+      for (const [id, player] of seats) {
+        const row = rows.get(id) ?? {
+          name: player.name,
+          skin: 'classic' as Skin,
+          wins: 0,
+          points: 0,
+          matches: 0,
+          at: 0,
+        };
         if (result.serverTime >= row.at) {
           row.at = result.serverTime;
           row.name = player.name;
@@ -194,7 +247,7 @@ export class Store {
         row.matches++;
         row.points += player.score;
         if (player.score === top) row.wins++;
-        rows.set(player.id, row);
+        rows.set(id, row);
       }
     }
     return rows;
@@ -207,41 +260,74 @@ export class Store {
       });
       this.ranking = { rows, until: Date.now() + 30000 };
     }
-    return [...await this.ranking.rows]
-      .sort(([aId, a], [bId, b]) => b.wins - a.wins || b.points - a.points || aId.localeCompare(bId))
+    return [...(await this.ranking.rows)]
+      .sort(
+        ([aId, a], [bId, b]) => b.wins - a.wins || b.points - a.points || aId.localeCompare(bId),
+      )
       .slice(0, 10)
-      .map(([id, { name, skin, wins, points, matches }]) => ({ name, skin, wins, points, matches, you: id === playerId }));
+      .map(([id, { name, skin, wins, points, matches }]) => ({
+        name,
+        skin,
+        wins,
+        points,
+        matches,
+        you: id === playerId,
+      }));
   }
   async link(id: string, googleSub: string, email: string, name: string) {
     if (!this.mongo) throw new Error('ACCOUNT_UNAVAILABLE');
     const guest = await this.users!.findOne({ id });
     if (guest?.googleSub && guest.googleSub !== googleSub)
       throw new Error('ACCOUNT_ALREADY_LINKED');
-    const existing = await this.users!.findOne({ googleSub });
-    if (existing) {
-      if (guest && guest.id !== existing.id && [...FREE_SKINS, ...existing.owned].includes(guest.skin)) {
-        existing.skin = guest.skin;
-        await existing.save();
+    let existing = await this.users!.findOne({ googleSub });
+    if (!existing)
+      try {
+        return await this.users!.findOneAndUpdate(
+          {
+            id,
+            mergedInto: { $exists: false },
+            $or: [{ googleSub: { $exists: false } }, { googleSub }],
+          },
+          { $set: { googleSub, email, name }, $setOnInsert: { id } },
+          { upsert: true, new: true, setDefaultsOnInsert: true },
+        );
+      } catch (error) {
+        if (!duplicateKey(error)) throw error;
+        existing = await this.users!.findOne({ googleSub });
+        if (!existing) throw new Error('ACCOUNT_ALREADY_LINKED');
       }
-      return existing;
-    }
+    if (existing.id === id) return existing;
+    // A single atomic ownership claim works on standalone MongoDB as well as Atlas.
+    // Never turn the old guest cookie into an authenticated Google session.
     try {
-      return await this.users!.findOneAndUpdate(
-        { id, $or: [{ googleSub: { $exists: false } }, { googleSub }] },
-        { $set: { googleSub, email, name }, $setOnInsert: { id } },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
+      await this.users!.updateOne(
+        {
+          id,
+          googleSub: { $exists: false },
+          $or: [{ mergedInto: { $exists: false } }, { mergedInto: existing.id }],
+        },
+        { $set: { mergedInto: existing.id } },
+        { upsert: true },
       );
     } catch (error) {
-      if (duplicateKey(error)) {
-        const canonical = await this.users!.findOne({ googleSub });
-        if (canonical) return canonical;
-      }
+      if (duplicateKey(error)) throw new Error('ACCOUNT_ALREADY_LINKED');
       throw error;
     }
+    this.ranking = undefined;
+    if (
+      guest &&
+      !guest.mergedInto &&
+      SKINS.includes(guest.skin as Skin) &&
+      (await this.canEquip(existing.id, guest.skin as Skin))
+    ) {
+      existing.skin = guest.skin;
+      await existing.save();
+    }
+    return existing;
   }
   async skin(id: string, skin: Skin) {
     if (!this.mongo) throw new Error('ACCOUNT_UNAVAILABLE');
-    if (!await this.canEquip(id, skin)) return null;
+    if (!(await this.canEquip(id, skin))) return null;
     return this.users!.findOneAndUpdate(
       { id },
       { $set: { skin }, $setOnInsert: { id } },

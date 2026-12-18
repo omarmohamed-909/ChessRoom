@@ -61,7 +61,7 @@ To configure services, copy each app's `.env.example` to `.env` (server) or `.en
 - Falling tiles, battery pickup/deposit/traps, three-stage symbol doors, and a shrinking safe zone, followed by competition-rank scoring and rematch.
 - Signed HttpOnly guest sessions, duplicate-command protection, reconnect snapshots, 20-second reservation, host transfer, mid-match waiting, and room capacity limits.
 - Cosmetics preview, persistent local preferences, sound, optional music, reduced motion, emoji mute, factual SVG result cards, and issue reports.
-- MongoDB result upserts and optional Google account linking with state, PKCE, nonce, signature and audience checks. OAuth needs real credentials to run.
+- Guest play is available immediately. Optional Google sign-in from Account merges guest matches and unlocks. Each match counts once, with the original Google result taking priority. Signing out starts a new guest session. Configure the production server with Google web credentials and register the exact callback URL `https://chaos-room-omar-909.vercel.app/auth/google/callback`.
 - Admin page at `/admin`, authenticated server metrics, match admission pause and room cancellation.
 
 Six characters are free from the start. Achievements unlock additional cosmetics. All characters share the same hitbox. Purchases, payments and in-game currency are disabled.

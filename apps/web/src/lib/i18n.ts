@@ -89,8 +89,8 @@ const ar = {
   clue: 'التلميح',
   stage: 'الباب',
   winner: 'الفائز',
-  noAccount: 'تقدر تلعب كل الألعاب كضيف. اربط حسابك لحفظ شخصيتك على أجهزتك.',
-  google: 'اربط حساب Google',
+  noAccount: 'اللعب كضيف متاح دايمًا. لما تسجّل، هنضم ماتشاتك ونقطك ومكافآتك لحساب Google اللي تختاره. لو لعبت بنفس الحسابين في ماتش واحد، هنحتفظ بنتيجة Google.',
+  google: 'تسجيل الدخول باستخدام Google',
   googleUnavailable:
     'ربط الحساب مش متاح حاليًا. شخصيتك وإعداداتك محفوظين على الجهاز ده.',
   linked: 'حسابك مربوط',
@@ -213,8 +213,8 @@ const en: typeof ar = {
   stage: 'Door',
   winner: 'Winner',
   noAccount:
-    'Every game is available as a guest. Link an account to save your look across devices.',
-  google: 'Link Google account',
+    'Guest play is always available. Signing in merges your matches, points and rewards into the Google account you choose. If both profiles played the same match, the Google result counts.',
+  google: 'Sign in with Google',
   googleUnavailable:
     'Account linking is unavailable right now. Your character and settings stay on this device.',
   linked: 'Account linked',

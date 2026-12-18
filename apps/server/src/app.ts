@@ -97,8 +97,8 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     }
     next();
   });
-  const token = async (id: string) =>
-    new SignJWT({})
+  const token = async (id: string, linked = false) =>
+    new SignJWT({linked})
       .setSubject(id)
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
@@ -106,6 +106,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       .setIssuer('chaos-room')
       .sign(secret);
   async function session(cookies?: string): Promise<Session | null> {
+    let id: string, linked: boolean;
     try {
       const value = parse(cookies || '')[cookieName];
       if (!value) return null;
@@ -113,10 +114,16 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         issuer: 'chaos-room',
         algorithms: ['HS256'],
       });
-      return payload.sub ? { id: payload.sub } : null;
+      if(!payload.sub) return null;
+      id=payload.sub;
+      linked=payload.linked===true;
     } catch {
       return null;
     }
+    // A pre-link guest token must never grant access to a linked account.
+    const profile=await store.user(id);
+    if(profile?.mergedInto || Boolean(profile?.googleSub)!==linked) return null;
+    return {id};
   }
   app.get('/health', (_, res) => res.json({ ok: true, protocol: PROTOCOL }));
   app.get('/ready', (_, res) =>
@@ -235,10 +242,17 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       res.status(503).json({ error: 'SERVICE_UNAVAILABLE' });
     }
   });
-  const oauthStates = new Map<
-    string,
-    { id: string; verifier: string; nonce: string; expires: number }
-  >();
+  app.post('/api/logout', (_req, res) => {
+    res.setHeader('Set-Cookie', [
+      serialize(cookieName, '', { ...cookieOptions, maxAge: 0 }),
+      serialize('chaos_oauth', '', { ...cookieOptions, maxAge: 0 }),
+    ]);
+    res.sendStatus(204);
+  });
+  // A callback may reach a different function instance. Bind the random
+  // state to the guest and derive the PKCE verifier and nonce server-side.
+  const oauthProof = (purpose:string,id:string,state:string) =>
+    createHmac('sha256',secret).update(JSON.stringify([purpose,id,state])).digest('base64url');
   const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
   app.get('/auth/google', async (req, res) => {
     if (!store.mongo || !process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
@@ -251,15 +265,18 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       return;
     }
     const state = randomBytes(24).toString('hex'),
-      verifier = randomBytes(32).toString('base64url'),
-      nonce = randomBytes(24).toString('hex');
-    oauthStates.set(state, { id: s.id, verifier, nonce, expires: Date.now() + 600000 });
-    res.setHeader('Set-Cookie', serialize('chaos_oauth', state, { ...cookieOptions, maxAge: 600 }));
+      verifier = oauthProof('pkce',s.id,state),
+      nonce = oauthProof('nonce',s.id,state);
+    const proof = await new SignJWT({state}).setSubject(s.id).setIssuer('chaos-oauth')
+      .setProtectedHeader({alg:'HS256'}).setIssuedAt().setExpirationTime('10m').sign(secret);
+    res.setHeader('Set-Cookie', serialize('chaos_oauth', proof, { ...cookieOptions, maxAge: 600 }));
+    res.setHeader('Cache-Control','no-store');
     const redirect = `${apiOrigin}/auth/google/callback`;
     const query = new URLSearchParams({
       client_id: process.env.GOOGLE_CLIENT_ID,
       redirect_uri: redirect,
       response_type: 'code',
+      prompt: 'select_account',
       scope: 'openid email profile',
       state,
       nonce,
@@ -269,20 +286,25 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${query}`);
   });
   app.get('/auth/google/callback', async (req, res) => {
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Set-Cookie',serialize('chaos_oauth','',{...cookieOptions,maxAge:0}));
     try {
-      const state = String(req.query.state || ''),
-        saved = oauthStates.get(state);
-      oauthStates.delete(state);
+      const state = req.query.state;
+      const {payload:saved}=await jwtVerify(parse(req.headers.cookie||'').chaos_oauth || '',secret,{
+        issuer:'chaos-oauth', algorithms:['HS256'],requiredClaims:['sub','exp']
+      });
       const current = await session(req.headers.cookie);
       if (
-        !saved ||
-        saved.expires < Date.now() ||
-        parse(req.headers.cookie || '').chaos_oauth !== state ||
-        current?.id !== saved.id
+        typeof state !== 'string' || saved.state !== state || !current ||
+        current.id !== saved.sub || !store.mongo || !process.env.GOOGLE_CLIENT_ID ||
+        !process.env.GOOGLE_CLIENT_SECRET
       )
         throw new Error('INVALID_STATE');
+      if(req.query.error==='access_denied') return res.redirect(`${origin}/?auth=cancelled`);
+      if(typeof req.query.code!=='string' || !req.query.code) throw new Error('INVALID_CODE');
       const response = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
+        signal: AbortSignal.timeout(12000),
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
           code: String(req.query.code || ''),
@@ -290,7 +312,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
           client_secret: process.env.GOOGLE_CLIENT_SECRET!,
           redirect_uri: `${apiOrigin}/auth/google/callback`,
           grant_type: 'authorization_code',
-          code_verifier: saved.verifier,
+          code_verifier: oauthProof('pkce',current.id,state),
         }),
       });
       const body = (await response.json()) as { id_token?: string };
@@ -298,17 +320,19 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       const { payload } = await jwtVerify(body.id_token, googleKeys, {
         issuer: ['https://accounts.google.com', 'accounts.google.com'],
         audience: process.env.GOOGLE_CLIENT_ID,
+        algorithms: ['RS256'],
+        requiredClaims: ['sub','exp','iat'],
       });
-      if (payload.nonce !== saved.nonce || !payload.sub || payload.email_verified !== true)
+      if (payload.nonce !== oauthProof('nonce',current.id,state) || !payload.sub || payload.email_verified !== true)
         throw new Error('INVALID_ID');
       const user = await store.link(
-        saved.id,
+        current.id,
         payload.sub,
         String(payload.email || ''),
         String(payload.name || 'Player'),
       );
       res.setHeader('Set-Cookie', [
-        serialize(cookieName, await token(user.id), cookieOptions),
+        serialize(cookieName, await token(user.id,true), cookieOptions),
         serialize('chaos_oauth', '', { ...cookieOptions, maxAge: 0 }),
       ]);
       res.redirect(`${origin}/?auth=linked`);
@@ -342,7 +366,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
   let shuttingDown = false;
   io.use(async (socket, next) => {
     if (!admitted(socket.request.headers.cookie)) return next(new Error('BETA_REQUIRED'));
-    const s = await session(socket.request.headers.cookie);
+    const s = await session(socket.request.headers.cookie).catch(()=>null);
     if (!s) {
       next(new Error('SESSION_REQUIRED'));
       return;
@@ -697,7 +721,6 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     const now = Date.now();
     for (const [k, v] of limits) if (v.until < now) limits.delete(k);
     for (const [k, v] of commands) if (v.expires < now) commands.delete(k);
-    for (const [k, v] of oauthStates) if (v.expires < now) oauthStates.delete(k);
   }, 30000);
   const admin = (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const key = process.env.ADMIN_TOKEN,

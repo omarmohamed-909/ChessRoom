@@ -53,7 +53,7 @@ const content: Record<
             'شات اللوبي: أعضاء الأوضة بيشوفوا آخر ١٢ رسالة جاهزة واسم كل لاعب بعت رسالة. السيرفر بيمسح الرسائل لما يبدأ الماتش.',
             'لوحة المتصدرين: في الماتشات من غير بوتات، لو وصلت لأول ١٠ على السيرفر، بيظهر اسمك المستعار وشخصيتك من آخر ماتش محسوب وعدد مرات الفوز ومجموع نقاطك.',
             'بلاغات الأعطال الاختيارية: نص الرسالة اللي بتبعتها بنفسك من نافذة المساعدة مع معرّف الجلسة ومعرّف الماتش الحالي (إن وجد) لمساعدتنا في إصلاح المشاكل.',
-            'ربط حساب Google الاختياري (عند تفعيله): عند اختيارك ربط حساب Google عبر OIDC، بنستلم المعرّف الفريد للحساب (sub) والاسم والبريد الإلكتروني لحفظ مظهر شخصيتك المختار عبر أجهزتك فقط.',
+            'تسجيل Google اختياري. بنحفظ معرّف حسابك والاسم والبريد الإلكتروني لربط ملفك. بنضم سجل الضيف والنقط والمكافآت للحساب اللي تختاره عشان تلاقي تقدّمك وشخصيتك على أجهزتك. لو الحسابين شاركوا في نفس الماتش بنحسب نتيجة Google مرة واحدة. تسجيل الخروج ما بيلغيش الدمج.',
           ],
         },
         {
@@ -130,7 +130,7 @@ const content: Record<
             'Lobby chat: Room members can see the last 12 preset messages and the nicknames of their senders. The server clears these messages when the match starts.',
             'Server leaderboard: The top 10 players in matches without bots are shown with their latest qualifying nickname and character, win count and total points.',
             'Optional issue reports: When you voluntarily submit a report in the Help dialog, we store your message alongside your session UUID and current match ID (if any) to diagnose bugs.',
-            'Optional Google account linking (when enabled): If you choose to link Google via OIDC, we store your Google subject ID, display name, and email solely to sync your chosen character skin across devices.',
+            'Google sign-in is optional. We store your Google subject ID, name and email to link your profile. Your guest matches, points and rewards merge into the chosen account so you can access your progress and character across devices. If both profiles played the same match, only the original Google result counts. Signing out does not reverse the merge.',
           ],
         },
         {
