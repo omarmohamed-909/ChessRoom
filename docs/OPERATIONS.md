@@ -1,5 +1,17 @@
 # Deployment and operations
 
+## Closed beta connection check
+
+Run `npm run test:beta -- --parallel` on Node 22.18+ for two isolated rooms on a temporary local server. Omit `--parallel` for one room. Add `--six` to verify individual scores with six guests per room instead of two. Only use `npm run test:beta -- --live --parallel` against the current Vercel trial when intentionally creating four real guest sessions and two match results. This is a manual test, outside CI. The live target and WebSocket route are pinned in `scripts/beta-smoke.ts`.
+
+Each room waits ten seconds in the lobby, starts a four-game match, disconnects one guest for five seconds, checks both clients returned to the same match, compares round records and scores, checks each guest's history for exactly one result and starts a rematch before leaving. A pass with `storage: local` only verifies immediate reads. It cannot demonstrate durability across redeploys or function instances.
+
+The Vercel trial uses temporary files when no database is configured. For the closed beta, configure a dedicated free database in server-side `MONGODB_URI`, a stable `SESSION_SECRET` and `REQUIRE_PERSISTENT_STORE=1` together. The last setting prevents startup without a database. This does not migrate old temporary files or share active rooms across instances. Verify with `npm run test:beta -- --live --parallel --require-mongo --history-only` (one tiles round, three reads per guest, no reconnect), then repeat without `--history-only` for the complete flow. Run only before distributing invitations with test sessions permitted by the deployment.
+
+Before inviting friends, repeat with a computer on Wi-Fi and Android Chrome on mobile data. Start from a private room link, wait in the lobby and check both names. Disconnect mobile data briefly and restore it within 20 seconds. Compare the four rounds and final scores on both screens, start a rematch and keep playing past five minutes total. Record build, devices, networks, elapsed time, disconnects and whether history survives a new session. Exclude synthetic runs from the 30-match streak.
+
+Keep the web app on Vercel. Verify Hobby status and remaining quota before each test window. Pause invitations near the free limits. If repeated room failures persist after application fixes, evaluate moving only the game server. Verify zero billing exposure, session cookies, reconnects and persistence before switching. Never provision a paid fallback automatically.
+
 ## Prerequisites
 
 Use one long-running Node 22 service for the game server, a Vercel project for the web, and managed MongoDB. The supplied `render.yaml` describes one free Frankfurt instance with manual deployments. [Render Free](https://render.com/docs/free) can sleep after 15 idle minutes. Allow for a cold start and avoid adding a payment method if any overage charge is unacceptable. Verify account access and current plan pricing before provisioning. No service has been created or charged by the local implementation.

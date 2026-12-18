@@ -2,13 +2,21 @@ import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { makeServer } from '../apps/server/dist/apps/server/src/app.js';
 
-// A free playtest uses temporary scores. Production game servers still require MongoDB.
+// Only the public trial may run without a shared database.
 const origin = 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL;
 process.env.WEB_ORIGIN = origin;
 process.env.API_ORIGIN = origin;
 process.env.ADMIN_TOKEN = randomBytes(48).toString('hex');
 process.env.TRUST_PROXY = '1';
-const game = await makeServer({ store: { production: false, uri: '', dataDir: '/tmp/chaos' } });
+const uri = process.env.MONGODB_URI?.trim();
+if (process.env.REQUIRE_PERSISTENT_STORE === '1' && !uri) {
+  throw new Error('MONGODB_URI is required for persistent match history');
+}
+const game = await makeServer({
+  store: uri
+    ? { production: true, uri }
+    : { production: false, uri: '', dataDir: '/tmp/chaos' },
+});
 const server = createServer((req, res) => {
   const url = new URL(req.url, origin);
   const action = url.searchParams.get('action') ?? url.pathname.split('/').pop();

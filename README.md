@@ -10,7 +10,7 @@ A browser party game for 2–6 friends. Move to vote on the next rule. Players o
 - **Playing with friends?** Choose **Create a room** (افتح أوضة), share the invite link and have everyone mark themselves ready. The host starts the match.
 - **Want a bot opponent?** In the lobby, choose Easy, Medium (default) or Hard, then select **Add bot** (ضيف بوت). The host can change each bot’s level under its name before starting.
 
-Select **EN** in the header for English. Rooms and scores in the demo are temporary.
+Select **EN** in the header for English. Live rooms are temporary. Completed matches are stored in MongoDB. Keep your guest cookie to access your history.
 
 ## Inside the arenas
 
@@ -47,7 +47,7 @@ This starts a project-owned database bound to `127.0.0.1:27018` and then starts 
 
 Use the normal `npm run dev` command when you want the original file-storage fallback instead.
 
-No credentials are needed for local play. Development results are written to `apps/server/.local-data/matches.ndjson`, and issue reports to `feedback.ndjson`. The standalone production server requires MongoDB, HTTPS origins and session and admin secrets. The Vercel demo uses temporary storage. Guest sessions survive a development server restart only when you configure a stable `SESSION_SECRET`.
+No credentials are needed for local play. Development results are written to `apps/server/.local-data/matches.ndjson`, and issue reports to `feedback.ndjson`. The standalone production server requires MongoDB, HTTPS origins and session and admin secrets. The Vercel demo uses MongoDB Atlas with `REQUIRE_PERSISTENT_STORE=1` to prevent a fallback to temporary files. Guest sessions survive a development server restart only when you configure a stable `SESSION_SECRET`.
 
 To configure services, copy each app's `.env.example` to `.env` (server) or `.env.local` (web), fill the values, and restart. Keep secrets out of source control. `NEXT_PUBLIC_SERVER_URL` is a **build-time public** setting, never a secret.
 

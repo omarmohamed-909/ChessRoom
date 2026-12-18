@@ -26,6 +26,40 @@ afterAll(async () => {
   await fixture?.stop();
 });
 describe('real MongoDB persistence', () => {
+  it('returns the same guest history on two live instances sharing a database', async () => {
+    const original = process.env.SESSION_SECRET;
+    process.env.SESSION_SECRET = randomUUID();
+    const servers: Awaited<ReturnType<typeof makeServer>>[] = [];
+    try {
+      const urls: string[] = [];
+      for (let i = 0; i < 2; i++) {
+        const server = await makeServer({ store: { uri: fixture.uri, production: true } });
+        servers.push(server);
+        await new Promise<void>((resolve) => server.http.listen(0, '127.0.0.1', resolve));
+        urls.push(`http://127.0.0.1:${(server.http.address() as { port: number }).port}`);
+      }
+      const response = await fetch(urls[0] + '/api/session', { method: 'POST' });
+      const cookie = response.headers.getSetCookie()[0].split(';')[0];
+      const { id } = await response.json();
+      const room = createRoom('ABC234', id, 'Guest', 'classic', Date.now(), true);
+      startMatch(room, Date.now());
+      room.phase = 'finished';
+      const result = snapshot(room, Date.now());
+      await servers[0].store.save(result);
+      for (const url of [urls[1], urls[0], urls[1]]) {
+        const history = await fetch(url + '/api/history', { headers: { Cookie: cookie } });
+        expect(history.status).toBe(200);
+        expect(await history.json()).toMatchObject({
+          stats: { matches: 1 },
+          recent: [{ matchId: result.matchId }],
+        });
+      }
+    } finally {
+      if (original === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = original;
+      await Promise.all(servers.map((s) => s.close()));
+    }
+  });
   it('restores a linked profile from the same signed cookie after an application restart', async () => {
     const original = process.env.SESSION_SECRET;
     process.env.SESSION_SECRET = 'mongo-restart-test-secret-only-not-for-production';
