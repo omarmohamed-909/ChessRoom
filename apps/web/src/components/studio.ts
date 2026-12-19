@@ -5,6 +5,7 @@ import { loadModel } from '../lib/models';
 import { COLORS, type Skin } from '@chaos/shared';
 import { batchScenery } from '../app/playground/skyfall';
 import { expression } from './arenaEffects';
+import { detachPedestal } from './podium';
 
 export type StageKind = 'home' | 'lobby' | 'wardrobe' | 'podium';
 export type Actor = {
@@ -194,7 +195,7 @@ export async function mountStudio(
   }[kind];
   const gold = kind === 'podium';
   const turn = kind === 'wardrobe';
-  const pillar = set.scene.getObjectByName('Podium')?.removeFromParent();
+  const pillar = gold ? detachPedestal(set.scene) : undefined;
   const moving = set.scene.getObjectByName(turn ? 'Caliper' : 'Orbit')?.removeFromParent();
   const motion = new T.AnimationMixer(scene);
   if (moving) {

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SKINS } from '../packages/shared/src/index';
-import { podiumOrder } from '../apps/web/src/components/podium';
+import { detachPedestal, podiumOrder } from '../apps/web/src/components/podium';
 
 it('centers joint champions and preserves competitive ranks', () => {
   const players = [5, 2, 9, 7, 9, 1].map((score, id) => ({ score, id }));
@@ -19,7 +19,7 @@ it.each([
   ['home', ['Deck0', 'Deck1', 'Deck2', 'Orbit']],
   ['wardrobe', ['Turntable', 'Caliper']],
   ['lobby', Array.from({ length: 6 }, (_, i) => 'Seat' + i)],
-  ['podium', ['Podium']],
+  ['podium', ['Column']],
   ['looks', SKINS.filter((s) => s !== 'classic')],
 ] as const)('loads the Blender nodes for %s', async (stage, names) => {
   const data = await readFile('apps/web/public/models/' + stage + '.glb.gz');
@@ -27,5 +27,23 @@ it.each([
     .setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(await unpack(Uint8Array.from(data).buffer), '');
   for (const name of names) expect(gltf.scene.getObjectByName(name)).toBeDefined();
+  if (stage === 'podium') {
+    const scene = gltf.scene;
+    const template = detachPedestal(scene);
+    expect(scene.getObjectByName('Column')).toBeUndefined();
+    expect(scene.children.length).toBeGreaterThan(0);
+    const stands = Array.from({ length: 6 }, () => template.clone());
+    scene.add(...stands);
+    for (const count of [2, 3, 4, 5, 6, 2]) {
+      const lineup = podiumOrder([9, 7, 5, 5, 3, 1].slice(0, count).map((score) => ({ score })));
+      if (count === 4) expect(lineup.map((p) => p.rank)).toEqual([3, 1, 2, 3]);
+      stands.forEach((stand, i) => (stand.visible = !!lineup[i]));
+      let columns = 0;
+      scene.traverseVisible((node) => {
+        if (node.name === 'Column') columns++;
+      });
+      expect(columns).toBe(count);
+    }
+  }
   if (stage === 'home' || stage === 'wardrobe') expect(gltf.animations[0].duration).toBeCloseTo(4);
 });
