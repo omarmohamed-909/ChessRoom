@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   BATTERY_TRAPS,
   CONFIG,
@@ -186,22 +187,42 @@ function foundry(parent: T.Group, cell: T.Object3D): Update {
     };
   });
   cell.updateMatrixWorld(true);
-  const layers: { batch: T.InstancedMesh; matrix: T.Matrix4; tint: boolean }[] = [];
+  const layers: { batch: T.InstancedMesh; tint: boolean }[] = [];
   // Each active cell corresponds to an original spawn or a unit dropped from a player's inventory.
   const capacity = 24 + CONFIG.maxPlayers * Math.ceil(CONFIG.roundMs / 1200);
+  const colors = [new T.Color(0xa3ff36), new T.Color(0xffbc19)];
+  const grouped = new Map<
+    T.Material,
+    { parts: T.BufferGeometry[]; tint: boolean; mat: T.Material }
+  >();
   cell.traverse((node) => {
     if (!(node instanceof T.Mesh)) return;
-    const tint = node.material.name === 'Jade';
-    const mat = tint ? new T.MeshBasicMaterial({ toneMapped: false }) : node.material;
-    const batch = new T.InstancedMesh(node.geometry, mat, capacity);
-    batch.frustumCulled = false;
-    parent.add(batch);
-    layers.push({ batch, matrix: node.matrixWorld.clone(), tint });
+    const srcMat = node.material as T.Material;
+    let group = grouped.get(srcMat);
+    if (!group) {
+      const tint = srcMat.name === 'Jade';
+      const mat = tint ? new T.MeshBasicMaterial({ toneMapped: false }) : srcMat;
+      group = { parts: [], tint, mat };
+      grouped.set(srcMat, group);
+    }
+    group.parts.push(node.geometry.clone().applyMatrix4(node.matrixWorld));
   });
+  for (const { parts, tint, mat } of grouped.values()) {
+    const geom = parts.length === 1 ? parts[0] : (mergeGeometries(parts, false) ?? parts[0]);
+    if (parts.length > 1 && geom !== parts[0]) parts.forEach((g) => g.dispose());
+    const batch = new T.InstancedMesh(geom, mat, capacity);
+    batch.frustumCulled = false;
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    if (tint) {
+      batch.setColorAt(0, colors[0]);
+      batch.instanceColor!.setUsage(T.DynamicDrawUsage);
+    }
+    batch.count = 0;
+    parent.add(batch);
+    layers.push({ batch, tint });
+  }
   const pose = new T.Matrix4(),
-    temp = new T.Matrix4(),
     size = new T.Vector3();
-  const colors = [new T.Color(0xa3ff36), new T.Color(0xffbc19)];
   return ({ state, serverNow, reduced }) => {
     const age = serverNow - state.phaseStartedAt;
     traps.forEach((update) => update(age));
@@ -223,16 +244,24 @@ function foundry(parent: T.Group, cell: T.Object3D): Update {
         0.155 + (reduced ? 0 : 0.055 * Math.sin(age / 230 + b.id)),
         b.y - 3.83,
       );
-      for (const { batch, matrix, tint } of layers) {
-        batch.setMatrixAt(n, temp.multiplyMatrices(pose, matrix));
+      for (const { batch, tint } of layers) {
+        batch.setMatrixAt(n, pose);
         if (tint) batch.setColorAt(n, colors[b.value - 1]);
       }
       n++;
     }
     for (const { batch } of layers) {
       batch.count = n;
-      batch.instanceMatrix.needsUpdate = true;
-      if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
+      if (n > 0) {
+        batch.instanceMatrix.clearUpdateRanges();
+        batch.instanceMatrix.addUpdateRange(0, n * 16);
+        batch.instanceMatrix.needsUpdate = true;
+        if (batch.instanceColor) {
+          batch.instanceColor.clearUpdateRanges();
+          batch.instanceColor.addUpdateRange(0, n * 3);
+          batch.instanceColor.needsUpdate = true;
+        }
+      }
     }
   };
 }

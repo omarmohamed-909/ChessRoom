@@ -53,6 +53,9 @@ export function particles(scene: T.Scene) {
   const colors = COLORS.map((c) => new T.Color(c));
   const gold = new T.Color(0xffc331),
     green = new T.Color(0xbfff5f);
+  sparks.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  sparks.setColorAt(0, green);
+  sparks.instanceColor!.setUsage(T.DynamicDrawUsage);
   const position = new T.Vector3();
   function emit(origin: T.Vector3, now: number, color: T.Color, amount: number, life: number) {
     for (let i = 0; i < amount; i++) {
@@ -126,8 +129,16 @@ export function particles(scene: T.Scene) {
         sparks.setMatrixAt(sparks.count, matrix.makeScale(size, size, size).setPosition(position));
         sparks.setColorAt(sparks.count++, part.color);
       }
-      sparks.instanceMatrix.needsUpdate = true;
-      if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
+      if (sparks.count > 0) {
+        sparks.instanceMatrix.clearUpdateRanges();
+        sparks.instanceMatrix.addUpdateRange(0, sparks.count * 16);
+        sparks.instanceMatrix.needsUpdate = true;
+        if (sparks.instanceColor) {
+          sparks.instanceColor.clearUpdateRanges();
+          sparks.instanceColor.addUpdateRange(0, sparks.count * 3);
+          sparks.instanceColor.needsUpdate = true;
+        }
+      }
       return reduced
         ? 0
         : T.MathUtils.clamp((shake - now) / 150, 0, 1) * 0.059 * Math.sin(now * 0.126);

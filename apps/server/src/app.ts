@@ -343,10 +343,11 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
   const io = new Server<ClientEvents, ServerEvents, Record<string, never>, Data>(http, {
     cors: { origin, credentials: true },
     maxHttpBufferSize: 4096,
-    connectionStateRecovery: {
-      maxDisconnectionDuration: CONFIG.reconnectMs,
-      skipMiddlewares: false,
-    },
+    // Rooms restore from the signed session and publish a fresh snapshot on connect.
+    // Replaying old positions after a network stall only delays the current frame.
+    pingInterval: 8000,
+    pingTimeout: 12000,
+    perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 1 }, serverNoContextTakeover: true },
     allowRequest: (req, callback) =>
       callback(null, !req.headers.origin || req.headers.origin === origin),
   });
@@ -381,6 +382,9 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       next(new Error('RATE_LIMITED'));
       return;
     }
+    // A successful transport handshake alone does not mean this instance owns the seat.
+    const resume = socket.handshake.auth?.resume;
+    if (resume && roomFor(s.id)?.code !== resume) return next(new Error('RESUME_MISSED'));
     socket.data.playerId = s.id;
     next();
   });
@@ -388,16 +392,18 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     const code = members.get(id);
     return code ? rooms.get(code) : undefined;
   }
-  function publish(room: Room) {
+  function publish(room: Room, replaceable = false) {
     const now = Date.now();
     // Reuse one encoded packet unless the current game contains viewer-specific hints.
     if (room.game !== 'doors' || room.phase !== 'playing') {
-      io.to(room.code).emit('snapshot', snapshot(room, now));
+      const channel = io.to(room.code);
+      (replaceable ? channel.volatile : channel).emit('snapshot', snapshot(room, now));
       return;
     }
     for (const player of room.players) {
-      if (player.connected && !player.bot && members.get(player.id) === room.code)
-        sockets.get(player.id)?.emit('snapshot', snapshot(room, now, player.id));
+      if (!player.connected || player.bot || members.get(player.id) !== room.code) continue;
+      const target = sockets.get(player.id);
+      if (target) (replaceable ? target.volatile : target).emit('snapshot', snapshot(room, now, player.id));
     }
   }
   function removeRoom(room: Room) {
@@ -682,11 +688,15 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
   });
   const pending = new Set<string>(),
     pendingResults = new Map<string, { result: ReturnType<typeof snapshot>; retryAt: number }>();
+  let lastTick = Date.now();
   const interval = setInterval(() => {
     const now = Date.now();
+    const dt = Math.min(0.05, Math.max(0, (now - lastTick) / 1000));
+    lastTick = now;
     for (const room of rooms.values()) {
       const before = room.phase;
-      step(room, now, 1 / CONFIG.tickRate);
+      step(room, now, dt);
+      if (before !== room.phase) publish(room);
       if (before !== 'finished' && room.phase === 'finished') {
         metrics.completed++;
         pendingResults.set(room.matchId!, { result: snapshot(room, now), retryAt: now });
@@ -703,7 +713,10 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         .save(entry.result)
         .then(() => {
           const room = rooms.get(entry.result.code);
-          if (room?.matchId === matchId) room.saved = store.mongo ? 'saved' : 'local';
+          if (room?.matchId === matchId) {
+            room.saved = store.mongo ? 'saved' : 'local';
+            publish(room);
+          }
           pendingResults.delete(matchId);
         })
         .catch(() => {
@@ -713,9 +726,14 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         .finally(() => pending.delete(matchId));
     }
   }, 1000 / CONFIG.tickRate);
+  let frame = 0;
   const broadcast = setInterval(() => {
-    for (const room of rooms.values())
-      if (room.players.some((p) => p.connected && !p.bot)) publish(room);
+    frame = (frame + 1) % CONFIG.snapshotRate;
+    for (const room of rooms.values()) {
+      // Commands, phase changes and saves are reliable. Idle rooms need only a heartbeat.
+      if (frame && room.phase !== 'playing' && room.phase !== 'vote') continue;
+      if (room.players.some((p) => p.connected && !p.bot)) publish(room, true);
+    }
   }, 1000 / CONFIG.snapshotRate);
   const cleanup = setInterval(() => {
     const now = Date.now();

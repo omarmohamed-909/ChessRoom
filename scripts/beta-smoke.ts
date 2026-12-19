@@ -10,7 +10,7 @@ import { makeServer } from '../apps/server/src/app';
 
 const live = process.argv.includes('--live');
 const short = process.argv.includes('--history-only');
-const size = process.argv.includes('--six') ? 6 : 2;
+const size = process.argv.includes('--six') ? 6 : process.argv.includes('--four') ? 4 : 2;
 const count = process.argv.includes('--parallel') ? 2 : 1;
 let url = 'https://chaos-room-omar-909.vercel.app';
 let server: Awaited<ReturnType<typeof makeServer>> | undefined;
@@ -18,14 +18,14 @@ const sockets: Socket[] = [];
 const start = Date.now();
 const log = (...args: unknown[]) =>
   console.log(Math.round((Date.now() - start) / 1000) + 's', ...args);
-let failure = '';
-async function wait(label: string, check: () => boolean, ms = 12000) {
+async function wait(label: string, check: () => boolean, status: () => string, ms = 12000) {
   const end = Date.now() + ms;
-  while (!check()) {
-    if (failure || Date.now() > end) throw Error(failure || 'Timed out: ' + label);
+  while (true) {
+    const current = status();
+    if (check()) return;
+    if (Date.now() > end) throw Error('Timed out: ' + label + ' | ' + current);
     await sleep(100);
   }
-  if (failure) throw Error(failure);
 }
 async function request(path: string, cookie = '') {
   const response = await fetch(url + path, {
@@ -59,6 +59,11 @@ async function player(label: string) {
     seq = 0,
     room = '';
   const games = new Set<string>();
+  let failure = '';
+  function status() {
+    if (failure) throw Error(failure);
+    return label + ' ' + (state ? state.game + '/' + state.phase : 'no snapshot');
+  }
   socket.on('connect_error', (e) => {
     failure = label + ' ' + e.message;
   });
@@ -75,12 +80,13 @@ async function player(label: string) {
   async function connect() {
     planned = false;
     socket.connect();
-    await wait(label + ' connect', () => socket.connected);
+    await wait(label + ' connect', () => socket.connected, status);
   }
   await connect();
   return {
     id,
     games,
+    status,
     state: () => state,
     bind(code: string) {
       room = code;
@@ -88,7 +94,10 @@ async function player(label: string) {
     async send(type: string, fields: Record<string, unknown> = {}) {
       const result = await socket
         .timeout(8000)
-        .emitWithAck('command', { type, id: randomUUID(), ...fields });
+        .emitWithAck('command', { type, id: randomUUID(), ...fields })
+        .catch((cause: unknown) => {
+          throw new Error(type + ' failed: ' + status(), { cause });
+        });
       if (!result.ok) throw Error(label + ' ' + type + ' ' + result.error);
       return result.code as string;
     },
@@ -106,6 +115,7 @@ async function player(label: string) {
     async reconnect() {
       planned = true;
       socket.disconnect();
+      socket.auth = { resume: room };
       state = undefined;
       await sleep(5000);
       await connect();
@@ -161,22 +171,29 @@ async function run(index: number) {
         crew.every((q) => s.players.some((x) => x.id === q.id && x.connected))
       );
     });
-  await wait('lobby', together);
+  const describe = () => crew.map((p) => p.status()).join(', ');
+  const waitForCrew = (phase: string, check: () => boolean, ms?: number) =>
+    wait(index + ' ' + phase, check, describe, ms);
+  await waitForCrew('lobby', together);
   if (short) await host.send('playlist', { playlist: ['tiles'] });
   else await sleep(10000);
   for (const p of crew) await p.send('ready', { ready: true });
   await host.send('start');
   const timer = setInterval(() => crew.forEach((p) => p.move()), 100);
   try {
-    await wait('playing', () => crew.every((p) => p.state()?.phase === 'playing'), 25000);
+    await waitForCrew('playing', () => crew.every((p) => p.state()?.phase === 'playing'), 25000);
     const match = host.state()!.matchId!;
     assert(match);
     if (!short) {
       await guest.reconnect();
-      await wait('resume', () => together() && crew.every((p) => p.state()?.matchId === match));
+      await waitForCrew(
+        'resume',
+        () => together() && crew.every((p) => p.state()?.matchId === match),
+      );
       log(index, 'rejoined');
+      assert.equal(guest.state()!.players.find((p) => p.id === guest.id)?.eligible, true);
     }
-    await wait(
+    await waitForCrew(
       'finish',
       () =>
         crew.every(
@@ -206,7 +223,7 @@ async function run(index: number) {
     }
     log(index, 'results agree; history verified:', saved);
     await host.send('rematch');
-    await wait(
+    await waitForCrew(
       'rematch',
       () =>
         together() &&

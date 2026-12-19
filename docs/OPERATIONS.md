@@ -10,7 +10,9 @@ On a locked server the normal session request returns 403 until a successful JSO
 
 ## Closed beta connection check
 
-Run `npm run test:beta -- --parallel` on Node 22.18+ for two isolated rooms on a temporary local server. Omit `--parallel` for one room. Add `--six` to verify individual scores with six guests per room instead of two. Only use `npm run test:beta -- --live --parallel` against the current Vercel trial when intentionally creating four real guest sessions and two match results. This is a manual test, outside CI. The live target and WebSocket route are pinned in `scripts/beta-smoke.ts`.
+Run `npm run test:beta -- --parallel` on Node 22.18+ for two isolated rooms on a temporary local server. Omit `--parallel` for one room. Add `--four` or `--six` for four or six guests per room. The default is two. Each room reports its own connection failures. On a phase timeout, compare the last game and phase reported by each guest.
+
+Only use `npm run test:beta -- --live --parallel` against the current Vercel trial when intentionally creating four real guest sessions and two match results. This is a manual test, outside CI. The live target and WebSocket route are pinned in `scripts/beta-smoke.ts`.
 
 Each room waits ten seconds in the lobby, starts a four-game match, disconnects one guest for five seconds, checks both clients returned to the same match, compares round records and scores, checks each guest's history for exactly one result and starts a rematch before leaving. A pass with `storage: local` only verifies immediate reads. It cannot demonstrate durability across redeploys or function instances.
 

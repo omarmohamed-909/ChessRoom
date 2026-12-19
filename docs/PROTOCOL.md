@@ -18,11 +18,11 @@ Acknowledgment: `{ ok, error?, code? }`. Results are deduplicated by `(playerId,
 
 ## Server events
 
-`snapshot(Snapshot)`: 15 Hz complete state per viewer, including `protocol`, `serverTime`, `code`, `matchId`, `round`, `phase`, `phaseStartedAt`, `endsAt`, public players, hazards, votes and round history. Does not expose session credentials, random seed or hidden door target fields. Only the viewer's current-stage clue is revealed; it becomes null when that player's three-second visibility window expires.
+`snapshot(Snapshot)`: up to 15 Hz during voting and gameplay, with a 1 Hz heartbeat during other phases and immediate updates for commands and transitions. Each complete state is per viewer, including `protocol`, `serverTime`, `code`, `matchId`, `round`, `phase`, `phaseStartedAt`, `endsAt`, public players, hazards, votes and round history. Does not expose session credentials, random seed or hidden door target fields. Only the viewer's current-stage clue is revealed; it becomes null when that player's three-second visibility window expires.
 
 `notice({ message })`: session moved or host removed the guest. Error codes map to localized messages in the UI. Final results are backed by the server's recorded round events, including share-card minority wins.
 
-Phase changes and vote/round/final outcomes are in every complete snapshot, so a missed transition packet is repaired by the next snapshot. Socket.IO recovery is an optimization; authoritative room lookup and a complete snapshot are the reconnect fallback.
+Phase changes and vote/round/final outcomes are in every complete snapshot, so a missed transition packet is repaired by the next snapshot. Periodic updates are volatile. On reconnect the client sends the previous room code in handshake auth.resume. The signed session must still own a seat in that room. A RESUME_MISSED response triggers bounded retries during the reservation window. The client waits for a fresh snapshot before reporting the room online.
 
 ## Simulation and prediction
 

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
+import { CONFIG } from '@chaos/shared';
 import type { Ack, Command, Snapshot, ClientEvents, ServerEvents } from '@chaos/shared';
 export function serverUrl() {
   if (process.env.NEXT_PUBLIC_VERCEL_TRIAL === '1' && typeof window !== 'undefined')
@@ -30,15 +31,22 @@ export type GameSocket = Socket<ServerEvents, ClientEvents>;
 export function useConnection() {
   const socket = useRef<GameSocket | null>(null),
     [identity, setIdentity] = useState<Identity | null>(null),
-    [state, setState] = useState<Snapshot | null>(null),
+    [state, updateState] = useState<Snapshot | null>(null),
+    room = useRef(''),
     [connection, setConnection] = useState<'connecting' | 'online' | 'offline'>('connecting'),
     [notice, setNotice] = useState(''),
     [locked, setLocked] = useState(false),
     [attempt, setAttempt] = useState(0);
+  function setState(value: Snapshot | null) {
+    room.current = value?.code ?? '';
+    updateState(value);
+  }
   useEffect(() => {
     let disposed = false;
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout>;
+    let monitor: ReturnType<typeof setInterval>;
+    let lastFrame = 0, interruptedAt = 0;
     async function connect() {
       try {
         const response = await fetch(`${serverUrl()}/api/session`, {
@@ -62,15 +70,42 @@ export function useConnection() {
             transports: ['websocket'],
           }),
           withCredentials: true,
+          auth: (done) => done({ resume: room.current }),
+          timeout: 8000,
           autoConnect: false,
           reconnectionDelay: 500,
           reconnectionDelayMax: 3000,
         });
         socket.current = s;
-        s.on('connect', () => setConnection('online'));
-        s.on('disconnect', () => setConnection('offline'));
-        s.on('connect_error', (error) => {
+        s.on('connect', () => {
+          lastFrame = performance.now();
+          if (!room.current) setConnection('online');
+        });
+        s.on('disconnect', () => {
+          if (disposed) return;
+          if (room.current) interruptedAt ||= Date.now();
           setConnection('offline');
+        });
+        // Recover a half-open connection while the server still reserves the seat.
+        monitor = setInterval(() => {
+          if (s.connected && room.current && performance.now() - lastFrame > 5000) {
+            s.disconnect().connect();
+          }
+        }, 1000);
+        s.on('connect_error', (error) => {
+          if (disposed) return;
+          setConnection('offline');
+          if (error.message === 'RESUME_MISSED') {
+            interruptedAt ||= Date.now();
+            if (Date.now() - interruptedAt >= CONFIG.reconnectMs) {
+              setState(null);
+              setNotice('ROOM_NOT_FOUND');
+              history.replaceState(null, '', '/');
+              interruptedAt = 0;
+            }
+            retry = setTimeout(() => s.connect(), 1000 + Math.random() * 700);
+            return;
+          }
           if (error.message === 'BETA_REQUIRED') {
             s.disconnect();
             setState(null);
@@ -83,7 +118,13 @@ export function useConnection() {
             setAttempt((n) => n + 1);
           }
         });
-        s.on('snapshot', setState);
+        s.on('snapshot', (next) => {
+          if (disposed || (room.current && room.current !== next.code)) return;
+          lastFrame = performance.now();
+          interruptedAt = 0;
+          setState(next);
+          setConnection('online');
+        });
         s.on('notice', (n) => {
           setNotice(n.message);
           if (['REMOVED_BY_HOST', 'SESSION_MOVED'].includes(n.message)) {
@@ -104,6 +145,7 @@ export function useConnection() {
       disposed = true;
       controller.abort();
       clearTimeout(retry);
+      clearInterval(monitor);
       socket.current?.disconnect();
       socket.current = null;
     };
@@ -116,12 +158,28 @@ export function useConnection() {
         return;
       }
       const command = { ...data, id: commandId() } as Command;
-      let tries = 0;
+      let tries = 0, lookups = 0;
       function emit() {
         s!.timeout(3500).emit('command', command, (err: Error | null, result: Ack) => {
           if (err) {
             if (++tries < 3 && s!.connected) emit();
             else resolve({ ok: false, error: 'OFFLINE' });
+          } else if (
+            process.env.NEXT_PUBLIC_VERCEL_TRIAL === '1' && command.type === 'join' &&
+            result.error === 'ROOM_NOT_FOUND' && !room.current && lookups++ < 2
+          ) {
+            // A fresh transport can reach the instance hosting the requested room.
+            const client = s!;
+            const retryJoin = () => {
+              clearTimeout(deadline);
+              if (socket.current === client && !room.current) emit();
+              else resolve(result);
+            };
+            const deadline = setTimeout(() => {
+              client.off('connect', retryJoin);
+              resolve(result);
+            }, 4000);
+            client.disconnect().once('connect', retryJoin).connect();
           } else resolve(result);
         });
       }

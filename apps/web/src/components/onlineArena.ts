@@ -131,9 +131,13 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
     CONFIG.maxPlayers * 3,
   );
   load.frustumCulled = false;
-  scene.add(load);
+  load.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const loadPose = new T.Matrix4();
   const cellColors = [new T.Color(0xbaff48), new T.Color(0xffb61c)];
+  load.setColorAt(0, cellColors[0]);
+  load.instanceColor!.setUsage(T.DynamicDrawUsage);
+  load.count = 0;
+  scene.add(load);
   const anchor = new T.Vector3();
   let phase = '';
   return (frame: Frame, camera: T.Camera) => {
@@ -223,8 +227,16 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
       label.style.setProperty('--sx', Math.max(6, Math.min(94, (1 + anchor.x) * 50)) + '%');
       label.style.setProperty('--sy', Math.max(5, (1 - anchor.y) * 50 - 1.3) + '%');
     }
-    load.instanceMatrix.needsUpdate = true;
-    if (load.instanceColor) load.instanceColor.needsUpdate = true;
+    if (load.count > 0) {
+      load.instanceMatrix.clearUpdateRanges();
+      load.instanceMatrix.addUpdateRange(0, load.count * 16);
+      load.instanceMatrix.needsUpdate = true;
+      if (load.instanceColor) {
+        load.instanceColor.clearUpdateRanges();
+        load.instanceColor.addUpdateRange(0, load.count * 3);
+        load.instanceColor.needsUpdate = true;
+      }
+    }
     phase = key;
     batches.forEach((mesh) => (mesh.instanceMatrix.needsUpdate = true));
   };
@@ -313,14 +325,33 @@ export async function onlineArena(
     },
     { once: true },
   );
+  const compileScene = new T.Scene();
+  compileScene.fog = scene.fog;
   function prepare(kind: GameKind) {
     if (requested.has(kind)) return;
     requested.add(kind);
 
     takeArena(kind)
-      .then((asset) => {
+      .then(async (asset) => {
         if (signal.aborted) return;
         const entry = buildWorld(kind, asset.scene);
+        const gameplay = entry.world.getObjectByName('Gameplay');
+        compileScene.add(entry.world);
+        entry.world.visible = true;
+        if (gameplay) gameplay.visible = true;
+        try {
+          if (!software && typeof renderer.compileAsync === 'function') {
+            await renderer.compileAsync(entry.world, camera, compileScene);
+          } else {
+            renderer.compile(entry.world, camera, compileScene);
+          }
+        } catch {
+          /* Context loss is handled in render() */
+        } finally {
+          compileScene.remove(entry.world);
+        }
+        if (signal.aborted) return;
+        if (gameplay) gameplay.visible = false;
         entry.world.visible = false;
         scene.add(entry.world);
         worlds.set(kind, entry);

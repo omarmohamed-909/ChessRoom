@@ -476,6 +476,69 @@ describe('AI bots', () => {
     expect(hard.inputAt).toBe(start + 1100);
   });
 
+  it.each([0, 1] as const)(
+    'allows mistakes and rewards faster reactions in zone rule %i',
+    (rule) => {
+      for (const tickMs of [1000 / 30, 47]) {
+        const survivors = (['easy', 'medium', 'hard'] as const).map((difficulty) => {
+          let alive = 0;
+          for (let seed = 1; seed <= 20; seed++) {
+            const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
+            r.players[0].ready = true;
+            const bots = Array.from({ length: 5 }, () => addBotToRoom(r, NOW, 'en', difficulty));
+            r.playlist = ['zone'];
+            r.training = true;
+            startMatch(r, NOW);
+            r.seed = seed;
+            closeVote(r, r.endsAt);
+            r.vote!.selected = rule;
+            const start = r.endsAt;
+            beginRound(r, start);
+            const end = r.endsAt;
+            for (let f = 1; r.phase === 'playing' && f * tickMs <= end - start; f++) {
+              step(r, start + f * tickMs, tickMs / 1000);
+            }
+            alive += bots.filter((bot) => bot.alive).length;
+          }
+          return alive;
+        });
+        const [easy, medium, hard] = survivors;
+        expect(easy).toBeGreaterThan(0);
+        expect(easy).toBeLessThan(medium);
+        expect(medium).toBeLessThan(hard);
+        expect(hard).toBeLessThan(100);
+      }
+    },
+  );
+
+  it('keeps batteries bots moving when the field is empty and curves around collinear traps', () => {
+    const r = createRoom('BAT234', 'host', 'Omar', 'classic', NOW);
+    r.players[0].ready = true;
+    const carrier = addBotToRoom(r, NOW, 'en', 'hard');
+    const roamer = addBotToRoom(r, NOW, 'en', 'medium');
+    r.playlist = ['batteries'];
+    r.training = true;
+    startMatch(r, NOW);
+    closeVote(r, r.endsAt);
+    const start = r.endsAt;
+    beginRound(r, start);
+    for (const b of r.batteries) {
+      b.active = false;
+      b.respawnAt = start + 6000;
+    }
+    // Collinear path: carrier at (3, 3.4) -> active trap at (3, 4.5) -> active dock at (3, 6.95)
+    Object.assign(carrier, { x: 3, y: 3.4, carried: [2] });
+    Object.assign(roamer, { x: 6, y: 2.0, carried: [] });
+    step(r, start + 600, 1 / 30);
+    expect(Math.hypot(carrier.input.x, carrier.input.y)).toBeGreaterThan(0.9);
+    expect(Math.abs(carrier.input.x)).toBeGreaterThan(0.2);
+    expect(Math.hypot(roamer.input.x, roamer.input.y)).toBeGreaterThan(0.5);
+    for (let t = start + 633; t <= start + 4200 && carrier.roundValue === 0; t += 33) {
+      step(r, t, 1 / 30);
+    }
+    expect(carrier.roundValue).toBe(2);
+  });
+
   it('ignores tile fall times before a warning is visible', () => {
     const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
     r.players[0].ready = true;

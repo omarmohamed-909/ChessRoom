@@ -28,15 +28,15 @@ const EMOJIS = ['🔥', '😂', '💚', '👀', '😎'] as const;
 // Each decision lasts less than inputTtl, so the referee processes ordinary movement inputs.
 const LEVELS = {
   easy: {
-    pace: 0.58, thinkMs: 220, reactionMs: 850, zoneLagMs: 1850, drift: 0.95,
+    pace: 0.58, thinkMs: 220, reactionMs: 850, drift: 0.95,
     tileNoise: 1.3, dashRange: Infinity, awareness: 0.15, doorError: 0.36,
   },
   medium: {
-    pace: 0.77, thinkMs: 150, reactionMs: 480, zoneLagMs: 950, drift: 0.55,
+    pace: 0.77, thinkMs: 150, reactionMs: 480, drift: 0.55,
     tileNoise: 0.75, dashRange: 5.5, awareness: 0.58, doorError: 0.18,
   },
   hard: {
-    pace: 1, thinkMs: 65, reactionMs: 190, zoneLagMs: 180, drift: 0.22,
+    pace: 1, thinkMs: 65, reactionMs: 190, drift: 0.22,
     tileNoise: 0.35, dashRange: 3.4, awareness: 1, doorError: 0.04,
   },
 } as const;
@@ -101,7 +101,8 @@ export function stepBots(
     if (now < bot.dashUntil) continue;
     const difficulty = bot.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
     const level = LEVELS[difficulty];
-    if (bot.inputAt >= room.phaseStartedAt && now - bot.inputAt < level.thinkMs) continue;
+    if (bot.inputAt >= room.phaseStartedAt && now - bot.inputAt < level.thinkMs)
+      continue;
 
     if (room.phase === 'vote') {
       if (elapsed < 380 + bot.color * 170) continue;
@@ -115,12 +116,31 @@ export function stepBots(
 
     if (elapsed < level.reactionMs) continue;
     if (room.game === 'zone') {
-      const zone = safeZone(elapsed - level.zoneLagMs, room.vote!.selected);
-      const angle = elapsed / 700 + (room.seed + room.round + bot.color) * Math.PI / 3;
-      steerTo(bot, {
-        x: zone.x + Math.cos(angle) * level.drift,
-        y: zone.y + Math.sin(angle) * level.drift,
-      }, now, 0.08);
+      // Observe past motion, with attention varying between decisions and players.
+      const interval = Math.floor(elapsed / 3000);
+      const rng = seeded(room.seed + room.round * 131 + bot.color * 719 + interval * 3571);
+      const distracted = rng() < (difficulty === 'medium' ? 0.2 : 0.12);
+      const delay = Math.min(740, level.reactionMs) * (0.65 + rng() * 0.85) +
+        (distracted ? 620 : 0);
+      const zone = safeZone(Math.max(0, elapsed - delay), room.vote!.selected);
+      const recovering = now - (bot.outsideZoneSince ?? now) >= delay;
+      const angle = elapsed / 1050 + (room.seed + bot.color) * 2.4;
+      const drift = recovering ? 0 : level.drift * (0.45 + rng() * 0.75);
+      const dx = zone.x + Math.cos(angle) * drift - bot.x;
+      const dy = zone.y + Math.sin(angle) * drift - bot.y;
+      const dist = Math.hypot(dx, dy);
+      const reach = CONFIG.speed * level.pace * (level.thinkMs / 1000);
+      const scale = dist < 0.08 ? 0 : 1 / Math.max(dist, reach);
+      move(bot, { x: dx * scale, y: dy * scale }, now);
+      if (recovering && difficulty !== 'easy' && dist > CONFIG.dashDistance && rng() < level.awareness) {
+        bot.faceX = dx / dist;
+        bot.faceY = dy / dist;
+        try {
+          tryDash(room, bot, now);
+        } catch {
+          /* Dash on cooldown */
+        }
+      }
       continue;
     }
     if (room.game === 'tiles') {
@@ -176,23 +196,29 @@ export function stepBots(
     }
 
     if (room.game === 'batteries') {
-      if (bot.feedback?.kind === 'deposit' && now - bot.feedback.at < level.reactionMs) {
+      if (bot.feedback?.kind === 'deposit' && now - bot.feedback.at < Math.min(level.reactionMs, 220)) {
         maybeReact(room, bot, now, bot.roundValue);
         move(bot, { x: 0, y: 0 }, now);
         continue;
       }
       const dock = batteryDock(elapsed);
       const roundLeft = room.endsAt - now;
+      const dockOffset = (bot.color - 2.5) * 0.18;
+      const distToCurrentDock = Math.hypot(dock.x + dockOffset - bot.x, 6.95 - bot.y);
+      const timeToCurrentDockMs = (distToCurrentDock / (CONFIG.speed * level.pace)) * 1000;
+      const useNextDock =
+        dock.remainingMs < Math.min(1100, timeToCurrentDockMs + 150) * level.awareness;
+      const targetDockX = useNextDock ? dock.nextX : dock.x;
+      const waitingWiggle = useNextDock ? Math.sin(elapsed / 220 + bot.color) * 0.55 : 0;
+      const dockGoal: Point = { x: targetDockX + dockOffset + waitingWiggle, y: 6.95 };
+
       const shouldDeposit =
         bot.carried.length >= 3 ||
-        (bot.carried.length >= 2 && Math.hypot(dock.x - bot.x, 6.9 - bot.y) < 4.5) ||
+        (bot.carried.length >= 2 && distToCurrentDock < 4.5) ||
         (bot.carried.length >= 1 && roundLeft < 6500);
 
-      let goal: Point | null = null;
-      if (shouldDeposit) {
-        const targetDockX = dock.remainingMs < 1500 * level.awareness ? dock.nextX : dock.x;
-        goal = { x: targetDockX + (bot.color - 2.5) * 0.18, y: 6.95 };
-      } else {
+      let goal: Point | null = shouldDeposit ? dockGoal : null;
+      if (!goal) {
         let bestScore = -Infinity;
         for (const b of room.batteries) {
           if (!b.active || now < (b.pickupAt ?? 0)) continue;
@@ -201,7 +227,18 @@ export function stepBots(
             (t) =>
               trapPhase(elapsed, t.offset) !== 'safe' && Math.hypot(b.x - t.x, b.y - t.y) < 0.85,
           );
-          const score = (b.value * 2.4) / (dist + 0.55) - (nearDanger ? 3 * level.awareness : 0);
+          const contested = room.players.some(
+            (other) =>
+              other.id !== bot.id &&
+              other.playing &&
+              other.alive &&
+              other.carried.length < 3 &&
+              Math.hypot(b.x - other.x, b.y - other.y) + 0.35 < dist,
+          );
+          const score =
+            (b.value * 2.4) / (dist + 0.55) -
+            (nearDanger ? 3 * level.awareness : 0) -
+            (contested ? 0.9 * level.awareness : 0);
           if (score > bestScore) {
             bestScore = score;
             goal = { x: b.x, y: b.y };
@@ -209,39 +246,75 @@ export function stepBots(
         }
       }
 
-      if (goal) {
-        let moveX = goal.x - bot.x,
-          moveY = goal.y - bot.y;
-        const distToGoal = Math.hypot(moveX, moveY);
-        for (const trap of BATTERY_TRAPS) {
-          if (trapPhase(elapsed, trap.offset) === 'safe') continue;
-          const tx = bot.x - trap.x,
-            ty = bot.y - trap.y,
-            td = Math.hypot(tx, ty);
-          if (td < 1.35 && td > 0.001) {
-            const push = ((1.35 - td) / 1.35) * 2.6 * level.awareness;
-            moveX += (tx / td) * push;
-            moveY += (ty / td) * push;
+      if (!goal) {
+        if (bot.carried.length > 0) {
+          goal = dockGoal;
+        } else {
+          let soonest: { x: number; y: number; readyAt: number } | null = null;
+          for (const b of room.batteries) {
+            if (b.dropped && !b.active) continue;
+            const readyAt = b.active ? (b.pickupAt ?? now) : b.respawnAt;
+            if (!soonest || readyAt < soonest.readyAt) soonest = { x: b.x, y: b.y, readyAt };
           }
+          const anchor = soonest ?? { x: 6, y: 3.4 };
+          const roamAngle = elapsed / 650 + (room.seed + bot.color) * 1.05;
+          goal = {
+            x: Math.max(0.8, Math.min(11.2, anchor.x + Math.cos(roamAngle) * 0.75)),
+            y: Math.max(0.8, Math.min(6.0, anchor.y + Math.sin(roamAngle) * 0.65)),
+          };
         }
-        const dir = distToGoal < 0.14 ? { x: 0, y: 0 } : normalize(moveX, moveY);
-        move(bot, dir, now);
+      }
 
-        const clearOfTraps = BATTERY_TRAPS.every(
-          (t) =>
-            trapPhase(elapsed, t.offset) === 'safe' ||
-            Math.hypot(bot.x + dir.x * 1.2 - t.x, bot.y + dir.y * 1.2 - t.y) > 0.9,
-        );
-        if (distToGoal > level.dashRange && clearOfTraps && (dir.x || dir.y)) {
-          bot.faceX = dir.x;
-          bot.faceY = dir.y;
-          try {
-            tryDash(room, bot, now);
-          } catch {
-            /* Dash on cooldown */
-          }
+      const gx = goal.x - bot.x,
+        gy = goal.y - bot.y;
+      const distToGoal = Math.hypot(gx, gy);
+      let moveX = distToGoal > 1e-4 ? gx / distToGoal : 0,
+        moveY = distToGoal > 1e-4 ? gy / distToGoal : 0;
+      for (const trap of BATTERY_TRAPS) {
+        if (trapPhase(elapsed, trap.offset) === 'safe') continue;
+        const tx = bot.x - trap.x,
+          ty = bot.y - trap.y,
+          td = Math.hypot(tx, ty);
+        if (td < 1.35 && td > 0.001) {
+          const rx = tx / td,
+            ry = ty / td;
+          const strength = ((1.35 - td) / 1.35) * 2.2 * level.awareness;
+          // Add a tangential component so collinear bot-trap-goal paths curve around the trap instead of stalling.
+          const sideSign =
+            gx * -ry + gy * rx > 0.05
+              ? 1
+              : gx * -ry + gy * rx < -0.05
+                ? -1
+                : (6 - trap.x) * -ry + (3.6 - trap.y) * rx >= 0
+                  ? 1
+                  : -1;
+          const tanX = -ry * sideSign,
+            tanY = rx * sideSign;
+          moveX += rx * strength + tanX * strength * 0.75;
+          moveY += ry * strength + tanY * strength * 0.75;
         }
-      } else move(bot, { x: 0, y: 0 }, now);
+      }
+      const moveLen = Math.hypot(moveX, moveY);
+      const dir =
+        distToGoal < 0.12 || moveLen <= 1e-4
+          ? { x: 0, y: 0 }
+          : { x: moveX / moveLen, y: moveY / moveLen };
+      move(bot, dir, now);
+
+      const clearOfTraps = BATTERY_TRAPS.every(
+        (t) =>
+          trapPhase(elapsed, t.offset) === 'safe' ||
+          Math.hypot(bot.x + dir.x * 1.2 - t.x, bot.y + dir.y * 1.2 - t.y) > 0.9,
+      );
+      if (distToGoal > level.dashRange && clearOfTraps && (dir.x || dir.y)) {
+        bot.faceX = dir.x;
+        bot.faceY = dir.y;
+        try {
+          tryDash(room, bot, now);
+        } catch {
+          /* Dash on cooldown */
+        }
+      }
       continue;
     }
 

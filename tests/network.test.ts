@@ -105,6 +105,12 @@ describe('real Socket.IO sessions', () => {
     const seats = room.players.map(({ id, color }) => ({ id, color }));
     await new Promise((r) => setTimeout(r, 50));
     expect(room.players.find((p) => p.id === guest2.id)?.connected).toBe(false);
+    guest2.socket.auth = { resume: 'WRONG2' };
+    const missed = new Promise<Error>((resolve) => guest2.socket.once('connect_error', resolve));
+    guest2.socket.connect();
+    expect((await missed).message).toBe('RESUME_MISSED');
+    expect(room.players.find((p) => p.id === guest2.id)?.connected).toBe(false);
+    guest2.socket.auth = { resume: code };
     const restored = new Promise<Snapshot>((resolve) => guest2.socket.once('snapshot', resolve));
     guest2.socket.connect();
     const state = await restored;

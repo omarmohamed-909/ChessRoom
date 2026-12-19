@@ -17,6 +17,7 @@ import {
   voteZone,
   type Snapshot,
 } from '@chaos/shared';
+import { applyCorrection, reconcileMotion } from '../lib/motion';
 import type { GameSocket } from '../lib/client';
 import { arenaPalette, paintArena } from './arenaScenery';
 import { playSfx, tone } from '../lib/audio';
@@ -146,6 +147,7 @@ export default function GameBoard(props: Props) {
       lastVoteZone: 0 | 1 | null = null;
       dashDirection = { x: 0, y: 1 };
       predicted = { x: 6, y: 4 };
+      correction = { x: 0, y: 0 };
       pending: { at: number; seq: number; x: number; y: number }[] = [];
       positions = new Map<string, { x: number; y: number }>();
       receivedAt = Date.now();
@@ -202,7 +204,8 @@ export default function GameBoard(props: Props) {
           this.seen = state.serverTime;
           this.seq = Math.max(this.seq, p.lastSeq);
           const phase = `${state.matchId}:${state.round}:${state.phase}`;
-          if (phase !== this.phase) {
+          const reset = phase !== this.phase;
+          if (reset) {
             this.phase = phase;
             this.pending = [];
             this.localDash = 0;
@@ -223,7 +226,11 @@ export default function GameBoard(props: Props) {
               serverNow < p.dashUntil,
             );
           }
-          this.predicted = reconciled;
+          // Keep local controls immediate while easing small corrections from the server.
+          const motion = reconcileMotion(this.predicted, reconciled, reset || !p.alive ||
+            p.finishedAt !== null || !p.playing || delta > CONFIG.inputTtl);
+          this.predicted = motion.position;
+          this.correction = motion.correction;
         }
         const { active, dir } = this.direction(p);
         if (this.dashSeen !== dashSignal.current) {
@@ -236,6 +243,7 @@ export default function GameBoard(props: Props) {
         }
         const dashing = serverNow < Math.max(p.dashUntil, this.localDash);
         if (active) {
+          applyCorrection(this.predicted, this.correction, dt);
           const move = dashing
             ? serverNow < this.localDash
               ? this.dashDirection
@@ -292,7 +300,13 @@ export default function GameBoard(props: Props) {
               setReady(true);
             }
             const next = frame.state.playlist?.[frame.state.round + 1];
-            if (next && frame.state.phase === 'roundResults') online.prepare(next);
+            if (
+              next &&
+              (frame.state.phase === 'roundResults' ||
+                (frame.state.phase === 'playing' &&
+                  frame.serverNow - frame.state.phaseStartedAt > 2500))
+            )
+              online.prepare(next);
           }
         } catch (error) {
           fallback(error);
