@@ -149,7 +149,7 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
     for (const [slot, seat] of seats.entries()) {
       const p = state.players.find((candidate) => candidate.playing && candidate.color === slot);
       const age = p?.eliminatedAt == null ? Infinity : Math.max(0, serverNow - p.eliminatedAt);
-      if (!p || (!p.alive && (reduced || age >= 400))) {
+      if (!p || (!p.alive && (reduced || state.game === 'zone' || age >= 400))) {
         seat.hide();
         seat.id = '';
         continue;
@@ -202,10 +202,12 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
         batches[j].setMatrixAt(slot, creature || fin || replace ? hidden : part.matrixWorld);
       });
       ring.visible = p.alive;
+      const exposed = state.phase === 'playing' && state.game === 'zone' && p.outsideZoneSince !== undefined;
+      ring.material.color.set(exposed ? '#ff354b' : COLORS[slot]);
       shadow.visible = p.alive;
       shadow.position.set(model.position.x, 0.026, model.position.z);
       ring.position.set(model.position.x, 0.035, model.position.z);
-      ring.scale.setScalar(dash ? 1.22 : 1);
+      ring.scale.setScalar(exposed ? 1.35 : dash ? 1.22 : 1);
       if (state.game === 'batteries') {
         p.carried.forEach((value, i) => {
           loadPose.makeTranslation(

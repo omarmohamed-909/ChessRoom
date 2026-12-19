@@ -261,7 +261,7 @@ export const gameText: Record<
       desc: 'المنطقة بتصغر وتتحرّك. الحقها عشان تفضل في الجولة.',
       tag: 'نجاة',
       rules: ['المنطقة تتحرك يمين وشمال', 'المنطقة تتحرك فوق وتحت'],
-      goal: 'خليك جوه الحدود الخضرا. ارجع فورًا لو خرجت!',
+      goal: 'خليك جوه الخط الأخضر. لو الدايرة احمرّت، قدامك ٠٫٣ ثانية ترجع!',
     },
     tiles: {
       title: 'البلاط بيقع',
@@ -291,7 +291,7 @@ export const gameText: Record<
       desc: 'The safe zone shrinks and moves. Keep up to stay in the round.',
       tag: 'SURVIVAL',
       rules: ['Zone moves side to side', 'Zone moves up and down'],
-      goal: 'Stay inside the green boundary. Get back in fast if you step out!',
+      goal: 'Stay inside the green line. A red ring means you have 0.3 seconds to return!',
     },
     tiles: {
       title: 'Floor is falling',

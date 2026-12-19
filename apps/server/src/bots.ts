@@ -78,6 +78,16 @@ function steerTo(bot: Player, target: Point, now: number, deadzone = 0.16) {
 // Remember the clue while visible. A mistaken first choice stays stable until the door rejects it.
 const doorMemory = new WeakMap<Player, { stage: DoorStage; clue: number; firstPick: number }>();
 
+// Choose independent, irregular waypoints in the visible area. Hold each
+// decision long enough to move deliberately rather than rerolling every tick.
+const zonePlans = new WeakMap<Player, {
+  start: number;
+  until: number;
+  delay: number;
+  target: Point;
+  dash: boolean;
+}>();
+
 function maybeReact(room: Room, bot: Player, now: number, salt: number) {
   if (now < bot.emojiUntil + 4500) return;
   const rng = seeded(room.seed + room.round * 131 + bot.color * 37 + salt);
@@ -116,23 +126,45 @@ export function stepBots(
 
     if (elapsed < level.reactionMs) continue;
     if (room.game === 'zone') {
-      // Observe past motion, with attention varying between decisions and players.
-      const interval = Math.floor(elapsed / 3000);
-      const rng = seeded(room.seed + room.round * 131 + bot.color * 719 + interval * 3571);
-      const distracted = rng() < (difficulty === 'medium' ? 0.2 : 0.12);
-      const delay = Math.min(740, level.reactionMs) * (0.65 + rng() * 0.85) +
-        (distracted ? 620 : 0);
-      const zone = safeZone(Math.max(0, elapsed - delay), room.vote!.selected);
-      const recovering = now - (bot.outsideZoneSince ?? now) >= delay;
-      const angle = elapsed / 1050 + (room.seed + bot.color) * 2.4;
-      const drift = recovering ? 0 : level.drift * (0.45 + rng() * 0.75);
-      const dx = zone.x + Math.cos(angle) * drift - bot.x;
-      const dy = zone.y + Math.sin(angle) * drift - bot.y;
+      let plan = zonePlans.get(bot);
+      if (!plan || plan.start !== room.phaseStartedAt || now >= plan.until) {
+        const rng = seeded(room.seed + room.round * 131 + bot.color * 719 + Math.floor(elapsed) * 3571);
+        const distracted = rng() < 0.08 + level.drift * 0.13;
+        const delay = Math.max(75, level.reactionMs * (0.1 + rng() * 0.35)) + (distracted ? 400 : 0);
+        const seen = safeZone(Math.max(0, elapsed - delay), room.vote!.selected);
+        const risk = 0.38 + level.drift * 0.46;
+        const wait = elapsed > 1200 && rng() < 0.08 + level.drift * 0.1;
+        plan = {
+          start: room.phaseStartedAt,
+          until: now + (wait ? 250 + rng() * 400 : 500 + rng() * 1150),
+          delay,
+          target: wait ? { x: bot.x, y: bot.y } : {
+            x: seen.x + (rng() * 2 - 1) * seen.halfWidth * risk,
+            y: seen.y + (rng() * 2 - 1) * seen.halfHeight * risk,
+          },
+          dash: rng() < level.awareness,
+        };
+        zonePlans.set(bot, plan);
+      }
+      const zone = safeZone(Math.max(0, elapsed - plan.delay), room.vote!.selected);
+      const nearEdge = Math.abs(bot.x - zone.x) > zone.halfWidth * 0.68 ||
+        Math.abs(bot.y - zone.y) > zone.halfHeight * 0.68;
+      // React to danger in the last observed zone, never to its future trajectory.
+      if (nearEdge) {
+        plan.target = { x: zone.x, y: zone.y };
+        plan.until = Math.min(plan.until, now + 450);
+      }
+      const limit = Math.min(0.82, Math.min(zone.halfWidth, zone.halfHeight) * 0.28);
+      const dx = Math.max(zone.x - zone.halfWidth * limit,
+        Math.min(plan.target.x, zone.x + zone.halfWidth * limit)) - bot.x;
+      const dy = Math.max(zone.y - zone.halfHeight * limit,
+        Math.min(plan.target.y, zone.y + zone.halfHeight * limit)) - bot.y;
       const dist = Math.hypot(dx, dy);
       const reach = CONFIG.speed * level.pace * (level.thinkMs / 1000);
       const scale = dist < 0.08 ? 0 : 1 / Math.max(dist, reach);
       move(bot, { x: dx * scale, y: dy * scale }, now);
-      if (recovering && difficulty !== 'easy' && dist > CONFIG.dashDistance && rng() < level.awareness) {
+      if (nearEdge && difficulty !== 'easy' && dist > CONFIG.dashDistance && plan.dash) {
+        plan.dash = false;
         bot.faceX = dx / dist;
         bot.faceY = dy / dist;
         try {

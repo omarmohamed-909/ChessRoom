@@ -642,7 +642,10 @@ export default function GameBoard(props: Props) {
                 color = Number.parseInt(COLORS[person.color].slice(1), 16);
               g.fillStyle(0x000000, 0.25);
               g.fillEllipse(px, py + 15, 35, 13);
-              if (person.id === playerId) {
+              if (state.game === 'zone' && state.phase === 'playing' && person.outsideZoneSince !== undefined) {
+                g.lineStyle(4, 0xff354b, 1);
+                g.strokeEllipse(px, py + 15, 52, 23);
+              } else if (person.id === playerId) {
                 g.lineStyle(2, 0xffffff, 0.65);
                 g.strokeEllipse(px, py + 15, 45, 18);
               }

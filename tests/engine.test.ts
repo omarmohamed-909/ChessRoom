@@ -218,7 +218,27 @@ describe('rounds, scoring and reconnects', () => {
     step(r, start + elapsed + 200, 1 / 30);
     step(r, start + elapsed + 200 + ZONE_GRACE, 1 / 30);
     expect(guest.alive).toBe(false);
+    expect(bot.alive).toBe(false);
     expect(host.alive).toBe(true);
+  });
+
+  it('eliminates a hard bot and a human on the same tick outside the zone', () => {
+    const r = room();
+    const bot = addBotToRoom(r, NOW, 'en', 'hard');
+    r.playlist = ['zone'];
+    startMatch(r, NOW);
+    closeVote(r, r.endsAt);
+    const start = r.endsAt;
+    beginRound(r, start);
+    const t = start + 20000;
+    const zone = safeZone(20000, r.vote!.selected);
+    Object.assign(r.players[0], { x: zone.x, y: zone.y });
+    const pair = [r.players[1], bot];
+    for (const p of pair) Object.assign(p, { x: 0.3, y: 0.3 });
+    for (const dt of [0, 100, 200, 299, 300]) {
+      step(r, t + dt, 1 / 30);
+      for (const p of pair) expect(p.alive).toBe(dt < 300);
+    }
   });
 
   it('uses competition ranks for ties', () => {
@@ -446,6 +466,32 @@ describe('rounds, scoring and reconnects', () => {
 });
 
 describe('AI bots', () => {
+  it('varies zone routes across players and matches even from identical starts', () => {
+    const paths = new Set<string>();
+    for (const seed of [7, 8, 9]) {
+      const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
+      r.players[0].ready = true;
+      const bots = Array.from({ length: 5 }, () => addBotToRoom(r, NOW));
+      r.playlist = ['zone'];
+      startMatch(r, NOW);
+      r.seed = seed;
+      closeVote(r, r.endsAt);
+      r.vote!.selected = 0;
+      const start = r.endsAt;
+      beginRound(r, start);
+      for (const bot of bots) Object.assign(bot, { x: 6, y: 4 });
+      const routes = bots.map(() => '');
+      for (let frame = 1; frame <= 180; frame++) {
+        step(r, start + (frame * 1000) / 30, 1 / 30);
+        if (frame % 30 === 0) bots.forEach((bot, i) => {
+          routes[i] += `/${Math.round(bot.x)},${Math.round(bot.y)}`;
+        });
+      }
+      for (const route of routes) paths.add(route);
+    }
+    expect(paths.size).toBe(15);
+  });
+
   it('mixes levels in one room and gives slower bots more time to react', () => {
     const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
     r.players[0].ready = true;
@@ -459,6 +505,7 @@ describe('AI bots', () => {
     beginRound(r, start);
     expect(snapshot(r, start).players.map((p) => p.botDifficulty))
       .toEqual([undefined, 'easy', 'medium', 'hard']);
+    r.seed = 42;
     for (const bot of [easy, medium, hard]) Object.assign(bot, { x: 2, y: 2 });
     const speed = (p: typeof easy) => Math.hypot(p.input.x, p.input.y);
     step(r, start + 300, 1 / 30);

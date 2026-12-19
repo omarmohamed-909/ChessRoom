@@ -47,7 +47,7 @@ export const BOT_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
 export type BotDifficulty = (typeof BOT_DIFFICULTIES)[number];
 export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'medium';
 export const ZONE_DURATION = 30000;
-export const ZONE_GRACE = 1200;
+export const ZONE_GRACE = 300;
 
 export function safeZone(elapsed: number, rule: 0 | 1) {
   const progress = Math.min(1, Math.max(0, elapsed) / ZONE_DURATION);
