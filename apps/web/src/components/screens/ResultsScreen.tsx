@@ -1,7 +1,7 @@
 import Showcase from '../Showcase';
 import { podiumOrder } from '../podium';
 import type { CSSProperties } from 'react';
-import { Check, Crown, Download, LoaderCircle, RotateCcw, Trophy } from 'lucide-react';
+import { Check, Crown, Download, LoaderCircle, LogOut, RotateCcw, Trophy } from 'lucide-react';
 import { COLORS } from '@chaos/shared';
 import { errorText } from '../../lib/i18n';
 import { downloadResultCard } from '../../lib/resultCard';
@@ -126,7 +126,8 @@ export default function ResultsScreen({
                 {t.stats}
               </button>
             )}
-            <button className="btn text-muted hover:text-ink" onClick={() => void leave()}>
+            <button className={`btn btn-lg ${s.exit}`} onClick={() => void leave()}>
+              <LogOut size={18} aria-hidden="true" />
               {t.leave}
             </button>
           </div>

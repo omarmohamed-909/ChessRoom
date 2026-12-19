@@ -357,7 +357,7 @@ html[data-motion='reduced'] *::after {
 
 body:has([data-landing]) { background: #0e0c22; }
 .app-shell[data-landing] {
-  --bar: clamp(68px,5.45vw,98px);
+  --bar: clamp(68px,5.45vw,84px);
   max-width: 1840px;
   padding-inline: 0;
 }
@@ -369,13 +369,13 @@ body:has([data-landing]) { background: #0e0c22; }
   gap: 3vw;
   border-color: #f1dfff30;
 }
-[data-landing] > .header a {font-size:clamp(15px,1.36vw,24px);}
+[data-landing] > .header a {font-size:clamp(15px,1.36vw,20px);}
 [data-landing] > .header a > span:last-child span.block {font-size:1.14em;}
 [data-landing] > .header a > span:first-child {gap:.2em;}
 [data-landing] > .header a i {width:.85em; height:.85em;}
 [data-landing] .nav-links {
   margin-inline: 5vw auto;
-  font-size:clamp(14px,1.08vw,19px);
+  font-size:clamp(14px,1.04vw,16px);
   font-weight:600;
   color:#fdf8ff;
   gap:1vw;

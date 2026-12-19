@@ -34,8 +34,8 @@
   text-shadow: 0 2px 16px #0f0b24a6;
 }
 .copy h1 {
-  font-size: 5.42cqw;
-  font-weight: 1000;
+  font-size: clamp(40px, 4.55cqw, 72px);
+  font-weight: 850;
   line-height: 1.32;
   white-space: nowrap;
 }
@@ -51,13 +51,13 @@
   color: #cfb1ff;
 }
 .copy p {
-  margin-top: 1.05cqw;
+  margin-top: min(1.05cqw, 16px);
   color: #e6dff6;
-  font-size: 1.55cqw;
+  font-size: clamp(15px, 1.28cqw, 20px);
   line-height: 1.6;
 }
 .home[dir='ltr'] .copy h1 {
-  font-size: 4.8cqw;
+  font-size: min(4.25cqw, 66px);
   letter-spacing: -0.06em;
   line-height: 1.06;
 }
@@ -65,11 +65,11 @@
   padding-top: 2cqw;
 }
 .actions {
-  margin-top: 2.4cqw;
+  margin-top: min(2.1cqw, 32px);
   display: grid;
-  width: 29.4cqw;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1.2cqw;
+  width: min(29.4cqw, 440px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: min(1.1cqw, 16px);
 }
 .actions button {
   display: inline-flex;
@@ -77,13 +77,13 @@
   justify-content: center;
   gap: 0.64em;
   font-weight: 700;
-  font-size: max(14px, 1.35cqw);
-  min-height: max(44px, 3.9cqw);
+  font-size: clamp(14px, 1.16cqw, 18px);
+  min-height: clamp(44px, 3.6cqw, 56px);
   padding: 0 0.45em;
   border: 1px solid #756a9c;
   background: #292640e8;
   color: #fffaf5;
-  border-radius: max(12px, 1.05cqw);
+  border-radius: clamp(12px, 1.05cqw, 16px);
   box-shadow:
     inset 0 1px 8px #eeeaff0c,
     0 4px 12px #07031845;
@@ -99,12 +99,11 @@
 }
 .actions .quick {
   grid-column: 1 / -1;
-  margin-inline-end: 1cqw;
   background-color: #cbfa70;
   color: #231b27;
-  font-size: max(19px, 1.82cqw);
-  min-height: max(55px, 4.9cqw);
-  font-weight: 900;
+  font-size: clamp(19px, 1.55cqw, 24px);
+  min-height: clamp(55px, 4.5cqw, 68px);
+  font-weight: 800;
   border-color: #e3ffa9;
   box-shadow:
     0 4px #779243,
@@ -123,7 +122,7 @@
   border: none;
   color: #d0baff;
   padding: 0;
-  min-height: max(44px, 3cqw);
+  min-height: 44px;
   gap: 0.38em;
   font-weight: 800;
 }
@@ -137,7 +136,7 @@
 .guide h2 {
   font-weight: 900;
   line-height: 1.35;
-  font-size: max(26px, 2.8cqw);
+  font-size: clamp(26px, 2.55cqw, 40px);
 }
 .games h2 {
   padding-inline: 1.4cqw;
@@ -291,8 +290,8 @@
     padding: 0;
   }
   .copy h1 {
-    font-size: clamp(33px, 10.3cqw, 54px);
-    line-height: 1.18;
+    font-size: clamp(31px, 9.5cqw, 48px);
+    line-height: 1.25;
   }
   .home[dir='ltr'] .copy h1 {
     font-size: clamp(31px, 9.2cqw, 50px);
@@ -305,9 +304,6 @@
     width: min(100%, 420px);
     margin: 20px auto 0;
     gap: 12px;
-  }
-  .actions .quick {
-    margin-inline: 0;
   }
   .actions button {
     border-radius: 13px;
