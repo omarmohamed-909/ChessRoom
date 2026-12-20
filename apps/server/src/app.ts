@@ -702,7 +702,10 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         pendingResults.set(room.matchId!, { result: snapshot(room, now), retryAt: now });
       }
       if (before !== 'cancelled' && room.phase === 'cancelled') metrics.cancelled++;
-      if (!room.players.some((p) => p.connected && !p.bot) && now - room.updatedAt > 600000) {
+      // Practice has a single human seat and no saved results. Once its reconnect
+      // window expires, a closed tab shouldn't reserve a room for ten minutes.
+      const idleTimeout = room.training ? CONFIG.reconnectMs : 600000;
+      if (now - room.updatedAt >= idleTimeout && !room.players.some((p) => p.connected && !p.bot)) {
         removeRoom(room);
       }
     }

@@ -171,6 +171,24 @@ describe('real Socket.IO sessions', () => {
     expect((await command(p.socket, { type: 'leave' })).ok).toBe(true);
     expect(server.rooms.has(second.code!)).toBe(false);
   });
+  it('reclaims abandoned practice after the reconnect window and frees the guest membership', async () => {
+    const { socket } = await guest();
+    const create = { type: 'create', name: 'Test', skin: 'classic', training: true };
+    const first = await command(socket, create);
+    expect((await command(socket, { type: 'start' })).ok).toBe(true);
+    const room = server.rooms.get(first.code!)!;
+    const player = room.players[0];
+    socket.disconnect();
+    await expect.poll(() => player.connected).toBe(false);
+    expect(server.rooms.has(room.code)).toBe(true);
+
+    // Advance only this room's idle clock, keeping real network timers running.
+    room.updatedAt = player.disconnectedAt = Date.now() - CONFIG.reconnectMs - 1;
+    await expect.poll(() => server.rooms.has(room.code)).toBe(false);
+    await new Promise<void>((resolve) => socket.once('connect', resolve).connect());
+    expect((await command(socket, create)).ok).toBe(true);
+    expect((await command(socket, { type: 'leave' })).ok).toBe(true);
+  });
   it('caps rooms at six and makes mid-match newcomers wait for the next match', async () => {
     const room = [...server.rooms.values()][0];
     for (let i = 0; i < 4; i++) {
