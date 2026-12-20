@@ -276,13 +276,13 @@ describe('real Socket.IO sessions', () => {
     const room = server.rooms.get(code)!;
     const bot = room.players.find((p) => p.bot)!;
     expect(bot).toBeDefined();
-    expect(bot.botDifficulty).toBe('medium');
-    const change = { type: 'setBotDifficulty', playerId: bot.id, difficulty: 'easy' };
+    expect(bot.botDifficulty).toBe('easy');
+    const change = { type: 'setBotDifficulty', playerId: bot.id, difficulty: 'medium' };
     expect((await command(other.socket, change)).error).toBe('HOST_ONLY');
     expect((await command(host.socket, { ...change, playerId: room.hostId })).error).toBe('PLAYER_NOT_FOUND');
     expect((await command(host.socket, { ...change, difficulty: 'unfair' })).error).toBe('INVALID_COMMAND');
     expect((await command(host.socket, change)).ok).toBe(true);
-    expect(bot.botDifficulty).toBe('easy');
+    expect(bot.botDifficulty).toBe('medium');
     expect((await command(host.socket, { type: 'kick', playerId: bot.id })).ok).toBe(true);
     expect(room.players.some((p) => p.bot)).toBe(false);
     expect((await command(other.socket, { type: 'leave' })).ok).toBe(true);

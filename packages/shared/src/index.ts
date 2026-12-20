@@ -23,6 +23,7 @@ export const CONFIG = {
   footprintFuseMs: 1650,
   tileWarningMs: 1650,
   doorSwapMs: 1400,
+  doorClueMs: 3000,
 } as const;
 export const COLORS = ['#b9ff66', '#ab9dff', '#ff9776', '#77ddff', '#ffce62', '#f599d8'];
 export const SYMBOLS = ['●', '◆', '▲', '★', '✚', '☾'];
@@ -45,7 +46,7 @@ export const GAMES = ['tiles', 'batteries', 'doors', 'zone'] as const;
 export type GameKind = (typeof GAMES)[number];
 export const BOT_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
 export type BotDifficulty = (typeof BOT_DIFFICULTIES)[number];
-export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'medium';
+export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'easy';
 export const ZONE_DURATION = 30000;
 export const ZONE_GRACE = 300;
 
@@ -430,7 +431,7 @@ export function snapshot(room: Room, now: number, viewerId = room.hostId): Snaps
       clue:
         room.phase === 'playing' &&
         (index !== viewer?.doorStage ||
-          (room.vote?.selected === 0 && now - viewer.doorStageAt > 3000))
+          (room.vote?.selected === 0 && now - viewer.doorStageAt > CONFIG.doorClueMs))
           ? null
           : d.target,
     })),

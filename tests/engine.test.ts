@@ -496,7 +496,7 @@ describe('AI bots', () => {
     const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
     r.players[0].ready = true;
     const easy = addBotToRoom(r, NOW, 'ar', 'easy');
-    const medium = addBotToRoom(r, NOW);
+    const medium = addBotToRoom(r, NOW, 'ar', 'medium');
     const hard = addBotToRoom(r, NOW, 'en', 'hard');
     r.playlist = ['zone'];
     startMatch(r, NOW);
@@ -526,10 +526,13 @@ describe('AI bots', () => {
   it.each([0, 1] as const)(
     'allows mistakes and rewards faster reactions in zone rule %i',
     (rule) => {
+      // Easy bots rarely finish a horizontal crossing. Sample 500 seats per
+      // difficulty to distinguish rare survival from an impossible finish.
+      const matches = 100;
       for (const tickMs of [1000 / 30, 47]) {
         const survivors = (['easy', 'medium', 'hard'] as const).map((difficulty) => {
           let alive = 0;
-          for (let seed = 1; seed <= 20; seed++) {
+          for (let seed = 1; seed <= matches; seed++) {
             const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
             r.players[0].ready = true;
             const bots = Array.from({ length: 5 }, () => addBotToRoom(r, NOW, 'en', difficulty));
@@ -553,7 +556,7 @@ describe('AI bots', () => {
         expect(easy).toBeGreaterThan(0);
         expect(easy).toBeLessThan(medium);
         expect(medium).toBeLessThan(hard);
-        expect(hard).toBeLessThan(100);
+        expect(hard).toBeLessThan(matches * 5);
       }
     },
   );
@@ -625,6 +628,53 @@ describe('AI bots', () => {
     expect(mistakes.size).toBeGreaterThan(0);
     expect(mistakes.size).toBeLessThanOrEqual(3);
     expect(bot.doorStage).toBe(3);
+  });
+
+  it('can misremember a faded clue twice but never repeats a rejected door', () => {
+    const attempts = new Set<number>();
+    for (let seed = 1; seed <= 24; seed++) {
+      const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
+      r.players[0].ready = true;
+      const bot = addBotToRoom(r, NOW);
+      expect(bot.botDifficulty).toBe('easy');
+      r.playlist = ['doors'];
+      startMatch(r, NOW);
+      r.seed = seed;
+      closeVote(r, r.endsAt);
+      r.vote!.selected = 0;
+      const start = r.endsAt;
+      beginRound(r, start);
+      const tried = new Set<number>();
+      for (let t = start; t < start + CONFIG.roundMs && !bot.doorStage; t += 50) {
+        const x = bot.x;
+        step(r, t, 0.05);
+        if (bot.feedback?.at !== t) continue;
+        const door = Math.round(x / 3);
+        expect(tried.has(door)).toBe(false);
+        tried.add(door);
+      }
+      expect(bot.doorStage).toBe(1);
+      attempts.add(tried.size);
+    }
+    expect(attempts).toEqual(new Set([1, 2, 3]));
+  });
+
+  it('pauses briefly after banking on easy and then resumes collecting', () => {
+    const r = createRoom('BOT234', 'host', 'Omar', 'classic', NOW);
+    r.players[0].ready = true;
+    const bot = addBotToRoom(r, NOW);
+    r.playlist = ['batteries'];
+    startMatch(r, NOW);
+    r.seed = 42;
+    closeVote(r, r.endsAt);
+    const start = r.endsAt;
+    beginRound(r, start);
+    const now = start + 2000;
+    Object.assign(bot, { x: 3, y: 7, feedback: { kind: 'deposit', at: now, value: 2 } });
+    step(r, now + 500, 1 / 30);
+    expect(Math.hypot(bot.input.x, bot.input.y)).toBe(0);
+    step(r, now + 1300, 1 / 30);
+    expect(Math.hypot(bot.input.x, bot.input.y)).toBeCloseTo(0.48, 2);
   });
 
   it('fills up to six slots with ready bots and starts with one human host', () => {

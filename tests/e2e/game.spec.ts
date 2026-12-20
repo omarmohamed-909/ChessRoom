@@ -726,8 +726,7 @@ test('branding assets, room preview metadata, privacy and terms pages', async ({
   const levels = page.getByRole('group', { name: 'New bot difficulty' });
   await expect(page.getByRole('button', { name: 'Add bot', exact: true })).toHaveCount(1);
   await expect(page.locator('main aside img')).toHaveCount(4);
-  await expect(levels.getByRole('button', { name: 'Medium' })).toHaveAttribute('aria-pressed', 'true');
-  await levels.getByRole('button', { name: 'Easy' }).click();
+  await expect(levels.getByRole('button', { name: 'Easy' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Add bot' }).first().click();
   await expect(page.locator('.crew-slot.occupied')).toHaveCount(2);
   await expect(page.locator('.bot-badge')).toHaveText('BOT');
@@ -735,8 +734,9 @@ test('branding assets, room preview metadata, privacy and terms pages', async ({
   await expect(botLevel).toHaveValue('easy');
   await botLevel.selectOption('hard');
   await expect(botLevel).toHaveValue('hard');
+  await levels.getByRole('button', { name: 'Medium' }).click();
   await page.getByRole('button', { name: 'Add bot' }).first().click();
-  await expect(page.getByRole('combobox', { name: 'Bot difficulty SproutBot' })).toHaveValue('easy');
+  await expect(page.getByRole('combobox', { name: 'Bot difficulty SproutBot' })).toHaveValue('medium');
   await expect(botLevel).toHaveValue('hard');
   await page.getByRole('button', { name: 'Marathon (5)' }).click();
   await expect(page.locator('.playlist-count')).toHaveText('5/5');
