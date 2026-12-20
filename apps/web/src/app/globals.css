@@ -209,6 +209,7 @@
     --field: min(194cqh, 100cqw - 2 * var(--rail));
     --side: calc((100cqw - var(--field)) / 2);
     --stick: min(102px, var(--side) - 18px, 33cqh);
+    --grip: clamp(12px, 100cqh - var(--info) - var(--stick) - 100px, 62px);
     --actions: 82px;
     --info: 158px;
   }
@@ -292,13 +293,19 @@
     line-height: 1.4;
   }
   .arena-message {
-    top: calc(var(--info) - (100cqh - 100%) / 2);
-    max-height: calc(100cqh - var(--info) - var(--stick) - 14px);
+    --hint-top: var(--info);
+    top: calc(var(--hint-top) - (100cqh - 100%) / 2);
+    max-height: calc(100cqh - var(--hint-top) - var(--stick) - var(--grip) - 14px);
+    padding: 4px;
     right: calc(100% + 5px);
     flex-direction: column;
     justify-content: safe center;
     text-align: center;
     gap: 4px;
+  }
+  /* During voting there's no rule below the title. Use that space for the vote readout. */
+  .match-page[data-match-phase='vote'] .arena-message {
+    --hint-top: max(80px, var(--info) - 24px);
   }
   @container (max-height: 250px) {
     .arena-message {padding: 3px; gap: 2px; line-height: 1.22; font-size: 10px;}
@@ -319,12 +326,20 @@
   .score-panel > div:not(.score-row) { padding: 4px 0 0; margin: 0; }
   .score-panel > div:not(.score-row) > div { display: grid; grid-template-columns: repeat(3,1fr); gap: 2px; }
   .score-panel button { padding: 2px; font-size: 14px; }
-  .touch-controls .joystick, .touch-controls .touch-dash {
+  .touch-controls .steer-area, .touch-controls .touch-dash {
     bottom: calc(6px - (100cqh - 100%) / 2);
     width: var(--stick);
     height: var(--stick);
   }
-  .touch-controls .joystick { left: calc((var(--side) + var(--stick)) / -2); }
+  .touch-controls .steer-area {
+    left: calc(-1 * var(--side));
+    width: var(--side);
+    height: calc(var(--stick) + var(--grip));
+  }
+  .touch-controls .joystick {
+    width: var(--stick);
+    height: var(--stick);
+  }
   .touch-controls .touch-dash {
     right: calc((var(--side) + var(--stick)) / -2);
     scale: .96;

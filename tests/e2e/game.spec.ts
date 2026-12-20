@@ -388,6 +388,7 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
       const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       const board = rect('.board-wrap');
       const stick = rect('.joystick');
+      const grip = rect('.steer-area');
       const dash = rect('.touch-dash');
       const visible = [board, stick, dash].every(r =>
         r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight);
@@ -404,7 +405,8 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
         const sidesClear = stick.right + 7 <= board.left && dash.left >= board.right + 7 &&
           time.right <= board.left && buttons.left >= board.right &&
           scores.top >= buttons.bottom && scores.bottom <= dash.top && hint.bottom <= stick.top;
-        if (!fieldFits || !sidesClear) return false;
+        if (!fieldFits || !sidesClear || grip.right > board.left + 0.5 ||
+            grip.top < hint.bottom || grip.height < stick.height + 10) return false;
       }
       return visible && clear && document.documentElement.scrollWidth <= innerWidth;
     })).toBe(true);
@@ -470,6 +472,27 @@ test('touch steering follows a second finger dash and resets on cancel', async (
     const pad = (await stick.boundingBox())!;
     const button = (await dash.boundingBox())!;
     const touch = await page.context().newCDPSession(page);
+    // Land outside the visible circle, drag into the arena, then reverse
+    // without retracing the swipe or lifting the thumb.
+    const start = { id: 1, x: pad.x + pad.width / 2, y: pad.y - 10 };
+    const drag = (dx: number) => touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{ ...start, x: start.x + dx }],
+    });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+    await expect(stick).toHaveAttribute('data-held', 'true');
+    const offset = () => stick.evaluate((el) => {
+      const base = el.getBoundingClientRect();
+      const knob = el.querySelector('span')!.getBoundingClientRect();
+      return knob.x + knob.width / 2 - (base.x + base.width / 2);
+    });
+    expect(Math.abs(await offset())).toBeLessThan(1);
+    await drag(105);
+    await expect.poll(offset).toBeGreaterThan(15);
+    await drag(65);
+    await expect.poll(offset).toBeLessThan(-15);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(stick).not.toHaveAttribute('data-held','true');
+    await expect.poll(async () => Math.abs(await offset())).toBeLessThan(1);
     const right = { id: 1, x: pad.x + pad.width * 0.8, y: pad.y + pad.height / 2 };
     const press = { id: 2, x: button.x + button.width / 2, y: button.y + button.height / 2 };
     await touch.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[right,press]});

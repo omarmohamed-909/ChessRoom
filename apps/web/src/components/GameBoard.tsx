@@ -17,7 +17,8 @@ import {
   voteZone,
   type Snapshot,
 } from '@chaos/shared';
-import { applyCorrection, reconcileMotion } from '../lib/motion';
+import { beginStick, steerStick } from '../lib/thumbstick';
+import { applyCorrection, heldSeconds, reconcileMotion } from '../lib/motion';
 import type { GameSocket } from '../lib/client';
 import { arenaPalette, paintArena } from './arenaScenery';
 import { playSfx, tone } from '../lib/audio';
@@ -48,7 +49,11 @@ export default function GameBoard(props: Props) {
       () => undefined,
     ),
     dashSignal = useRef(0),
-    stickPointer = useRef<number | null>(null),
+    stick = useRef<{
+      id: number;
+      axis: ReturnType<typeof beginStick>;
+      verticalRoom: number;
+    } | null>(null),
     knob = useRef<HTMLSpanElement>(null),
     lastTurn = useRef(0),
     dashAim = useRef({ x: 0, y: 0 }),
@@ -128,7 +133,7 @@ export default function GameBoard(props: Props) {
       },
       blur = () => {
         keys.clear();
-        stickPointer.current = null;
+        stick.current = null;
         control.current = { x: 0, y: 0 };
         resetKnob();
         sendDirection.current(true);
@@ -136,6 +141,8 @@ export default function GameBoard(props: Props) {
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
     window.addEventListener('blur', blur);
+    const orientation = window.matchMedia('(orientation: landscape)');
+    orientation.addEventListener('change', blur);
     document.addEventListener('visibilitychange', blur);
     class InputLoop {
       seq = 0;
@@ -195,7 +202,6 @@ export default function GameBoard(props: Props) {
           p = state.players.find((p) => p.id === playerId);
         if (!p) return;
         const reduceMotion = settings.motion || motionPreference.matches;
-        const dt = Math.min(delta / 1000, 0.05);
         const serverNow =
           state.serverTime +
           (this.seen === state.serverTime ? Math.min(Date.now() - this.receivedAt, 500) : 0);
@@ -218,11 +224,12 @@ export default function GameBoard(props: Props) {
           const now = performance.now();
           for (const [i, input] of this.pending.entries()) {
             const end = this.pending[i + 1]?.at ?? now;
-            const held = Math.min(0.05, (end - input.at) / 1000);
+            const held = heldSeconds(input.at, end, now);
+            if (!held) continue;
             reconciled = advancePosition(
               reconciled,
               serverNow < p.dashUntil ? { x: p.dashX, y: p.dashY } : input,
-              held,
+              serverNow < p.dashUntil ? Math.min(held, 0.05) : held,
               serverNow < p.dashUntil,
             );
           }
@@ -243,12 +250,13 @@ export default function GameBoard(props: Props) {
         }
         const dashing = serverNow < Math.max(p.dashUntil, this.localDash);
         if (active) {
-          applyCorrection(this.predicted, this.correction, dt);
+          const dt = Math.max(0, Math.min(delta / 1000, dashing ? 0.05 : 0.1));
           const move = dashing
             ? serverNow < this.localDash
               ? this.dashDirection
               : { x: p.dashX, y: p.dashY }
             : dir;
+          applyCorrection(this.predicted, this.correction, dt, dashing ? undefined : move);
           this.predicted = advancePosition(this.predicted, move, dt, dashing);
         }
         const zone = state.phase === 'vote' && active ? voteZone(this.predicted) : null;
@@ -819,44 +827,60 @@ export default function GameBoard(props: Props) {
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', keyup);
       window.removeEventListener('blur', blur);
+      orientation.removeEventListener('change', blur);
       document.removeEventListener('visibilitychange', blur);
     };
   }, []);
   function resetKnob() {
     if (!knob.current) return;
     knob.current.style.transform = '';
-    knob.current.parentElement?.removeAttribute('data-held');
+    const pad = knob.current.parentElement!;
+    pad.style.translate = '';
+    pad.removeAttribute('data-held');
+  }
+  function startStick(e: React.PointerEvent<HTMLDivElement>) {
+    if (!canAct || stick.current || !knob.current) return;
+    const pad = knob.current.parentElement!;
+    const rect = pad.getBoundingClientRect();
+    const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    stick.current = {
+      id: e.pointerId,
+      axis: beginStick(center, { x: e.clientX, y: e.clientY }, rect.width),
+      verticalRoom: Math.max(0, (e.currentTarget.clientHeight - rect.height) / 2),
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pad.dataset.held = 'true';
+    move(e);
   }
   function move(e: React.PointerEvent<HTMLDivElement>) {
-    if (stickPointer.current !== e.pointerId) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left - rect.width / 2;
-    const y = e.clientY - rect.top - rect.height / 2;
-    const distance = Math.hypot(x, y);
-    const travel = Math.max(4, Math.min(rect.width, rect.height) * 0.24);
-    // Let small moves steer precisely and reach full speed before the rim.
-    const strength = Math.min(1, Math.max(0, (distance - 2) / (travel - 2)));
-    const dir = { x: (x * strength) / (distance || 1), y: (y * strength) / (distance || 1) };
+    if (stick.current?.id !== e.pointerId) return;
+    const { axis, verticalRoom } = stick.current;
+    const dir = steerStick(axis, { x: e.clientX, y: e.clientY });
+    const { travel } = axis;
     const previous = control.current;
     control.current = dir;
     if (knob.current) {
+      const offset = Math.max(-verticalRoom, Math.min(verticalRoom, axis.origin.y - axis.center.y));
+      knob.current.parentElement!.style.translate = `0 ${offset}px`;
       knob.current.style.transform = `translate3d(${dir.x * travel}px,${dir.y * travel}px,0)`;
     }
     const now = performance.now();
     const centered = !dir.x && !dir.y;
     const wasCentered = !previous.x && !previous.y;
+    const reversed = dir.x * previous.x + dir.y * previous.y < -0.25;
     if (
       e.type === 'pointerdown' ||
+      reversed ||
       centered !== wasCentered ||
-      (!centered && now - lastTurn.current >= 25)
+      (!centered && now - lastTurn.current >= 18)
     ) {
       lastTurn.current = now;
-      sendDirection.current(centered || wasCentered);
+      sendDirection.current(centered || wasCentered || reversed);
     }
   }
   function release(e: React.PointerEvent<HTMLDivElement>) {
-    if (stickPointer.current !== e.pointerId) return;
-    stickPointer.current = null;
+    if (stick.current?.id !== e.pointerId) return;
+    stick.current = null;
     control.current = { x: 0, y: 0 };
     resetKnob();
     sendDirection.current(true);
@@ -1056,31 +1080,28 @@ export default function GameBoard(props: Props) {
       )}
       <div className="touch-controls hidden absolute inset-0 pointer-events-none">
         <div
-          className={`joystick ${arenaStyles.pad} absolute bottom-[9%] left-[3.5%] w-[86px] h-[86px] sm:w-[98px] sm:h-[98px] rounded-full pointer-events-auto touch-none grid place-items-center`}
+          className="steer-area absolute bottom-[9%] left-[3.5%] w-[86px] h-[86px] sm:w-[98px] sm:h-[98px] pointer-events-auto touch-none select-none grid place-items-center"
           role="group"
           aria-label={props.lang === 'ar' ? 'عصا الحركة' : 'Movement joystick'}
-          onPointerDown={(e) => {
-            if (!canAct || stickPointer.current !== null) return;
-            stickPointer.current = e.pointerId;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            e.currentTarget.dataset.held = 'true';
-            move(e);
-          }}
+          onPointerDown={startStick}
+          onContextMenu={(e) => e.preventDefault()}
           onPointerMove={move}
           onPointerUp={release}
           onPointerCancel={release}
           onLostPointerCapture={release}
         >
-          {[0, 90, 180, 270].map((angle) => (
-            <ChevronUp
-              aria-hidden="true"
-              key={angle}
-              style={{ transform: `rotate(${angle}deg)` }}
-            />
-          ))}
-          <span ref={knob} className={arenaStyles.knob}>
-            <i />
-          </span>
+          <div className={`joystick ${arenaStyles.pad} relative size-full rounded-full grid place-items-center`}>
+            {[0, 90, 180, 270].map((angle) => (
+              <ChevronUp
+                aria-hidden="true"
+                key={angle}
+                style={{ transform: `rotate(${angle}deg)` }}
+              />
+            ))}
+            <span ref={knob} className={arenaStyles.knob}>
+              <i />
+            </span>
+          </div>
         </div>
         <button
           className={`touch-dash ${arenaStyles.dash} absolute bottom-[11%] right-[3.5%] w-[72px] h-[72px] sm:w-[78px] sm:h-[78px] rounded-full pointer-events-auto touch-none flex flex-col items-center justify-center`}

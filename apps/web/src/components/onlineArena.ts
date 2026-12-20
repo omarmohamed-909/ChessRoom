@@ -51,17 +51,17 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
     const mesh = new T.InstancedMesh(part.geometry, mat, CONFIG.maxPlayers);
     mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    if (paint)
-      COLORS.forEach((color, i) => {
-        const shade = new T.Color(color);
-        if (finish === 'Porcelain') shade.lerp(new T.Color(0xffffff), 0.38);
-        if (finish === 'Mango trim') shade.multiplyScalar(0.56);
-        mesh.setColorAt(i, shade);
-      });
+    const colors = paint
+      ? COLORS.map((color) => {
+          const shade = new T.Color(color);
+          if (finish === 'Porcelain') shade.lerp(new T.Color(0xffffff), 0.38);
+          if (finish === 'Mango trim') shade.multiplyScalar(0.56);
+          return shade;
+        })
+      : undefined;
     scene.add(mesh);
-    return mesh;
+    return { mesh, colors };
   });
-  const hidden = new T.Matrix4().makeTranslation(0, -50, 0);
   const ringGeo = new T.RingGeometry(0.365, 0.438, 36);
   const shadowGeo = new T.CircleGeometry(0.37, 32);
   const shadowMat = new T.MeshBasicMaterial({
@@ -70,7 +70,7 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
     transparent: true,
     depthWrite: false,
   });
-  const seats = COLORS.map((color, i) => {
+  const seats = COLORS.map((color) => {
     const model = bolt.scene.clone();
     const rig = looks && characterRig(looks.scene);
     const kit = rig?.group;
@@ -105,7 +105,6 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
       ring.visible = false;
       shadow.visible = false;
       if (kit) kit.visible = false;
-      for (const mesh of batches) mesh.setMatrixAt(i, hidden);
     };
     hide();
     return {
@@ -146,6 +145,8 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
     const key = state.matchId + ':' + state.round + ':' + state.phase;
     camera.position.x = fx.draw(state, serverNow, playerId, reduced);
     camera.updateMatrixWorld();
+    // Pack only visible parts. Moving unused seats offscreen still ran every vertex shader.
+    for (const { mesh } of batches) mesh.count = 0;
     for (const [slot, seat] of seats.entries()) {
       const p = state.players.find((candidate) => candidate.playing && candidate.color === slot);
       const age = p?.eliminatedAt == null ? Infinity : Math.max(0, serverNow - p.eliminatedAt);
@@ -192,15 +193,19 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
         seat.kit.visible = true;
         seat.kit.matrix.copy(creature ? model.matrixWorld : seat.helmet.matrixWorld);
         seat.kit.matrixWorldNeedsUpdate = true;
-
       }
-      parts.forEach((part, j) => {
-        const fin = seat.kit && p.skin !== 'classic' && part.parent?.name.startsWith('Antenna');
-        const replace =
-          (seat.face.visible && part.name.startsWith('Eye')) ||
-          (!p.alive && part.name.startsWith('Smile'));
-        batches[j].setMatrixAt(slot, creature || fin || replace ? hidden : part.matrixWorld);
-      });
+      if (!creature) {
+        parts.forEach((part, j) => {
+          const fin = seat.kit && p.skin !== 'classic' && part.parent?.name.startsWith('Antenna');
+          const replace =
+            (seat.face.visible && part.name.startsWith('Eye')) ||
+            (!p.alive && part.name.startsWith('Smile'));
+          if (fin || replace) return;
+          const { mesh, colors } = batches[j];
+          if (colors) mesh.setColorAt(mesh.count, colors[slot]);
+          mesh.setMatrixAt(mesh.count++, part.matrixWorld);
+        });
+      }
       ring.visible = p.alive;
       const exposed = state.phase === 'playing' && state.game === 'zone' && p.outsideZoneSince !== undefined;
       ring.material.color.set(exposed ? '#ff354b' : COLORS[slot]);
@@ -240,7 +245,12 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
       }
     }
     phase = key;
-    batches.forEach((mesh) => (mesh.instanceMatrix.needsUpdate = true));
+    for (const { mesh } of batches) {
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   };
 }
 
@@ -265,7 +275,8 @@ export async function onlineArena(
   scene.background = new T.Color(0x090920);
   const drawCrew = crew(scene, bolt, looks);
   const drawVote = ballot(scene);
-  const renderer = new T.WebGLRenderer({ antialias: true });
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  const renderer = new T.WebGLRenderer({ antialias: !touch });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const software = softwareRendering(renderer);
   const gate = software ? frameGate(renderer, signal) : undefined;
