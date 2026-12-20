@@ -52,6 +52,8 @@ export default function GameBoard(props: Props) {
     stick = useRef<{
       id: number;
       axis: ReturnType<typeof beginStick>;
+      minX: number;
+      maxX: number;
       verticalRoom: number;
     } | null>(null),
     knob = useRef<HTMLSpanElement>(null),
@@ -842,11 +844,15 @@ export default function GameBoard(props: Props) {
     if (!canAct || stick.current || !knob.current) return;
     const pad = knob.current.parentElement!;
     const rect = pad.getBoundingClientRect();
+    const rail = e.currentTarget.getBoundingClientRect();
     const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     stick.current = {
       id: e.pointerId,
       axis: beginStick(center, { x: e.clientX, y: e.clientY }, rect.width),
-      verticalRoom: Math.max(0, (e.currentTarget.clientHeight - rect.height) / 2),
+      // The invisible touch extension is deliberately outside the visual rail.
+      minX: Math.min(0, rail.left - rect.left),
+      maxX: Math.max(0, rail.right - rect.right),
+      verticalRoom: Math.max(0, (rail.height - rect.height) / 2),
     };
     e.currentTarget.setPointerCapture(e.pointerId);
     pad.dataset.held = 'true';
@@ -854,14 +860,15 @@ export default function GameBoard(props: Props) {
   }
   function move(e: React.PointerEvent<HTMLDivElement>) {
     if (stick.current?.id !== e.pointerId) return;
-    const { axis, verticalRoom } = stick.current;
+    const { axis, minX, maxX, verticalRoom } = stick.current;
     const dir = steerStick(axis, { x: e.clientX, y: e.clientY });
     const { travel } = axis;
     const previous = control.current;
     control.current = dir;
     if (knob.current) {
-      const offset = Math.max(-verticalRoom, Math.min(verticalRoom, axis.origin.y - axis.center.y));
-      knob.current.parentElement!.style.translate = `0 ${offset}px`;
+      const x = Math.max(minX, Math.min(maxX, axis.origin.x - axis.center.x));
+      const y = Math.max(-verticalRoom, Math.min(verticalRoom, axis.origin.y - axis.center.y));
+      knob.current.parentElement!.style.translate = `${x}px ${y}px`;
       knob.current.style.transform = `translate3d(${dir.x * travel}px,${dir.y * travel}px,0)`;
     }
     const now = performance.now();

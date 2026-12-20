@@ -408,7 +408,11 @@ test('phone browser bars and rotation keep both controls outside the arena', asy
         if (!fieldFits || !sidesClear || grip.right > board.left + 0.5 ||
             grip.top < hint.bottom || grip.height < stick.height + 10) return false;
       }
-      return visible && clear && document.documentElement.scrollWidth <= innerWidth;
+      // Both the visible pad and a comfortable starting point to its right accept touch.
+      const reach = innerWidth > innerHeight ? board.left + 34 : grip.right - 6;
+      const target = document.elementFromPoint(reach, stick.top + stick.height / 2);
+      return visible && clear && Math.abs(stick.width - stick.height) < 1 &&
+        !!target?.closest('.steer-area') && document.documentElement.scrollWidth <= innerWidth;
     })).toBe(true);
   }
   await page.close();
@@ -493,6 +497,25 @@ test('touch steering follows a second finger dash and resets on cancel', async (
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(stick).not.toHaveAttribute('data-held','true');
     await expect.poll(async () => Math.abs(await offset())).toBeLessThan(1);
+    // Begin well inside the transparent extension. Keep the base outside the
+    // board while the thumb crosses both edges of the visible circle.
+    const wideStart = { id: 1, x: area!.x + 80, y: pad.y + pad.height / 2 };
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [wideStart] });
+    await expect(stick).toHaveAttribute('data-held', 'true');
+    expect(Math.abs(await offset())).toBeLessThan(1);
+    const shifted = (await stick.boundingBox())!;
+    expect(shifted.x).toBeGreaterThan(pad.x + 5);
+    expect(shifted.x + shifted.width).toBeLessThanOrEqual(area!.x + 0.5);
+    const slide = (x: number) => touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{ ...wideStart, x }],
+    });
+    await slide(18);
+    await expect.poll(offset).toBeLessThan(-15);
+    expect((await stick.boundingBox())!.x).toBeLessThan(pad.x - 5);
+    await slide(60);
+    await expect.poll(offset).toBeGreaterThan(15);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => stick.boundingBox()).toEqual(pad);
     const right = { id: 1, x: pad.x + pad.width * 0.8, y: pad.y + pad.height / 2 };
     const press = { id: 2, x: button.x + button.width / 2, y: button.y + button.height / 2 };
     await touch.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[right,press]});

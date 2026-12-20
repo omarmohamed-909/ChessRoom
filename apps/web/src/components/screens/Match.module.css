@@ -707,9 +707,10 @@
   }
 }
 @media (pointer: coarse) and (orientation: portrait) {
+  .match { --rotate-half: 60px; }
   .match .rotate {
     position: absolute;
-    inset-inline: calc(50% - 60px);
+    inset-inline: calc(50% - var(--rotate-half));
     bottom: 12px;
     height: 86px;
     display: flex;
@@ -739,9 +740,7 @@
   }
 }
 @media (pointer: coarse) and (orientation: portrait) and (max-width: 370px) {
-  .match .rotate {
-    inset-inline: calc(50% - 46px);
-  }
+  .match { --rotate-half: 46px; }
   .match .clock span {
     display: none;
   }
