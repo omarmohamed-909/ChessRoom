@@ -134,9 +134,18 @@ test('PWA manifest has install icons and the service worker handles an offline l
   await expect
     .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
     .toBe(true);
+  // Disconnect the worker's upstream fetch too. A cached home response can
+  // otherwise satisfy reload before Chromium applies offline emulation.
+  const home = page.url();
+  await context.route(home, (route) =>
+    route.request().serviceWorker() ? route.abort('internetdisconnected') : route.continue(),
+  );
   await context.setOffline(true);
-  await page.reload();
+  const offline = await page.reload();
+  expect(offline?.fromServiceWorker()).toBe(true);
+  expect(offline?.status()).toBe(503);
   await expect(page.getByRole('heading', { name: 'الاتصال مقطوع' })).toBeVisible();
+  await context.unroute(home);
   await context.setOffline(false);
   await page.getByRole('button', { name: /Retry/ }).click();
   await expect(page.getByRole('button', { name: 'ماتش سريع', exact: true })).toBeVisible();
