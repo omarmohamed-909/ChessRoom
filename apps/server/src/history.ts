@@ -2,7 +2,7 @@ import type { GameKind, RewardSkin, Snapshot } from '../../../packages/shared/sr
 
 export function rankedMatch(result: Snapshot) {
   const players = (result.players ?? []).filter((p) => p.playing);
-  return result.phase === 'finished' && !result.training && players.length >= 2 &&
+  return result.phase === 'finished' && !result.training && !result.smokeTest && players.length >= 2 &&
     players.every((p) => !p.bot) && result.history.length > 0 ? players : [];
 }
 

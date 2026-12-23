@@ -26,12 +26,7 @@ import { Guide, Preferences } from './GuidePanels';
 import StatsView from './StatsView';
 import type { Connection, Words } from './types';
 
-function normalizeCode(value: string) {
-  return value
-    .replace(/[\s-]/g, '')
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
-    .toUpperCase();
-}
+import { normalizeRoomCode } from '../../lib/roomCode';
 
 export type Modal =
   | 'create'
@@ -238,9 +233,9 @@ export default function ModalDialog({
                     ? ar
                       ? 'اختار الألعاب وابعت كود الأوضة لصحابك.'
                       : 'Pick the games and share the room code with your friends.'
-                    : ar
-                      ? 'اكتب الكود اللي صاحبك بعتهولك أو الصقه هنا.'
-                      : 'Enter or paste the six-character code from your friend.'}
+                    : /^[A-Z2-9]{6}$/.test(code)
+                      ? ar ? 'الكود جاهز. اختار اسمك وادخل الأوضة.' : 'Code filled in. Pick a nickname and join.'
+                      : ar ? 'اكتب الكود أو الصق لينك الدعوة كامل.' : 'Enter the room code or paste the invite link.'}
               </p>
             </div>
             <label className={panel.field}>
@@ -255,6 +250,13 @@ export default function ModalDialog({
                     !window.matchMedia('(pointer: coarse)').matches
                   }
                   value={name}
+                  enterKeyHint={modal === 'join' && !code ? 'next' : 'go'}
+                  onKeyDown={(e) => {
+                    if (modal === 'join' && !code && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      e.currentTarget.form?.querySelector<HTMLInputElement>('[name="room-code"]')?.focus();
+                    }
+                  }}
                   autoComplete="nickname"
                   onChange={(e) => setName(e.target.value)}
                   maxLength={18}
@@ -271,6 +273,7 @@ export default function ModalDialog({
                   <Hash size={18} />
                   <input
                     value={code}
+                    name="room-code"
                     dir="ltr"
                     autoComplete="off"
                     autoCapitalize="characters"
@@ -279,14 +282,21 @@ export default function ModalDialog({
                     minLength={6}
                     pattern="[A-Z2-9]{6}"
                     placeholder="ABC234"
-                    onChange={(e) => setCode(normalizeCode(e.target.value))}
+                    enterKeyHint="go"
+                    onChange={(e) => setCode(normalizeRoomCode(e.target.value))}
                     onPaste={(e) => {
-                      const pasted = normalizeCode(e.clipboardData.getData('text'));
+                      const pasted = normalizeRoomCode(e.clipboardData.getData('text'));
                       if (/^[A-Z2-9]{6}$/.test(pasted)) {
                         e.preventDefault();
+                        e.currentTarget.setCustomValidity('');
                         setCode(pasted);
+                      } else if (pasted.length > 6) {
+                        e.preventDefault();
+                        e.currentTarget.setCustomValidity(ar ? 'الصق لينك الأوضة أو كود من ٦ خانات.' : 'Paste a room link or a six-character code.');
+                        e.currentTarget.reportValidity();
                       }
                     }}
+                    onInput={(e) => e.currentTarget.setCustomValidity('')}
                     required
                   />
                 </span>

@@ -30,6 +30,7 @@ import {
   step,
 } from './engine.js';
 import { Store, type StoreOptions } from './store.js';
+import { ResultQueue } from './results.js';
 import { configurationIssues } from './config.js';
 
 type Session = { id: string };
@@ -61,6 +62,20 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
   }
   const store = new Store(options.store);
   await store.init();
+  const results = new ResultQueue(store, (result) => {
+    const room = rooms.get(result.code);
+    if (room?.matchId === result.matchId && room.phase === 'finished') {
+      room.saved = store.mongo ? 'saved' : 'local';
+      publish(room);
+    }
+  });
+  try {
+    await results.restore();
+  } catch (error) {
+    await store.close();
+    throw error;
+  }
+  const canSave = () => store.healthy() && !results.blocked;
   const app = express(),
     http = createServer(app);
   app.disable('x-powered-by');
@@ -126,9 +141,10 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     return {id};
   }
   app.get('/health', (_, res) => res.json({ ok: true, protocol: PROTOCOL }));
-  app.get('/ready', (_, res) =>
-    res.status(store.healthy() && !draining ? 200 : 503).json({ ok: store.healthy() && !draining }),
-  );
+  app.get('/ready', (_, res) => {
+    const ok = canSave() && !draining;
+    res.status(ok ? 200 : 503).json({ ok });
+  });
   // Admission and player identity have separate lifetimes. Rotating the
   // invitation must never replace a returning player's session cookie.
   const passName = production ? '__Host-chaos_beta' : 'chaos_beta';
@@ -355,19 +371,30 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     members = new Map<string, string>(),
     sockets = new Map<string, GameSocket>(),
     commands = new Map<string, { result: Ack; expires: number }>();
+  // Diagnostic label only. No room, account or infrastructure identifiers.
+  const testInstance = randomBytes(6).toString('hex');
   const metrics = {
     created: 0,
     started: 0,
     completed: 0,
     rematches: 0,
     cancelled: 0,
-    persistenceErrors: 0,
+    resumeMisses: 0,
+    resumed: 0,
+    resyncs: 0,
+    maxTickGapMs: 0,
+    maxBroadcastGapMs: 0,
   };
   let draining = false;
   let shuttingDown = false;
   io.use(async (socket, next) => {
     if (!admitted(socket.request.headers.cookie)) return next(new Error('BETA_REQUIRED'));
-    const s = await session(socket.request.headers.cookie).catch(()=>null);
+    let s: Session | null;
+    try {
+      s = await session(socket.request.headers.cookie);
+    } catch {
+      return next(new Error('SERVICE_UNAVAILABLE'));
+    }
     if (!s) {
       next(new Error('SESSION_REQUIRED'));
       return;
@@ -384,13 +411,29 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     }
     // A successful transport handshake alone does not mean this instance owns the seat.
     const resume = socket.handshake.auth?.resume;
-    if (resume && roomFor(s.id)?.code !== resume) return next(new Error('RESUME_MISSED'));
+    if (resume && roomFor(s.id)?.code !== resume) {
+      metrics.resumeMisses++;
+      const error = new Error('RESUME_MISSED');
+      if (socket.handshake.auth?.smokeTest === true)
+        Object.assign(error, { data: { testInstance } });
+      return next(error);
+    }
     socket.data.playerId = s.id;
     next();
   });
   function roomFor(id: string) {
     const code = members.get(id);
     return code ? rooms.get(code) : undefined;
+  }
+  function releaseExpiredSeats(room: Room, now: number) {
+    if (!['lobby', 'finished', 'cancelled'].includes(room.phase)) return;
+    room.players = room.players.filter((p) => {
+      if (p.bot || p.connected || p.disconnectedAt === null ||
+          now - p.disconnectedAt < CONFIG.reconnectMs) return true;
+      // A player who left this room may already have joined a different one.
+      if (members.get(p.id) === room.code) members.delete(p.id);
+      return false;
+    });
   }
   function publish(room: Room, replaceable = false) {
     const now = Date.now();
@@ -451,13 +494,15 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       now = Date.now();
     let room = roomFor(id);
     if (c.type === 'create' || c.type === 'join' || c.type === 'quickMatch') {
+      const smoke = socket.handshake.auth?.smokeTest === true;
+      if (smoke && c.type === 'quickMatch') throw new Error('INVALID_COMMAND');
       if (room && !(c.type === 'join' && room.code === c.code))
         throw new Error('ALREADY_IN_ROOM');
       const keepSeat = (p: Room['players'][number]) =>
         p.connected || p.disconnectedAt === null || now - p.disconnectedAt < CONFIG.reconnectMs;
       if (c.type === 'quickMatch') {
         if (draining) throw new Error('MAINTENANCE');
-        if (!store.healthy()) throw new Error('SERVICE_UNAVAILABLE');
+        if (!canSave()) throw new Error('SERVICE_UNAVAILABLE');
         if (limited(`quickMatch:${id}`, 10, 60000)) throw new Error('RATE_LIMITED');
         room = [...rooms.values()]
           .filter((candidate) =>
@@ -471,11 +516,11 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
           )[0];
       } else if (c.type === 'join') {
         room = rooms.get(c.code);
-        if (!room) throw new Error('ROOM_NOT_FOUND');
+        if (!room || Boolean(room.smokeTest) !== smoke) throw new Error('ROOM_NOT_FOUND');
       }
       if (!room) {
         if (draining) throw new Error('MAINTENANCE');
-        if (!store.healthy()) throw new Error('SERVICE_UNAVAILABLE');
+        if (!canSave()) throw new Error('SERVICE_UNAVAILABLE');
         if (rooms.size >= Number(process.env.MAX_ROOMS || 10)) throw new Error('SERVER_FULL');
         if (limited(`create:${id}`, 5, 60000)) throw new Error('RATE_LIMITED');
         let code = '';
@@ -486,6 +531,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
           ).join('');
         } while (rooms.has(code));
         room = createRoom(code, id, c.name, c.skin, now, c.type === 'create' && c.training);
+        if (smoke) room.smokeTest = true;
         if (c.type === 'create' && c.training && c.practiceGame) {
           room.playlist = [c.practiceGame];
           room.game = c.practiceGame;
@@ -497,11 +543,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         if (room.training && room.hostId !== id) throw new Error('ROOM_FULL');
         let p = room.players.find((p) => p.id === id);
         if (!p) {
-          room.players = room.players.filter(
-            (p) =>
-              keepSeat(p) ||
-              !['lobby', 'finished', 'cancelled'].includes(room!.phase),
-          );
+          releaseExpiredSeats(room, now);
           if (room.players.length >= CONFIG.maxPlayers) throw new Error('ROOM_FULL');
           const color = Array.from({ length: 6 }, (_, i) => i).find(
             (n) => !room!.players.some((p) => p.color === n),
@@ -533,7 +575,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     if (c.type === 'start' || c.type === 'rematch') {
       if (room.hostId !== id) throw new Error('HOST_ONLY');
       if (draining) throw new Error('MAINTENANCE');
-      if (!store.healthy()) throw new Error('SERVICE_UNAVAILABLE');
+      if (!canSave()) throw new Error('SERVICE_UNAVAILABLE');
       if (c.type === 'rematch') {
         if (!['finished', 'cancelled'].includes(room.phase)) throw new Error('MATCH_ACTIVE');
         for (const x of room.players) x.ready = x.connected;
@@ -572,13 +614,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     if (c.type === 'addBot') {
       if (room.hostId !== id) throw new Error('HOST_ONLY');
       if (room.phase !== 'lobby' || room.training) throw new Error('MATCH_ACTIVE');
-      room.players = room.players.filter(
-        (x) =>
-          x.bot ||
-          x.connected ||
-          x.disconnectedAt === null ||
-          now - x.disconnectedAt < CONFIG.reconnectMs,
-      );
+      releaseExpiredSeats(room, now);
       addBotToRoom(room, now, c.lang, c.difficulty);
     }
     if (c.type === 'setBotDifficulty') {
@@ -612,6 +648,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     return { ok: true };
   }
   io.on('connection', (socket) => {
+    if (socket.handshake.auth?.smokeTest === true) socket.emit('testInstance', testInstance);
     const id = socket.data.playerId,
       previous = sockets.get(id);
     if (previous && previous.id !== socket.id) {
@@ -624,6 +661,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       if (code !== socket.id && code !== room?.code) socket.leave(code);
     if (room) {
       const p = room.players.find((p) => p.id === id)!;
+      if (socket.handshake.auth?.resume === room.code) metrics.resumed++;
       restorePlayer(room, p, Date.now());
       socket.join(room.code);
       socket.data.room = room.code;
@@ -667,6 +705,13 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       commands.set(key, { result, expires: Date.now() + 120000 });
       ack(result);
     });
+    socket.on('resync', () => {
+      const current = roomFor(id);
+      if (!current || limited(`resync:${id}`, 1, 1000)) return;
+      metrics.resyncs++;
+      // This response is reliable, and only includes the requesting player's door hints.
+      socket.emit('snapshot', snapshot(current, Date.now(), id));
+    });
     socket.on('input', (raw) => {
       if (limited(`input:${id}`, 90, 1000)) return;
       const parsed = inputSchema.safeParse(raw);
@@ -686,12 +731,11 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       leave(socket, false);
     });
   });
-  const pending = new Set<string>(),
-    pendingResults = new Map<string, { result: ReturnType<typeof snapshot>; retryAt: number }>();
   let lastTick = Date.now();
   const interval = setInterval(() => {
     const now = Date.now();
     const dt = Math.min(0.05, Math.max(0, (now - lastTick) / 1000));
+    if (rooms.size) metrics.maxTickGapMs = Math.max(metrics.maxTickGapMs, now - lastTick);
     lastTick = now;
     for (const room of rooms.values()) {
       const before = room.phase;
@@ -699,38 +743,23 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       if (before !== room.phase) publish(room);
       if (before !== 'finished' && room.phase === 'finished') {
         metrics.completed++;
-        pendingResults.set(room.matchId!, { result: snapshot(room, now), retryAt: now });
+        results.enqueue(snapshot(room, now));
       }
       if (before !== 'cancelled' && room.phase === 'cancelled') metrics.cancelled++;
-      // Practice has a single human seat and no saved results. Once its reconnect
+      // Practice has a single human seat. Once its reconnect
       // window expires, a closed tab shouldn't reserve a room for ten minutes.
       const idleTimeout = room.training ? CONFIG.reconnectMs : 600000;
       if (now - room.updatedAt >= idleTimeout && !room.players.some((p) => p.connected && !p.bot)) {
         removeRoom(room);
       }
     }
-    for (const [matchId, entry] of pendingResults) {
-      if (pending.has(matchId) || entry.retryAt > now) continue;
-      pending.add(matchId);
-      store
-        .save(entry.result)
-        .then(() => {
-          const room = rooms.get(entry.result.code);
-          if (room?.matchId === matchId) {
-            room.saved = store.mongo ? 'saved' : 'local';
-            publish(room);
-          }
-          pendingResults.delete(matchId);
-        })
-        .catch(() => {
-          metrics.persistenceErrors++;
-          entry.retryAt = Date.now() + 5000;
-        })
-        .finally(() => pending.delete(matchId));
-    }
+    results.flush(now);
   }, 1000 / CONFIG.tickRate);
-  let frame = 0;
+  let frame = 0, lastBroadcast = Date.now();
   const broadcast = setInterval(() => {
+    const now = Date.now();
+    if (rooms.size) metrics.maxBroadcastGapMs = Math.max(metrics.maxBroadcastGapMs, now - lastBroadcast);
+    lastBroadcast = now;
     frame = (frame + 1) % CONFIG.snapshotRate;
     for (const room of rooms.values()) {
       // Commands, phase changes and saves are reliable. Idle rooms need only a heartbeat.
@@ -755,7 +784,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
   app.get('/api/admin', admin, (_, res) =>
     res.json({
       draining,
-      metrics,
+      metrics: { ...metrics, ...results.metrics },
       rooms: [...rooms.values()].map((r) => ({
         code: r.code,
         phase: r.phase,
@@ -763,7 +792,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         connected: r.players.filter((p) => p.connected).length,
       })),
       healthy: store.healthy(),
-      pendingResults: pendingResults.size,
+      pendingResults: results.size,
     }),
   );
   app.post('/api/admin/drain', admin, (req, res) => {
@@ -808,10 +837,11 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       while (Date.now() < deadline) {
         const active = [...rooms.values()].some(
           (room) =>
-            room.players.some((player) => player.connected && !player.bot) &&
+            room.players.some((player) => !player.bot && (player.connected ||
+              (player.disconnectedAt !== null && Date.now() - player.disconnectedAt < CONFIG.reconnectMs))) &&
             !['lobby', 'finished', 'cancelled'].includes(room.phase),
         );
-        if (!active && pendingResults.size === 0 && pending.size === 0) return true;
+        if (!active && results.size === 0) return true;
         await new Promise((resolve) =>
           setTimeout(resolve, Math.min(50, Math.max(1, deadline - Date.now()))),
         );
@@ -823,6 +853,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       clearInterval(broadcast);
       clearInterval(cleanup);
       await new Promise<void>((resolve) => io.close(() => resolve()));
+      await results.settle();
       await store.close();
     },
   };

@@ -190,6 +190,20 @@
 
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
   body:has(.match-page) { overflow: hidden; }
+  .app-shell:has(.match-page) .room-network {
+    position: fixed;
+    z-index: 10;
+    top: max(6px, env(safe-area-inset-top));
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    max-width: 64vw;
+    padding-block: 1px;
+    border-radius: 12px;
+    background: #281e27;
+    border: 1px solid #edc88a80;
+  }
+  .room-network button { min-height: 44px; }
   .app-shell:has(.match-page) > .header,
   .app-shell:has(.match-page) > .footer,
   .match-page .arena-footer {

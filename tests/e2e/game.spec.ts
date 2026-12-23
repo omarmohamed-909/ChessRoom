@@ -52,6 +52,13 @@ test('room entry keeps the nickname and pasted code while changing character', a
     await dialog.getByRole('button', {name:'زنبرك'}).click();
     await dialog.getByRole('button', {name:'حفظ',exact:true}).click();
     await expect(field).toHaveValue(code);
+    await field.fill('');
+    await field.evaluate((el, link) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', link);
+      el.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles:true, cancelable:true}));
+    }, host.url() + '?from=mobile');
+    await expect(field).toHaveValue(code);
     await expect(dialog.getByLabel('اسمك في الأوضة')).toHaveValue('نور');
     await dialog.getByRole('button', {name:'ادخل الأوضة'}).click();
     await expect(page).toHaveURL(host.url());
@@ -96,7 +103,11 @@ test('public match connects lobby chat, safe zone, and achievement rewards', asy
     await first.getByRole('button', { name: 'ابدأ الفوضى', exact: true }).click();
     await expect(first.getByRole('heading', { name: 'المنطقة الآمنة', exact: true })).toBeVisible();
     await expect(first.getByRole('log')).toHaveCount(0);
+    await expect(first.locator('.round-overlay [data-next="final"]')).toContainText(
+      'الترتيب النهائي', { timeout: 55000 },
+    );
     await expect(first.locator('.save-status')).toContainText(/محفوظة|اتحفظت/, { timeout: 55000 });
+    await expect(first.locator('.match-moment')).toContainText('جولة واحدة');
     const champion = first.locator('b').filter({ hasText: /^#1$/ }).first();
     const winnerName = (await champion.locator('..').locator('strong').innerText()).trim();
     const winner = winnerName === 'شرارة' ? first : second;
@@ -365,6 +376,7 @@ test('two guests finish all four games, save results and rematch', async ({ brow
   await expect(guest.getByRole('heading', { name: 'أبطال الفوضى', exact: false })).toBeVisible();
   await expect(host.locator('.results-breakdown>div')).toHaveCount(4);
   await expect(host.locator('.save-status')).toContainText(/Saved|saved/);
+  await expect(guest.getByRole('status').filter({hasText: 'المضيف'})).toBeVisible();
   await host.screenshot({ path: 'test-results/match-results.png', fullPage: true });
   const download = host.waitForEvent('download');
   await host.getByRole('button', { name: 'Download result card' }).click();

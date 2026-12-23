@@ -123,7 +123,8 @@ export default function GameBoard(props: Props) {
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
     const keydown = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input,textarea,select'))) return;
+      if (e.code === 'Space' && e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible')) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code))
         e.preventDefault();
       keys.add(e.code);
@@ -143,6 +144,11 @@ export default function GameBoard(props: Props) {
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
     window.addEventListener('blur', blur);
+    // Prevent held keys or a captured thumb from moving the player behind a dialog.
+    const resetOnDialog = (event: FocusEvent) => {
+      if (event.target instanceof Element && event.target.closest('dialog[open]')) blur();
+    };
+    document.addEventListener('focusin', resetOnDialog);
     const orientation = window.matchMedia('(orientation: landscape)');
     orientation.addEventListener('change', blur);
     document.addEventListener('visibilitychange', blur);
@@ -829,6 +835,7 @@ export default function GameBoard(props: Props) {
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', keyup);
       window.removeEventListener('blur', blur);
+      document.removeEventListener('focusin', resetOnDialog);
       orientation.removeEventListener('change', blur);
       document.removeEventListener('visibilitychange', blur);
     };
@@ -905,6 +912,10 @@ export default function GameBoard(props: Props) {
   const readyAt = predicting ? pendingDash.at + CONFIG.dashCooldown : confirmedAt;
   const dashWait = Math.max(0, Math.ceil((readyAt - props.state.serverTime) / 1000));
   const dashAvailable = canAct && (dashWait === 0 || me.bonus > 0);
+  const bonusReady = canAct && me.bonus > 0 && props.state.phase === 'playing';
+  // A second dash cannot overlap the first, even when the player holds a bonus.
+  const inDash = canAct && props.state.serverTime < me.dashUntil;
+  const useBonus = bonusReady && dashWait > 0 && !inDash;
   const stage = me && props.state.doors[me.doorStage];
   const feedback = me?.feedback;
   const dock = batteryDock(props.state.serverTime - props.state.phaseStartedAt);
@@ -1113,8 +1124,9 @@ export default function GameBoard(props: Props) {
         <button
           className={`touch-dash ${arenaStyles.dash} absolute bottom-[11%] right-[3.5%] w-[72px] h-[72px] sm:w-[78px] sm:h-[78px] rounded-full pointer-events-auto touch-none flex flex-col items-center justify-center`}
           data-charging={canAct && !dashAvailable}
+          data-bonus={bonusReady ? (useBonus ? 'use' : 'held') : undefined}
           data-confirmed={canAct && !dashAvailable && !predicting}
-          disabled={!dashAvailable}
+          disabled={!dashAvailable || inDash}
           onPointerDown={(e) => {
             e.preventDefault();
             void triggerDash();
@@ -1122,7 +1134,7 @@ export default function GameBoard(props: Props) {
           onClick={(e) => {
             if (e.detail === 0) void triggerDash();
           }}
-          aria-label={t.dash}
+          aria-label={useBonus ? t.bonus : t.dash}
         >
           <svg className={arenaStyles.charge} aria-hidden="true" viewBox="0 0 100 100">
             <circle
@@ -1144,9 +1156,10 @@ export default function GameBoard(props: Props) {
             />
           </svg>
           <Zap size={26} fill="currentColor" />
-          <small>{canAct && !dashAvailable ? `${dashWait}s` : t.dash}</small>
-          {me && me.bonus > 0 && (
-            <b className="absolute -right-1 -top-1 rounded-full bg-purple text-[#241a38] px-1.5 py-0.5 text-[10px]">
+          <small>{canAct && !dashAvailable ? `${dashWait}s`
+            : useBonus ? (props.lang === 'ar' ? 'إضافي' : 'Bonus') : t.dash}</small>
+          {bonusReady && (
+            <b className={arenaStyles.extra} dir="ltr">
               +1
             </b>
           )}

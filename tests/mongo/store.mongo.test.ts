@@ -1,9 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { Store } from '../../apps/server/src/store';
 import { makeServer } from '../../apps/server/src/app';
-import { createRoom, startMatch } from '../../apps/server/src/engine';
+import { beginRound, closeVote, createRoom, finishRound, startMatch } from '../../apps/server/src/engine';
 import { makePlayer, snapshot } from '../../packages/shared/src/index';
 import { SignJWT } from 'jose';
 import { mongoFixture, mongoProxy } from '../helpers/mongo';
@@ -27,6 +30,62 @@ afterAll(async () => {
   await fixture?.stop();
 });
 describe('real MongoDB persistence', () => {
+  it.each(['outage', 'lost acknowledgement'])(
+    'recovers one pending result after shutdown and %s',
+    async (fault) => {
+      const proxy = await mongoProxy(fixture.uri);
+      const dataDir = await mkdtemp(join(tmpdir(), 'chaos-recovery-'));
+      const boot = async () => {
+        const app = await makeServer({ store: { uri: proxy.uri, dataDir, selectionTimeoutMs: 500 } });
+        await new Promise<void>((resolve) => app.http.listen(0, '127.0.0.1', resolve));
+        return app;
+      };
+      let server = await boot();
+      try {
+        const now = Date.now();
+        const room = createRoom('REC234', randomUUID(), 'Host', 'classic', now);
+        room.players.push(makePlayer(randomUUID(), 'Peer', 1, 'classic', now));
+        room.players.forEach((p) => p.ready = true);
+        room.playlist = ['tiles'];
+        startMatch(room, now);
+        closeVote(room, now);
+        beginRound(room, now);
+        room.players[1].eliminatedAt = now;
+        finishRound(room, now);
+        const matchId = room.matchId!;
+        const score = room.players[0].score;
+        const save = server.store.save.bind(server.store);
+        const attempt = vi.spyOn(server.store, 'save');
+        if (fault === 'outage') await proxy.stop();
+        else attempt.mockImplementation(async (result) => {
+          await save(result);
+          throw new Error('simulated lost acknowledgment');
+        });
+        room.endsAt = now;
+        server.rooms.set(room.code, room);
+        await expect.poll(() => attempt.mock.calls.length).toBeGreaterThan(0);
+        expect(room.saved).toBe('pending');
+        expect(await server.drain(75)).toBe(false);
+        await server.close();
+        expect(room.saved).toBe('pending');
+        const directory = server.store.pendingDirectory;
+        expect(await readdir(directory)).toEqual([matchId + '.json']);
+        const count = () => reader.db!.collection('matches').countDocuments({ matchId });
+        expect(await count()).toBe(fault === 'outage' ? 0 : 1);
+        if (fault === 'outage') await proxy.start();
+        server = await boot();
+        expect(await server.drain(5000)).toBe(true);
+        expect(await count()).toBe(1);
+        expect(await readdir(directory)).toEqual([]);
+        const history = await server.store.history(room.hostId);
+        expect(history.stats).toMatchObject({ matches: 1, points: score });
+        expect(history.recent[0]).toMatchObject({ matchId, score, players: 2 });
+      } finally {
+        await server.close();
+        await proxy.stop();
+      }
+    },
+  );
   it('returns the same guest history on two live instances sharing a database', async () => {
     const original = process.env.SESSION_SECRET;
     process.env.SESSION_SECRET = randomUUID();

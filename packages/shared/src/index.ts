@@ -184,6 +184,8 @@ export type Room = {
   seed: number;
   training: boolean;
   publicRoom?: boolean;
+  /** Private automated playtest. Persist its results but never award ranks or cosmetics. */
+  smokeTest?: boolean;
   lobbyChat?: LobbyChatEntry[];
   practiceGapX?: number;
   playlist: GameKind[];
@@ -199,7 +201,7 @@ export type Room = {
 };
 export type PublicPlayer = Omit<
   Player,
-  'input' | 'inputAt' | 'joinedAt' | 'crossedGap' | 'dashSteppedAt'
+  'input' | 'inputAt' | 'joinedAt' | 'disconnectedAt' | 'crossedGap' | 'dashSteppedAt'
 > & {
   reconnectTimer?: { remainingMs: number };
 };
@@ -287,10 +289,12 @@ export const inputSchema = z.object({
   round: z.number().int().min(0).max(4),
 });
 export type ServerEvents = {
+  testInstance: (tag: string) => void;
   snapshot: (state: Snapshot) => void;
   notice: (notice: { message: string }) => void;
 };
 export type ClientEvents = {
+  resync: () => void;
   command: (command: Command, ack: (result: Ack) => void) => void;
   input: (input: z.infer<typeof inputSchema>) => void;
 };
@@ -410,9 +414,9 @@ export function snapshot(room: Room, now: number, viewerId = room.hostId): Snaps
     serverTime: now,
     players: players.map(
       ({ input, inputAt, disconnectedAt, joinedAt, crossedGap, dashSteppedAt, ...p }) => {
-        const publicPlayer = p as PublicPlayer;
-        if (!publicPlayer.connected && publicPlayer.disconnectedAt !== null) {
-          const elapsed = now - publicPlayer.disconnectedAt;
+        const publicPlayer: PublicPlayer = p;
+        if (!publicPlayer.connected && disconnectedAt !== null) {
+          const elapsed = now - disconnectedAt;
           const remaining = CONFIG.reconnectMs - elapsed;
           if (remaining > 0) {
             publicPlayer.reconnectTimer = { remainingMs: remaining };

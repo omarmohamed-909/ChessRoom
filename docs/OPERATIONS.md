@@ -10,7 +10,13 @@ On a locked server the normal session request returns 403 until a successful JSO
 
 ## Closed beta connection check
 
-Run `npm run test:beta -- --parallel` on Node 22.18+ for two isolated rooms on a temporary local server. Omit `--parallel` for one room. Add `--four` or `--six` for four or six guests per room. The default is two. Each room reports its own connection failures. On a phase timeout, compare the last game and phase reported by each guest.
+For a local rehearsal with real storage, run `npm run test:beta -- --parallel --full-rematch --require-mongo` without `--live`. This creates an isolated local MongoDB fixture and two rooms. The report separates in-play arrival p95 and maximum gaps from the maximum server timestamp delta and the overall heartbeat gap. Server timestamp deltas reflect delivered frames, so dropped frames also affect them. Compare against server tick and broadcast timing before diagnosing a stall.
+
+Deploy the matching server before running automated matches. The smoke and load clients request private test rooms and check the server flag before starting. Results still persist for per-player history verification. They are excluded from the leaderboard and achievement rewards. Older results remain unchanged. A random per-process tag in the smoke output helps compare connections without logging identities or room codes.
+
+For a longer check run `npm run test:beta -- --parallel --full-rematch`. Each room finishes two matches, disconnecting a guest during the first and the host during the second. It verifies the host seat and both unique scores in each player's history. For a deliberate production check, add `--live --require-mongo`. This creates four sessions and up to four saved results. A live `RESUME_MISSED` is reported and retried only within the original 20-second window. Unexpected disconnects fail the check. The largest snapshot gap includes idle phases with one-second heartbeats.
+
+Run `npm run test:beta -- --parallel` on Node 22.18+ for two isolated rooms on a temporary local server. Omit `--parallel` for one room. Add `--four` or `--six` for four or six guests per room. The default is two. Each room reports its own connection failures. On a phase timeout, compare the last game and phase reported by each guest. Unplanned snapshot gaps over five seconds fail the check even when the scores match. Retest without concurrent load on the client machine before attributing the delay to a server.
 
 Only use `npm run test:beta -- --live --parallel` against the current Vercel trial when intentionally creating four real guest sessions and two match results. This is a manual test, outside CI. The live target and WebSocket route are pinned in `scripts/beta-smoke.ts`.
 
@@ -24,7 +30,7 @@ Keep the web app on Vercel. Verify Hobby status and remaining quota before each 
 
 ## Prerequisites
 
-Use one long-running Node 22 service for the game server, a Vercel project for the web, and managed MongoDB. The supplied `render.yaml` describes one free Frankfurt instance with manual deployments. [Render Free](https://render.com/docs/free) can sleep after 15 idle minutes. Allow for a cold start and avoid adding a payment method if any overage charge is unacceptable. Verify account access and current plan pricing before provisioning. No service has been created or charged by the local implementation.
+The current demo runs on Vercel with MongoDB. If a separate server becomes necessary, use one long-running Node 22 service for the game server. The supplied `render.yaml` describes one free Frankfurt instance with manual deployments. [Render Free](https://render.com/docs/free) can sleep after 15 idle minutes. Verify account access and current plan pricing before provisioning.
 
 Assign **same-site HTTPS custom domains**, for example `play.example.com` and `api.example.com`. A `vercel.app` frontend paired directly with `onrender.com` is cross-site and will not reliably carry the Lax guest cookie; do not release that pairing. For a temporary all-in-one deployment, put both services behind a same-origin reverse proxy.
 
@@ -65,7 +71,11 @@ Create a web OAuth client in your Google project. Redirect URI: `https://api.exa
 
 On SIGTERM/SIGINT, the server stops admitting rooms/matches and waits up to `SHUTDOWN_GRACE_MS` (default 240000 ms) for active games and pending saves, then closes sockets and its database connection. The Render Blueprint allows 300 seconds for shutdown. An operator cannot resume admission once process shutdown has started. Planned operator drain is still useful: reconnecting to a replacement process cannot recover an old in-memory room. See [Render shutdown configuration](https://render.com/docs/blueprint-spec).
 
-Live rooms do not migrate between processes. Persistence retries are queued in memory by match ID and survive rematch, but not a hard process crash. Unique MongoDB upsert protects against duplicate final records. A result is marked `saved` only after the database acknowledges it. Do not promise durable recovery for a match not yet confirmed saved.
+Live rooms do not migrate between processes. Final snapshots enter a private journal under `DATA_DIR/pending-results` before the first database attempt. Give each standalone server its own persistent writable volume, restricted to the service account. The directory contains player data. Keep its path and the database target stable across restarts. Changing Mongo hosts or database name selects a different queue. Inspect the old queue before changing targets.
+
+Only a successful database acknowledgement marks a result `saved`. Retry delays grow from one to thirty seconds. During a failed save, readiness and new match admission pause while existing games continue. On startup, complete journal entries replay using the original unique match ID. A confirmed record can safely replay after an interrupted cleanup. Incomplete temporary files remain for inspection. A corrupt final file stops startup, so preserve it and reconcile against MongoDB before repair.
+
+The trial uses temporary storage under `/tmp/chaos`. A replacement instance can lose this directory. A crash before staging completes or a simultaneous disk and database outage can still lose an unconfirmed result. Monitor `pendingResults`, `metrics.persistenceErrors`, `metrics.recovered` and `metrics.journalErrors` on the authenticated admin endpoint. Check `metrics.resyncs`, `metrics.resumed`, `metrics.resumeMisses`, `metrics.maxTickGapMs` and `metrics.maxBroadcastGapMs` for process-level connection diagnostics.
 
 ## Monitoring and recovery
 

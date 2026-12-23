@@ -5,16 +5,12 @@ import { Check, Crown, Download, LoaderCircle, LogOut, RotateCcw, Trophy } from 
 import { COLORS } from '@chaos/shared';
 import { errorText } from '../../lib/i18n';
 import { downloadResultCard } from '../../lib/resultCard';
+import { matchMoment } from '../../lib/matchMoment';
 import { Portrait } from './PlayerPanel';
 import Image from 'next/image';
-import tiles from '../../../../../art/previews/card-tiles.webp';
-import batteries from '../../../../../art/previews/card-batteries.webp';
-import doors from '../../../../../art/previews/card-doors.webp';
-import zone from '../../../../../art/previews/card-zone.webp';
+import { arenaCovers as covers } from './arenaCovers';
 import s from './Match.module.css';
 import { num, type RoomProps } from './types';
-
-const covers = { tiles, batteries, doors, zone };
 
 export default function ResultsScreen({
   lang,
@@ -103,6 +99,16 @@ export default function ResultsScreen({
                 ))}
             </section>
           </div>
+          <div className={s.moment}>
+            <strong>{ar ? 'لقطة الماتش' : 'Match highlight'}</strong>
+            <p className="match-moment">{matchMoment(state, lang)}</p>
+          </div>
+          {!isHost && (
+            <p className={s.rematchHint} role="status">
+              <RotateCcw size={16} aria-hidden="true" />
+              {ar ? 'خليك في الأوضة. المضيف يقدر يبدأ ماتش تاني.' : 'Stay in the room. The host can start a rematch.'}
+            </p>
+          )}
           <div className={s.actions}>
             {isHost && (
               <button

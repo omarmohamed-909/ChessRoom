@@ -1,9 +1,6 @@
 import Image from 'next/image';
 import s from './LobbyScreen.module.css';
-import tiles from '../../../../../art/previews/card-tiles.webp';
-import doors from '../../../../../art/previews/card-doors.webp';
-import zone from '../../../../../art/previews/card-zone.webp';
-import batteries from '../../../../../art/previews/card-batteries.webp';
+import { arenaCovers as covers } from './arenaCovers';
 import { useEffect, useState } from 'react';
 import Showcase from '../Showcase';
 import type { CSSProperties } from 'react';
@@ -23,6 +20,7 @@ import {
   Plus,
   ShieldCheck,
   Shuffle,
+  Share2,
   Sparkles,
   X,
   Zap,
@@ -41,7 +39,6 @@ import Avatar from '../Avatar';
 import LobbyChat from './LobbyChat';
 import type { RoomProps } from './types';
 
-const covers = { tiles, doors, zone, batteries };
 export default function LobbyScreen({
   lang,
   t,
@@ -61,6 +58,18 @@ export default function LobbyScreen({
   const allReady = !state.players.some((p) => p.connected && !p.ready);
   const ar = lang === 'ar';
   const [difficulty, setDifficulty] = useState<BotDifficulty>(DEFAULT_BOT_DIFFICULTY);
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => setCanShare(typeof navigator.share === 'function'), []);
+  async function shareRoom() {
+    try {
+      await navigator.share({
+        title: 'CHAOS ROOM',
+        url: new URL('/room/' + state.code, window.location.origin).href,
+      });
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'AbortError')) await invite();
+    }
+  }
   const readyCount = state.players.filter((p) => p.connected && p.ready).length;
   const playlist = state.playlist?.length ? state.playlist : GAMES;
   const first = playlist[0];
@@ -117,10 +126,10 @@ export default function LobbyScreen({
           : ar
             ? 'ابعت الدعوة لصاحبك عشان تبدأوا.'
             : 'Invite a friend to start.'
-      : !allReady
-        ? ar
-          ? 'مستنيين الكل يضغط «أنا جاهز».'
-          : 'Everyone needs to ready up.'
+      : !player?.ready
+        ? ar ? 'دوس «أنا جاهز» عشان نبدأ.' : 'Press “I’m ready” to join the match.'
+        : !allReady
+          ? ar ? 'إنت جاهز. مستنيين باقي الشلة.' : 'You’re ready. Waiting for the others.'
         : isHost
           ? ar
             ? 'كلكم جاهزين. ابدأ الماتش!'
@@ -158,9 +167,17 @@ export default function LobbyScreen({
                 <span>{t.code}</span>
                 <strong dir="ltr">{state.code}</strong>
               </div>
-              <button className="btn btn-primary" onClick={() => void invite()}>
-                {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? t.copied : t.invite}
-              </button>
+              <div className={s.invites}>
+                {canShare && (
+                  <button type="button" className="btn btn-secondary" onClick={() => void shareRoom()}
+                    aria-label={ar ? 'شارك لينك الأوضة' : 'Share room link'}>
+                    <Share2 size={18} />
+                  </button>
+                )}
+                <button className="btn btn-primary" onClick={() => void invite()} aria-live="polite">
+                  {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? t.copied : t.invite}
+                </button>
+              </div>
             </div>
             <Showcase kind="lobby" actors={state.players} ar={ar}>
               {state.players.map((p) => (
@@ -168,9 +185,9 @@ export default function LobbyScreen({
               ))}
             </Showcase>
             <div className={s.controls}>
-              <div className={`ready-summary ${s.ready}`} role="status">
+              <div className={`ready-summary ${s.ready}`} role="status" data-ready={allReady && connected >= 2}>
                 <b dir="ltr">
-                  <Check size={15} />
+                  {allReady && connected >= 2 ? <Check size={15} /> : <Users size={15} />}
                   {readyCount}/{connected}
                 </b>
                 <span>{state.training ? t.trainingHint : readyHint}</span>
@@ -182,6 +199,7 @@ export default function LobbyScreen({
                 </button>
                 <button
                   className={`btn ${player?.ready ? 'btn-secondary' : 'btn-primary'}`}
+                  aria-pressed={!!player?.ready}
                   onClick={() => void command({ type: 'ready', ready: !player?.ready })}
                 >
                   <Check size={17} />

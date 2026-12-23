@@ -41,7 +41,7 @@
 
 ## Remaining boundaries
 
-- Live rooms and unsaved retry queues are single-process memory; a hard crash can lose an in-progress match or unconfirmed final result.
+- Live rooms remain in process memory. Verify pending-result recovery on a persistent volume using the [operations procedure](OPERATIONS.md). A replacement instance with ephemeral storage can lose unconfirmed results.
 - The admin view is basic operational control, not a complete observability/analytics platform.
 - Load-test bots exercise transport/server behavior; they do not establish real-user retention, internet latency or device performance.
 - No actual Google, MongoDB cloud, payment, email, public host or alert provider was configured in the local setup.

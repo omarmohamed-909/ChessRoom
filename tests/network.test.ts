@@ -5,14 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { makeServer } from '../apps/server/src/app';
+import { closeVote, beginRound, finishRound } from '../apps/server/src/engine';
 import { COLORS, CONFIG, type Snapshot } from '../packages/shared/src/index';
 let server: Awaited<ReturnType<typeof makeServer>>, url: string;
 const clients: Socket[] = [];
-async function guest() {
+async function guest(smokeTest = false) {
   const response = await fetch(`${url}/api/session`, { method: 'POST' }),
     cookie = response.headers.getSetCookie()[0].split(';')[0],
     identity = (await response.json()) as { id: string };
   const socket = io(url, {
+    auth: { smokeTest },
     extraHeaders: { Cookie: cookie },
     transports: ['websocket'],
     autoConnect: false,
@@ -189,6 +191,58 @@ describe('real Socket.IO sessions', () => {
     expect((await command(socket, create)).ok).toBe(true);
     expect((await command(socket, { type: 'leave' })).ok).toBe(true);
   });
+  it.each(['join', 'addBot'])('detaches expired lobby seats on %s before a stale resume', async (type) => {
+    const [host, peer, other] = await Promise.all([guest(), guest(), guest()]);
+    const profile = { name: 'Player', skin: 'classic' };
+    const { code } = await command(host.socket, { type: 'create', ...profile });
+    await command(peer.socket, { type: 'join', code, ...profile });
+    const room = server.rooms.get(code!)!;
+    const seat = room.players.find((p) => p.id === peer.id)!;
+    const waiting = new Promise<Snapshot>((resolve) => {
+      const listen = (s: Snapshot) => {
+        if (!s.players.some((p) => p.id === peer.id && !p.connected)) return;
+        host.socket.off('snapshot', listen);
+        resolve(s);
+      };
+      host.socket.on('snapshot', listen);
+    });
+    peer.socket.disconnect();
+    const away = (await waiting).players.find((p) => p.id === peer.id)!;
+    expect(away.reconnectTimer?.remainingMs).toBeGreaterThan(0);
+    expect(away.reconnectTimer?.remainingMs).toBeLessThanOrEqual(CONFIG.reconnectMs);
+    expect(away).not.toHaveProperty('disconnectedAt');
+    seat.disconnectedAt = Date.now() - CONFIG.reconnectMs;
+    const ack = type === 'join'
+      ? await command(other.socket, { type, code, ...profile })
+      : await command(host.socket, { type, lang: 'en' });
+    expect(ack.ok).toBe(true);
+    expect(room.players).not.toContain(seat);
+    peer.socket.auth = { resume: code };
+    const missed = new Promise<Error>((resolve) => peer.socket.once('connect_error', resolve));
+    peer.socket.connect();
+    expect((await missed).message).toBe('RESUME_MISSED');
+    peer.socket.auth = {};
+    await new Promise<void>((resolve) => peer.socket.once('connect', resolve).connect());
+    expect((await command(peer.socket, { type: 'create', ...profile })).ok).toBe(true);
+    for (const client of [peer, other, host]) await command(client.socket, { type: 'leave' });
+  });
+  it('resyncs just the requesting player and limits repeated requests', async () => {
+    const user = await guest();
+    const { code } = await command(user.socket, { type: 'create', name: 'Ada', skin: 'classic' });
+    const count = async () => {
+      const response = await fetch(url + '/api/admin', {
+        headers: { Authorization: 'Bearer test-admin-only' },
+      });
+      return (await response.json()).metrics.resyncs;
+    };
+    const before = await count();
+    const frame = new Promise<Snapshot>((resolve) => user.socket.once('snapshot', resolve));
+    user.socket.emit('resync');
+    user.socket.emit('resync');
+    expect((await frame).code).toBe(code);
+    await command(user.socket, { type: 'leave' });
+    expect(await count()).toBe(before + 1);
+  });
   it('caps rooms at six and makes mid-match newcomers wait for the next match', async () => {
     const room = [...server.rooms.values()][0];
     for (let i = 0; i < 4; i++) {
@@ -329,6 +383,33 @@ describe('real Socket.IO sessions', () => {
     } finally {
       await Promise.all([privateHost, a, b, newcomer].map(({ socket }) => command(socket, { type: 'leave' })));
     }
+  });
+  it('isolates synthetic sessions and keeps saved checks out of rankings and rewards', async () => {
+    const [host, peer, normal] = await Promise.all([guest(true), guest(true), guest()]);
+    const data = { name: 'Test host', skin: 'classic' };
+    expect((await command(host.socket, { ...data, type: 'quickMatch' })).ok).toBe(false);
+    const { code } = await command(host.socket, { ...data, type: 'create', training: false });
+    const join = { type: 'join', code, name: 'Test guest', skin: 'classic' };
+    expect((await command(normal.socket, join)).error).toBe('ROOM_NOT_FOUND');
+    expect((await command(peer.socket, join)).ok).toBe(true);
+    const room = server.rooms.get(code!)!;
+    expect(room.smokeTest).toBe(true);
+    for (const client of [host, peer]) await command(client.socket, { type: 'ready', ready: true });
+    expect((await command(host.socket, { type: 'start' })).ok).toBe(true);
+    const now = Date.now();
+    room.playlist = ['tiles'];
+    closeVote(room, now);
+    beginRound(room, now);
+    room.players[1].eliminatedAt = now;
+    finishRound(room, now);
+    room.endsAt = now;
+    await expect.poll(() => room.saved).toBe('local');
+    const response = await fetch(url + '/api/history?leaderboard=1', { headers: { Cookie: host.cookie } });
+    const history = await response.json();
+    expect(history.recent[0]).toMatchObject({ matchId: room.matchId, score: room.players[0].score });
+    expect(history.unlocked).toEqual([]);
+    expect(history.leaderboard.some((row: { you: boolean }) => row.you)).toBe(false);
+    for (const client of [peer, host]) await command(client.socket, { type: 'leave' });
   });
   it('ranks human matches and enforces achievement cosmetics at room admission', async () => {
     const [winner, rival, outsider] = await Promise.all([guest(), guest(), guest()]);

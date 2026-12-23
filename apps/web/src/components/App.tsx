@@ -44,6 +44,11 @@ export default function App() {
   const finished = state?.phase === 'finished' || state?.phase === 'cancelled';
   const display = useMatchDisplay(!!state, !!state && state.phase !== 'lobby' && !finished, finished);
   const isHost = state?.hostId === identity?.id;
+  const screen = !state ? 'home' : finished ? 'results' : state.phase === 'lobby' ? 'lobby' : 'match';
+  useEffect(() => {
+    // An invite, a long roster or the results list may leave the viewport below the controls.
+    if (screen !== 'home') window.scrollTo(0, 0);
+  }, [screen]);
   const [audioActive, setAudioActive] = useState(false);
   const previousSound = useRef(settings.sound);
   const online = connection.connection === 'online';
@@ -482,7 +487,7 @@ export default function App() {
       {connection.connection !== 'online' && state && (
         <div
           role="status"
-          className="flex items-center justify-center gap-2.5 py-2.5 px-3 text-xs text-[#edc88a] bg-[#51401a50] rounded-b-xl"
+          className="room-network flex items-center justify-center gap-2.5 py-2.5 px-3 text-xs text-[#edc88a] bg-[#51401a50] rounded-b-xl"
         >
           <LoaderCircle size={16} className="spin" />
           {t[connection.connection]}

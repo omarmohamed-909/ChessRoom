@@ -516,6 +516,9 @@
   .field input {
     height: 46px;
   }
+  .field input[autocomplete='nickname'] {
+    font-size: 16px;
+  }
   .entry .showroom [data-stage] {
     height: clamp(130px, 22dvh, 207px);
   }

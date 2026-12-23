@@ -15,11 +15,12 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { COLORS, voteZone } from '@chaos/shared';
+import { COLORS, GAMES, voteZone } from '@chaos/shared';
 import type { GameSocket } from '../../lib/client';
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import Image from 'next/image';
 import { Portrait } from './PlayerPanel';
+import { arenaCovers } from './arenaCovers';
 import s from './Match.module.css';
 import type { Settings } from '../GameBoard';
 import type { RoomProps } from './types';
@@ -77,7 +78,34 @@ export default function MatchScreen({
     playing: lang === 'ar' ? 'ثانية' : 'Sec',
     roundResults: lang === 'ar' ? 'النتيجة' : 'Results',
   }[state.phase as 'vote' | 'playing' | 'reveal' | 'roundResults'];
-  const totalRounds = state.playlist?.length || 3;
+  const playlist = state.playlist?.length ? state.playlist : GAMES;
+  const totalRounds = playlist.length;
+  const next = playlist[state.round + 1];
+  const ar = lang === 'ar';
+  const myRound = state.history.at(-1)?.standings.find((p) => p.id === player?.id);
+  const bonus = !!activePlayer?.bonus && activePlayer.finishedAt === null;
+  const spendingBonus = bonus && state.phase === 'playing' &&
+    state.serverTime >= activePlayer.dashUntil && state.serverTime < activePlayer.dashReadyAt;
+  useEffect(() => {
+    // Prepare the next 3D arena during the standings, leaving the vote window for input.
+    if (state.phase !== 'roundResults' || !next || !document.querySelector('.board-wrap[data-world]')) return;
+    void import('../../lib/models').then(({ warmArena }) => warmArena(next)).catch(() => {});
+  }, [state.phase, next]);
+  function objective() {
+    if (!activePlayer) return player?.playing && player.eligible
+      ? next ? t.spectating : ar ? 'بتتفرّج على آخر جولة' : 'Watching the final round'
+      : t.nextMatch;
+    if (state.game === 'doors' && activePlayer.finishedAt !== null) return t.doorsDone;
+    if (state.game === 'zone' && activePlayer.outsideZoneSince !== undefined)
+      return ar ? 'ارجع للمنطقة الآمنة بسرعة!' : 'Get back inside the safe zone!';
+    if (state.practiceGapX !== undefined && clock - state.phaseStartedAt < 5000 &&
+        activePlayer.x < state.practiceGapX && Math.abs(activePlayer.y - 3.5) < 0.6)
+      return t.firstJump;
+    if (state.game === 'batteries' && activePlayer.carried.length === 3)
+      return ar ? 'كده تمام! سلّم في المحطة المنوّرة.' : 'Full load! Head to the lit dock.';
+    if (spendingBonus) return t.bonusUse;
+    return games[state.game].goal;
+  }
 
   return (
     <main
@@ -89,7 +117,7 @@ export default function MatchScreen({
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <span className="section-kicker font-mono text-[9px] sm:text-[10px] font-semibold tracking-wider text-[var(--arena-accent)]">
-              {t.round} 0{state.round + 1} / 0{totalRounds}
+              {t.round} <bdi dir="ltr">0{state.round + 1} / 0{totalRounds}</bdi>
             </span>
             <span className="inline-flex gap-1" aria-hidden="true">
               {Array.from({ length: totalRounds }, (_, i) => (
@@ -199,10 +227,12 @@ export default function MatchScreen({
             {state.phase === 'vote' ? (
               <>
                 <span className="w-1.5 h-1.5 rounded-full bg-lime shadow-[0_0_0_4px_#c6fa6e1f,0_0_10px_#c6fa6e99] shrink-0" />
-                {activePlayer ? t.chooseZone : t.nextMatch}
+                {!activePlayer ? t.nextMatch : zone === null ? t.chooseZone
+                  : ar ? 'خليك هنا لحد ما الوقت يخلص' : 'Stay here until time runs out'}
                 {activePlayer && (
                   <b
                     className="vote-readout shrink-0 text-ink border-s border-white/15 ps-2.5"
+                    data-choice={zone ?? 'neutral'}
                     role="status"
                   >
                     {t.yourVote} · {zone === null ? t.noVote : zone === 0 ? 'A' : 'B'}
@@ -216,29 +246,16 @@ export default function MatchScreen({
                   ? t.emptyVote
                   : state.vote?.tied
                     ? t.tie
-                    : t.minority}
+                    : bonus ? t.bonusEarned : state.vote && games[state.game].rules[state.vote.selected]}
               </>
+            ) : state.phase === 'roundResults' ? (
+              <strong className={s.roundTotal}>
+                {myRound ? <>{ar ? 'مجموعك' : 'Your total'} <bdi>{player?.score} {t.points}</bdi></> : t.roundResults}
+              </strong>
             ) : (
               <>
                 <Radio size={16} className="text-[var(--arena-accent)]" />
-                {state.phase === 'playing' &&
-                state.game === 'doors' &&
-                activePlayer?.finishedAt != null
-                  ? t.doorsDone
-                  : state.phase === 'playing' &&
-                      state.game === 'zone' &&
-                      activePlayer?.outsideZoneSince !== undefined
-                    ? lang === 'ar'
-                      ? 'ارجع للمنطقة الآمنة بسرعة!'
-                      : 'Get back inside the safe zone!'
-                    : state.practiceGapX !== undefined &&
-                        state.phase === 'playing' &&
-                        activePlayer &&
-                        clock - state.phaseStartedAt < 5000 &&
-                        activePlayer.x < state.practiceGapX &&
-                        Math.abs(activePlayer.y - 3.5) < 0.6
-                      ? t.firstJump
-                      : games[state.game].goal}
+                {objective()}
                 {state.phase === 'playing' && state.game === 'batteries' && activePlayer && (
                   <b className="vote-readout shrink-0 text-ink border-s border-white/15 ps-2.5">
                     {t.carrying} {activePlayer.carried.length}/3
@@ -351,17 +368,17 @@ export default function MatchScreen({
                   B {state.vote!.counts[1]}
                 </b>
               </div>
-              {player?.bonus ? (
-                <p className="mt-4 flex items-center gap-2 text-[13px] text-[#dec2ff]">
-                  <Zap size={20} />
-                  {t.bonus} +1
+              {bonus ? (
+                <p className={s.earned} role="status">
+                  <Zap size={16} fill="currentColor" />
+                  {t.bonusEarned}
                 </p>
               ) : null}
             </div>
           )}
 
           {state.phase === 'roundResults' && (
-            <div className="round-overlay absolute inset-x-0 top-[42px] sm:top-[47px] bottom-[38px] sm:bottom-[45px] z-[4] flex flex-col items-center justify-center bg-[#101b14ee] backdrop-blur-sm p-4">
+            <div className="round-overlay absolute inset-x-0 top-[42px] sm:top-[47px] bottom-[38px] sm:bottom-[45px] z-[4] flex flex-col items-center justify-center bg-[#101b14ee] backdrop-blur-sm p-4" data-count={state.history.at(-1)?.standings.length}>
               <Image src="/characters/trophy.webp" width={82} height={82} unoptimized alt="" />
               <h2 className="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">{t.roundResults}</h2>
               {player?.feedback?.kind === 'fellThrough' && (
@@ -370,7 +387,7 @@ export default function MatchScreen({
               {state.history.at(-1)?.standings.map((p) => {
                 const actor = state.players.find((a) => a.id === p.id);
                 return (
-                  <div key={p.id} className={s.roundRow} data-first={p.rank === 1}>
+                  <div key={p.id} className={s.roundRow} data-first={p.rank === 1} data-me={player?.id === p.id}>
                     <b dir="ltr">#{p.rank}</b>
                     {actor && <Portrait skin={actor.skin} size={34} />}
                     <bdi>{p.name}</bdi>
@@ -381,12 +398,14 @@ export default function MatchScreen({
                   </div>
                 );
               })}
-            </div>
-          )}
-
-          {player && (!player.playing || !player.alive) && state.phase === 'playing' && (
-            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-[2] whitespace-nowrap rounded-lg border border-lime/40 bg-[#121c13e6] px-4 py-2.5 text-xs">
-              {player.playing && player.eligible ? t.spectating : t.nextMatch}
+              <div className={s.nextRound} data-next={next ?? 'final'}>
+                <Image src={next ? arenaCovers[next] : '/characters/trophy.webp'} alt="" width={76} height={48} unoptimized />
+                <div>
+                  <small>{next ? t.upNext : t.finalStandings}</small>
+                  <strong>{next ? games[next].title : t.finished}</strong>
+                </div>
+                <b dir="ltr">{remaining}{ar ? 'ث' : 's'}</b>
+              </div>
             </div>
           )}
 
@@ -413,7 +432,7 @@ export default function MatchScreen({
                   ? t.dashReady
                   : Math.max(0, Math.ceil(((player?.dashReadyAt || 0) - clock) / 1000)) + 's'}
               </b>
-              {player?.bonus ? <span className="text-[#e0c6fa]">+1 {t.bonus}</span> : null}
+              {bonus && state.phase === 'playing' && <span className={s.earned}><bdi dir="ltr">+1</bdi> {t.bonus}</span>}
             </div>
           </div>
         </section>

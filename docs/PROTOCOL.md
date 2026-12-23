@@ -8,6 +8,8 @@ Socket.IO connects with credentials. The handshake verifies the signature and ex
 
 ## Client events
 
+`resync()` requests a reliable snapshot for the requesting viewer only. After two seconds without a room frame, the browser sends one request. The server limits requests to one per second per player. After five seconds without a frame the client reconnects. Disconnected seats expose only the remaining reservation time in `reconnectTimer.remainingMs`.
+
 For single-game practice, send `create` with `training: true` and a `practiceGame` of `tiles`, `batteries`, `doors` or `zone`, then send `start`. Omitting the game keeps the full training playlist. Multiplayer rooms ignore this field.
 
 `command(payload, ack)`: discriminated Zod union. All commands include a UUID `id`. Commands: `create`, `join`, `ready`, `appearance`, `start`, `dash`, `emoji`, `rematch`, `leave`, `kick`. Create/join include a validated nickname and allowed skin. Join includes a six-character room code. Appearance selects a free preview skin without changing collision or room color. No command can write score, rule selection, position or ownership.

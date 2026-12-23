@@ -13,7 +13,7 @@ if (process.env.REQUIRE_PERSISTENT_STORE === '1' && !uri) {
   throw new Error('MONGODB_URI is required for persistent match history');
 }
 const game = await makeServer({
-  store: uri ? { production: true, uri } : { production: false, uri: '', dataDir: '/tmp/chaos' },
+  store: { production: Boolean(uri), uri: uri || '', dataDir: '/tmp/chaos' },
 });
 const server = createServer((req, res) => {
   const url = new URL(req.url, origin);

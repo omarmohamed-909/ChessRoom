@@ -1,6 +1,7 @@
 import mongoose, { type Connection, type InferSchemaType, type Model } from 'mongoose';
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import {
   FREE_SKINS,
   SKINS,
@@ -61,19 +62,27 @@ export class Store {
   private reports?: Model<InferSchemaType<typeof feedbackSchema>>;
   private seen = new Set<string>();
   private queue: Promise<void> = Promise.resolve();
-  private directory: string;
+  private readonly directory: string;
+  private readonly uri: string;
+  readonly pendingDirectory: string;
   private ranking?: {
     until: number;
     rows: Promise<Map<string, Omit<LeaderboardEntry, 'you'> & { at: number }>>;
   };
-  constructor(private options: StoreOptions = {}) {
+  constructor(private readonly options: StoreOptions = {}) {
     this.directory = resolve(options.dataDir || process.env.DATA_DIR || '.local-data');
+    // Never replay a development file into Mongo, or a staging result into another database.
+    this.uri = options.uri ?? process.env.MONGODB_URI ?? '';
+    const target = this.uri.split('?')[0].replace(/^mongodb(?:\+srv)?:\/\/(?:.*@)?/, '');
+    const namespace = target ? createHash('sha256').update(target).digest('hex') : 'local';
+    this.pendingDirectory = resolve(this.directory, 'pending-results', namespace);
   }
   async init() {
-    const uri = this.options.uri ?? process.env.MONGODB_URI;
+    const uri = this.uri;
     if (uri) {
       const connection = mongoose.createConnection(uri, {
         serverSelectionTimeoutMS: this.options.selectionTimeoutMs ?? 8000,
+        socketTimeoutMS: 15000,
         bufferCommands: false,
         maxPoolSize: 10,
       });
@@ -96,18 +105,19 @@ export class Store {
         throw new Error('MONGODB_URI is required in production');
       await mkdir(this.directory, { recursive: true });
       try {
-        const rows = (await readFile(resolve(this.directory, 'matches.ndjson'), 'utf8'))
-          .trim()
-          .split('\n');
-        for (const row of rows) {
+        const path = resolve(this.directory, 'matches.ndjson');
+        const text = await readFile(path, 'utf8');
+        // A crash can leave a partial last line. Never append a recovered result to it.
+        if (text && !text.endsWith('\n')) await appendFile(path, '\n', { flush: true });
+        for (const row of text.trim().split('\n')) {
           try {
             this.seen.add(JSON.parse(row).matchId);
           } catch {
             /* Ignore interrupted final record. */
           }
         }
-      } catch {
-        /* First launch. */
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
     }
   }
@@ -116,13 +126,14 @@ export class Store {
     const confirmed = { ...result, saved: this.mongo ? 'saved' : 'local' };
     if (this.mongo) {
       try {
-        await this.results!.updateOne(
+        const write = await this.results!.updateOne(
           { matchId: result.matchId },
           { $setOnInsert: { room: result.code, result: confirmed } },
-          { upsert: true },
+          { upsert: true, writeConcern: { w: 'majority', wtimeoutMS: 8000 } },
         );
+        if (!write.acknowledged) throw new Error('UNCONFIRMED_WRITE');
       } catch (error) {
-        if (!duplicateKey(error) || !(await this.results!.exists({ matchId: result.matchId })))
+        if (!duplicateKey(error) || !(await this.results!.exists({ matchId: result.matchId }).readConcern('majority')))
           throw error;
       }
       this.ranking = undefined;
@@ -136,7 +147,7 @@ export class Store {
         await appendFile(
           resolve(this.directory, 'matches.ndjson'),
           JSON.stringify({ matchId: id, result: confirmed }) + '\n',
-          'utf8',
+          { encoding: 'utf8', flush: true },
         );
         this.seen.add(id);
         this.ranking = undefined;

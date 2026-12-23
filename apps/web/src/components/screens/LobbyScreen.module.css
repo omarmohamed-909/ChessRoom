@@ -107,7 +107,7 @@
 .rounds {
   padding: 18px 21px;
 }
-.ticket > div {
+.ticket > div:first-child {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -129,6 +129,18 @@
   font-size: 12px;
   padding: 8px 15px;
 }
+.invites {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ticket .invites button[aria-label] {
+  padding: 0;
+  width: 44px;
+}
+.ticket .invites button {
+  min-height: 44px;
+}
 .stage [data-stage] {
   border-radius: 0;
   margin: 0;
@@ -149,6 +161,15 @@
   background: #c6fa6e11;
   border-radius: 8px;
   padding: 4px 8px;
+  flex-shrink: 0;
+}
+.ready[data-ready='true'] {
+  color: #d6ff9b;
+  font-weight: 700;
+}
+.ready[data-ready='false'] b {
+  color: #dfceff;
+  background: #bc92ff1f;
 }
 .actions button {
   flex: 1;
@@ -426,7 +447,7 @@
   .rounds {
     padding: 13px;
   }
-  .ticket > div {
+  .ticket > div:first-child {
     flex-direction: column;
     gap: 0;
     align-items: start;
@@ -443,7 +464,7 @@
     gap: 6px;
   }
   .ready {
-    font-size: 11px;
+    font-size: 12px;
     gap: 7px;
     margin-bottom: 11px;
   }
@@ -454,10 +475,10 @@
     padding: 8px 4px;
     gap: 4px;
     font-size: 11px;
-    min-height: 41px;
+    min-height: 46px;
   }
   .actions button:first-child {
-    flex: 0 0 41px;
+    flex: 0 0 44px;
   }
   .actions button:first-child span {
     display: none;
@@ -505,5 +526,37 @@
   }
   .round strong {
     font-size: 12px;
+  }
+}
+@media (pointer: coarse) {
+  .exit, .chat button, .presets button, .add > div button, .addBot, .rounds > button {
+    min-height: 44px;
+  }
+  .kick, .round > div:last-child:not(.art) button {
+    width: 44px;
+    height: 44px;
+  }
+  .info select {
+    min-height: 40px;
+  }
+}
+@media (max-width: 370px) {
+  .ticket {
+    padding-inline: 9px;
+    gap: 4px;
+  }
+  .ticket strong {
+    font-size: 17px;
+    letter-spacing: 0.1em;
+  }
+  .invites { gap: 5px; }
+  .ticket button { padding-inline: 7px; }
+  .round:has(> button) {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .round > div:last-child:not(.art) {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
   }
 }

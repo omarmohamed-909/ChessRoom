@@ -46,7 +46,7 @@ export function useConnection() {
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout>;
     let monitor: ReturnType<typeof setInterval>;
-    let lastFrame = 0, interruptedAt = 0;
+    let lastFrame = 0, interruptedAt = 0, requestedFrame = false;
     async function connect() {
       try {
         const response = await fetch(`${serverUrl()}/api/session`, {
@@ -78,7 +78,9 @@ export function useConnection() {
         });
         socket.current = s;
         s.on('connect', () => {
+          clearTimeout(retry);
           lastFrame = performance.now();
+          requestedFrame = false;
           if (!room.current) setConnection('online');
         });
         s.on('disconnect', () => {
@@ -86,15 +88,26 @@ export function useConnection() {
           if (room.current) interruptedAt ||= Date.now();
           setConnection('offline');
         });
-        // Recover a half-open connection while the server still reserves the seat.
+        // Request one reliable update before replacing a potentially healthy transport.
         monitor = setInterval(() => {
-          if (s.connected && room.current && performance.now() - lastFrame > 5000) {
-            s.disconnect().connect();
+          if (!s.connected || !room.current) return;
+          const age = performance.now() - lastFrame;
+          if (age > 5000) s.disconnect().connect();
+          else if (age > 2000 && !requestedFrame) {
+            requestedFrame = true;
+            s.emit('resync');
           }
-        }, 1000);
+        }, 500);
         s.on('connect_error', (error) => {
           if (disposed) return;
           setConnection('offline');
+          // Middleware rejections don't trigger Socket.IO's automatic transport retries.
+          if (error.message === 'SERVICE_UNAVAILABLE' || error.message === 'RATE_LIMITED') {
+            clearTimeout(retry);
+            const delay = error.message === 'RATE_LIMITED' ? 5000 : 1500;
+            retry = setTimeout(() => s.connect(), delay + Math.random() * 500);
+            return;
+          }
           if (error.message === 'RESUME_MISSED') {
             interruptedAt ||= Date.now();
             if (Date.now() - interruptedAt >= CONFIG.reconnectMs) {
@@ -121,6 +134,7 @@ export function useConnection() {
         s.on('snapshot', (next) => {
           if (disposed || (room.current && room.current !== next.code)) return;
           lastFrame = performance.now();
+          requestedFrame = false;
           interruptedAt = 0;
           setState(next);
           setConnection('online');

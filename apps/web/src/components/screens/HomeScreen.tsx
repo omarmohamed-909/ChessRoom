@@ -6,16 +6,11 @@ import { Asterisk, ChevronRight, Hash, Play, Plus, Zap } from 'lucide-react';
 import { GAMES, type GameKind, type Skin } from '@chaos/shared';
 import hero from '../../../../../art/previews/sky-run.webp';
 import crew from '../../../../../art/previews/home.webp';
-import tiles from '../../../../../art/previews/card-tiles.webp';
-import batteries from '../../../../../art/previews/card-batteries.webp';
-import doors from '../../../../../art/previews/card-doors.webp';
-import zone from '../../../../../art/previews/card-zone.webp';
+import { arenaCovers as previews } from './arenaCovers';
 import { previewColor } from '../characters';
 import Showcase from '../Showcase';
 import type { ScreenProps } from './types';
 import s from './HomeScreen.module.css';
-
-const previews = { tiles, batteries, doors, zone };
 
 type Props = ScreenProps & {
   skin: Skin;
