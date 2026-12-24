@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تجربة الأصدقاء · CHAOS ROOM</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:0;background:#100f1b;color:#f8f6ff;font:17px/1.65 Tahoma,Arial,sans-serif;color-scheme:dark}
+  main {max-width:780px;margin:auto;padding:32px 18px}
+  header,.row {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  [hidden] {display:none!important}
+  label {min-width:0}
+  .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin:14px 0}
+  .metrics div {background:#27243c;padding:10px;border-radius:12px;font-size:14px;color:#cdc8de}
+  .metrics b {display:block;font:700 24px/1.4 Arial;color:white}
+  .metrics .met b {color:#ceff80}
+  #groups {margin:0;padding-inline-start:20px}
+  #groups li {font-size:15px}
+  #scope {width:auto;max-width:100%}
+  @media(max-width:480px){main{padding:16px 12px}section,form{padding:14px}.metrics{grid-template-columns:1fr 1fr}}
+  strong {color:#ceff80;letter-spacing:2px}
+  h1,h2,p {margin:8px 0}
+  h1 {font-size:clamp(24px,5vw,34px)}
+  h2 {font-size:20px}
+  p,small {color:#c7c0dd}
+  section,form {margin:18px 0;padding:20px;border-radius:18px;background:#1c1b2c;border:1px solid #38334e}
+  progress {width:100%;accent-color:#beff61;height:18px}
+  output {font:bold 32px Arial;color:#ceff80}
+  .fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+  button,input,select {font:inherit;border:1px solid #544f6b;background:#29263e;border-radius:10px;padding:9px 12px;color:inherit}
+  input,select {width:100%;margin-top:5px}
+  button {cursor:pointer}
+  button[type=submit] {background:#ceff80;color:#151120;font-weight:bold;border:none}
+  form>.row,form>label {display:flex;margin-top:16px;gap:10px;align-items:center}
+  input[type=checkbox] {width:20px;height:20px;flex:none;accent-color:#ceff80}
+  li {padding:10px 0;border-bottom:1px solid #38334e;overflow-wrap:anywhere}
+  li small {display:block}
+  .alert {color:#ffabae}
+  #notice {color:#ceff80}
+</style>
+<main>
+  <header><strong dir="ltr">CHAOS ROOM</strong><small>سجل محلي · تجربة الأصدقاء</small></header>
+  <section>
+    <div class="row"><h1>أول تجربة للشلة</h1><select id="scope" aria-label="نسخة التقرير"></select></div>
+    <p>ابدأ بخمس مجموعات من غير شرح. سجّل حتى اللي ما عرفوش يدخلوا. الأرقام تخص نسخة التقرير بس.</p>
+    <div class="metrics">
+      <div>مجموعات التجربة<b id="pilot" dir="ltr"></b></div>
+      <div>بدأوا بلا شرح<b id="unassisted" dir="ltr"></b>الهدف ٨٠٪</div>
+      <div>أعادوا باختيارهم<b id="replayed" dir="ltr"></b>الهدف ٤٠٪</div>
+      <div>إكمال الماتشات<b id="completion" dir="ltr"></b>الهدف ٩٥٪</div>
+    </div>
+    <p id="sample"></p>
+    <p id="friction" role="status"></p>
+    <ul id="groups"></ul>
+  </section>
+  <section>
+    <div class="row"><h2>ماتشات من غير عطل حرج</h2><output id="count" dir="ltr">0 / 30</output></div>
+    <progress max="30" value="0" aria-label="التقدم نحو ٣٠ ماتش"></progress>
+    <p id="guide">سجّل كل ماتش بشري مرة واحدة، بما فيه المحاولات اللي تعطلت. استبعد البوتات والمحاكاة.</p>
+  </section>
+  <form>
+    <h2>تسجيل محاولة</h2>
+    <p>اكتب رقم النسخة اللي اتلعبت فعلًا. استخدم رمز المجموعة نفسه لكل ماتش في الجلسة. ما تسجّلش أسماء أو أكواد أوض.</p>
+    <div class="fields">
+      <label>نسخة اللعبة <input name="build" dir="ltr" placeholder="أول ٧ خانات من الكوميت" required pattern="[0-9a-fA-F]{7,40}" maxlength="40"></label>
+      <label>المجموعة<select name="group"></select></label>
+      <label>عدد اللاعبين
+        <select name="players"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+      </label>
+      <label>الأجهزة
+        <select required name="devices"><option value="">اختار الأجهزة</option><option>Android وكمبيوتر</option><option>Android</option><option>iPhone</option><option>iPhone وكمبيوتر</option><option>Android وiPhone</option><option>كمبيوتر</option><option>أخرى</option></select>
+      </label>
+      <label>الشبكة
+        <select required name="network"><option value="">اختار الشبكة</option><option>واي فاي وبيانات موبايل</option><option>نفس الشبكة</option><option>شبكات مختلفة أخرى</option></select>
+      </label>
+      <label>فتحوا الدعوة من غير المضيف<input name="opened" type="number" required inputmode="numeric" min="0" max="5"></label>
+      <label>دخلوا من غير المضيف<input name="joined" type="number" required inputmode="numeric" min="0" max="5"></label>
+      <label>مدة الدخول بالثواني لو اتقاست<input name="seconds" type="number" inputmode="numeric" min="0"></label>
+      <label>النتيجة بعد تحديث الإحصائيات
+        <select name="outcome" required><option value="">اختار النتيجة</option><option value="ok">اكتمل والنتائج متطابقة</option><option value="blocked">تعذّر الدخول أو البداية</option><option value="critical">بدأ واتعطّل أو النتيجة غلط</option></select>
+      </label>
+      <label>بدأوا من غير شرح؟
+        <select name="help" required><option value="">اختار الإجابة</option><option value="none">أيوه</option><option value="helped">احتاجوا مساعدة</option></select>
+      </label>
+      <label hidden>سبب الإعادة
+        <select name="replay" disabled><option value="">اختار السبب</option><option value="voluntary">بدأوا تاني باختيارهم</option><option value="directed">طلبنا منهم يعيدوا للاختبار</option></select>
+      </label>
+      <label>فهموا سبب الاندفاع الزيادة؟
+        <select name="bonus"><option value="unknown">ما اتقاسش أو مفيش أقلية</option><option value="yes">أيوه</option><option value="no">لأ</option></select>
+      </label>
+      <label>أول عقبة
+        <select name="obstacle" required><option value="">اختار أول عقبة</option><option>مفيش</option><option>فتح الدعوة</option><option>دخول الأوضة</option><option>الجاهزية</option><option>التصويت</option><option>الحركة والاندفاع</option><option>الاتصال والرجوع</option><option>النتيجة والحفظ</option><option>لقطة الماتش</option><option>الإعادة</option><option>أخرى</option></select>
+      </label>
+      <label>ملاحظة من غير أسماء أو أكواد <input name="note" maxlength="160" placeholder="مثلاً فصل في جولة الزون"></label>
+    </div>
+    <label><input name="human" type="checkbox" required> دي تجربة بشرية من غير بوتات ولسه ما سجلتهاش.</label>
+    <div class="row"><button type="submit">سجّل المحاولة</button><span id="notice" role="status"></span></div>
+  </form>
+  <div class="row"><h2 id="total">السجل</h2><button id="download">تحميل نسخة JSON</button></div>
+  <p>استخدم نفس الملف على نفس المتصفح والجهاز. البيانات محفوظة هنا بس، فحمّل نسخة بعد كل جلسة وقبل مسح بيانات المتصفح.</p>
+  <ol reversed></ol>
+</main>
+<script>
+  const key = 'chaos.beta.log.v1';
+  const form = document.querySelector('form');
+  const fields = form.elements;
+  const notice = document.querySelector('#notice');
+  const scope = document.querySelector('#scope');
+  const buildId = value => value.toLowerCase().slice(0, 7);
+  const read = () => {
+    const rows = JSON.parse(localStorage.getItem(key) || '[]');
+    if (!Array.isArray(rows) || !rows.every(row => typeof row?.build === 'string' &&
+      ['ok', 'critical', 'blocked'].includes(row.outcome))) throw Error('Invalid log');
+    return rows;
+  };
+  function groupList(rows, build) {
+    const groups = new Map();
+    for (const row of rows) {
+      if (!row.group || buildId(row.build) !== build) continue;
+      if (!groups.has(row.group)) groups.set(row.group, []);
+      groups.get(row.group).push(row);
+    }
+    return groups;
+  }
+  function metric(id, value, total, target) {
+    const cell = document.querySelector(id);
+    cell.textContent = total ? Math.floor(100 * value / total) + '% · ' + value + '/' + total : '—';
+    cell.parentElement.classList.toggle('met', total > 0 && 100 * value >= target * total);
+  }
+  function report(rows) {
+    const selected = rows.filter(row => buildId(row.build) === scope.value);
+    const groups = groupList(selected, scope.value);
+    const entries = [...groups.values()];
+    const measured = selected.filter(row => row.group);
+    const started = measured.filter(row => row.outcome !== 'blocked').length;
+    const complete = measured.filter(row => row.outcome === 'ok').length;
+    const unaided = entries.filter(([first]) => first.help === 'none').length;
+    const replayed = entries.filter(session => session.some(row => row.replay === 'voluntary')).length;
+    document.querySelector('#pilot').textContent = groups.size + (groups.size <= 5 ? ' / 5' : ' / 20');
+    metric('#unassisted', unaided, groups.size, 80);
+    metric('#replayed', replayed, groups.size, 40);
+    metric('#completion', complete, started, 95);
+    document.querySelector('#sample').textContent = 'العينة للإطلاق العام · ' + groups.size +
+      ' من ٢٠ مجموعة على الأقل، و' + complete + ' من ١٠٠ ماتش مكتمل على الأقل. ' +
+      (selected.length > measured.length ? 'المحاولات القديمة من غير رمز مجموعة داخلة في العدّ المتتالي بس.' : '');
+    const obstacles = new Map();
+    const summary = document.querySelector('#groups');
+    summary.replaceChildren();
+    for (const [id, session] of groups) {
+      const first = session[0];
+      const item = document.createElement('li');
+      const obstacle = session.find(row => row.obstacle !== 'مفيش')?.obstacle;
+      if (obstacle) obstacles.set(obstacle, (obstacles.get(obstacle) || 0) + 1);
+      const help = first.outcome === 'blocked' ? 'ما بدأوش' : first.help === 'none' ? 'بدون شرح' : 'بمساعدة';
+      item.textContent = [id, first.players + ' لاعبين', help,
+        'فتحوا ' + first.opened + ' ودخلوا ' + first.joined, obstacle || 'مفيش عقبة',
+        session.some(row => row.replay === 'voluntary') ? 'إعادة طوعية' : ''].filter(Boolean).join(' · ');
+      summary.append(item);
+    }
+    const peak = Math.max(0, ...obstacles.values());
+    const common = [...obstacles].filter(([, count]) => count === peak).map(([name]) => name);
+    document.querySelector('#friction').textContent = peak
+      ? 'أكتر عقبة اتكررت في أول تجربة · ' + common.join('، ') + ' (' + peak + ' من ' + groups.size + ')'
+      : '';
+    const streak = selected.length - 1 - selected.findLastIndex(row => row.outcome !== 'ok');
+    document.querySelector('#count').textContent = streak + ' / 30';
+    document.querySelector('progress').value = Math.min(streak, 30);
+    document.querySelector('#guide').textContent = streak >= 30
+      ? 'وصلت لهدف الماتشات. راجع اختبارات الأجهزة وباقي شروط الإطلاق قبل التوسيع.'
+      : 'سجّل كل ماتش بشري مرة واحدة، بما فيه المحاولات اللي تعطلت. استبعد البوتات والمحاكاة.';
+  }
+  function updateFields(rows) {
+    const session = groupList(rows, buildId(fields.build.value)).get(fields.group.value) || [];
+    const blocked = fields.outcome.value === 'blocked';
+    const started = session.filter(row => row.outcome !== 'blocked');
+    const retry = !blocked && started.length === 1 && started[0].outcome === 'ok';
+    for (const [field, show] of [
+      [fields.opened, !session.length], [fields.joined, !session.length],
+      [fields.seconds, !session.length], [fields.help, !blocked && !started.length],
+      [fields.replay, retry], [fields.bonus, !blocked],
+    ]) {
+      field.closest('label').hidden = !show;
+      field.disabled = !show;
+      field.required = show && field !== fields.seconds && field !== fields.bonus;
+      if (!show) field.value = field === fields.bonus ? 'unknown' : '';
+    }
+    fields.opened.max = Number(fields.players.value) - 1;
+    fields.joined.max = fields.opened.value || fields.opened.max;
+    fields.joined.min = blocked ? 0 : 1;
+    fields.note.required = blocked || fields.outcome.value === 'critical';
+  }
+  function chooseGroup(rows, group = '') {
+    const groups = groupList(rows, buildId(fields.build.value));
+    fields.group.replaceChildren(new Option('مجموعة جديدة', ''));
+    for (const id of groups.keys()) fields.group.add(new Option(id, id));
+    fields.group.value = groups.has(group) ? group : '';
+    updateFields(rows);
+  }
+  function render(rows) {
+    const versions = [...new Set(rows.map(row => buildId(row.build)))].reverse();
+    scope.replaceChildren(...versions.map(build => new Option(build, build)));
+    if (!versions.length) scope.add(new Option('لسه مفيش محاولات', ''));
+    scope.value = rows.length ? buildId(rows.at(-1).build) : '';
+    scope.disabled = versions.length < 2;
+    report(rows);
+    document.querySelector('#total').textContent = 'كل المحاولات (' + rows.length + ')';
+    const list = document.querySelector('ol');
+    list.replaceChildren();
+    for (const row of rows.slice().reverse()) {
+      const item = document.createElement('li');
+      const critical = row.outcome !== 'ok';
+      if (critical) item.className = 'alert';
+      item.textContent = [row.group, row.outcome === 'blocked' ? 'ما بدأش' : critical ? 'عطل حرج' : 'اكتمل',
+        row.players + ' لاعبين', row.devices, row.network].filter(Boolean).join(' · ');
+      const details = document.createElement('small');
+      details.textContent = [new Date(row.time).toLocaleString('ar-EG'), row.build,
+        row.seconds != null ? row.seconds + ' ثانية للدخول' : '',
+        row.bonus === 'yes' ? 'فهموا المكافأة' : row.bonus === 'no' ? 'ما فهموش المكافأة' : '',
+        row.replay === 'directed' ? 'إعادة للاختبار' : row.replay === 'voluntary' ? 'إعادة طوعية' : '',
+        row.obstacle, row.note].filter(Boolean).join(' · ');
+      item.append(details);
+      list.append(item);
+    }
+  }
+  function unavailable() {
+    notice.textContent = 'تعذّر فتح السجل المحلي. راجع إعدادات التخزين. تقدر تحمّل نسخة من البيانات الموجودة.';
+    for (const field of form.elements) field.disabled = true;
+    scope.disabled = true;
+  }
+  scope.onchange = () => report(read());
+  fields.build.oninput = () => chooseGroup(read());
+  fields.group.onchange = () => {
+    const rows = read();
+    const last = groupList(rows, buildId(fields.build.value)).get(fields.group.value)?.at(-1);
+    if (last) for (const name of ['players', 'devices', 'network']) fields[name].value = last[name];
+    updateFields(rows);
+  };
+  for (const field of [fields.players, fields.opened, fields.outcome]) field.oninput = () => updateFields(read());
+  form.onsubmit = event => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(form));
+    if (data.outcome !== 'ok' && (data.obstacle === 'مفيش' || !data.note.trim())) {
+      notice.textContent = 'حدّد أول عقبة واكتب ملاحظة عن العطل.';
+      return;
+    }
+    try {
+      const rows = read();
+      const groups = groupList(rows, buildId(data.build));
+      const group = data.group || 'G' + String(groups.size + 1).padStart(2, '0');
+      const { human, ...entry } = data;
+      rows.push({...entry, group, time:new Date().toISOString(), players:Number(data.players),
+        note:data.note.trim(), seconds:data.seconds ? Number(data.seconds) : null,
+        ...(!data.group && {opened:Number(data.opened), joined:Number(data.joined)})});
+      localStorage.setItem(key, JSON.stringify(rows));
+      render(rows);
+      fields.human.checked = false;
+      fields.note.value = fields.outcome.value = fields.obstacle.value = fields.replay.value = '';
+      fields.bonus.value = 'unknown';
+      chooseGroup(rows, group);
+      notice.textContent = 'اتسجلت المحاولة في ' + group + '. لو الشلة اتغيّرت اختار مجموعة جديدة.';
+    } catch { unavailable(); }
+  };
+  document.querySelector('#download').onclick = () => {
+    let contents;
+    try { contents = localStorage.getItem(key) || '[]'; }
+    catch { notice.textContent = 'المتصفح منع الوصول للسجل المحلي.'; return; }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([contents], {type:'application/json'}));
+    link.download = 'chaos-beta-' + new Date().toISOString().slice(0,10) + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  try {
+    const rows = read();
+    render(rows);
+    fields.build.value = rows.at(-1)?.build || '';
+    chooseGroup(rows);
+  } catch { unavailable(); }
+</script>
+</html>

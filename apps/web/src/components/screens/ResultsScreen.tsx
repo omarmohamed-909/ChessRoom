@@ -5,7 +5,7 @@ import { Check, Crown, Download, LoaderCircle, LogOut, RotateCcw, Trophy } from 
 import { COLORS } from '@chaos/shared';
 import { errorText } from '../../lib/i18n';
 import { downloadResultCard } from '../../lib/resultCard';
-import { matchMoment } from '../../lib/matchMoment';
+import { matchMoment, podiumPlayers } from '../../lib/matchMoment';
 import { Portrait } from './PlayerPanel';
 import Image from 'next/image';
 import { arenaCovers as covers } from './arenaCovers';
@@ -21,10 +21,16 @@ export default function ResultsScreen({
   isHost,
   command,
   leave,
+  invite,
+  copied,
   onOpenStats,
 }: RoomProps & { onOpenStats?: () => void }) {
   const ar = lang === 'ar';
-  const playing = [...state.players].filter((p) => p.playing).sort((a, b) => b.score - a.score);
+  const playing = [...podiumPlayers(state)].sort((a, b) => b.score - a.score);
+  const connected = state.players.filter((p) => p.connected);
+  const alone = !state.training && connected.length < 2;
+  const requests = connected.filter((p) => !p.bot && p.id !== state.hostId && p.rematchRequested);
+  const requested = requests.some((p) => p.id === identity?.id);
   const topScore = Math.max(0, ...playing.map((p) => p.score));
   const lineup = podiumOrder(playing);
   const tied = playing.filter((p) => p.score === topScore).length > 1;
@@ -103,20 +109,73 @@ export default function ResultsScreen({
             <strong>{ar ? 'لقطة الماتش' : 'Match highlight'}</strong>
             <p className="match-moment">{matchMoment(state, lang)}</p>
           </div>
-          {!isHost && (
+          {(!isHost || alone || requests.length > 0) && (
             <p className={s.rematchHint} role="status">
               <RotateCcw size={16} aria-hidden="true" />
-              {ar ? 'خليك في الأوضة. المضيف يقدر يبدأ ماتش تاني.' : 'Stay in the room. The host can start a rematch.'}
+              {isHost ? (
+                alone ? (
+                  ar ? (
+                    'محتاج لاعب تاني عشان تعيد الماتش.'
+                  ) : (
+                    'Invite another player for a rematch.'
+                  )
+                ) : (
+                  <span>
+                    {ar ? 'عايزين نعيدها معاك' : 'Ready for a rematch'} ·{' '}
+                    {requests.map((p, i) => (
+                      <bdi key={p.id}>
+                        {i ? ' · ' : ''}
+                        {p.name}
+                      </bdi>
+                    ))}
+                  </span>
+                )
+              ) : requested ? (
+                ar ? (
+                  'طلبك وصل للمضيف. استنى هنا لحد ما يبدأ.'
+                ) : (
+                  'The host can see your request. Stay here to play again.'
+                )
+              ) : ar ? (
+                'المضيف هو اللي يبدأ الماتش التاني.'
+              ) : (
+                'The host starts the next match.'
+              )}
             </p>
           )}
           <div className={s.actions}>
-            {isHost && (
+            {isHost && alone ? (
+              <button className="btn btn-lg btn-primary" onClick={() => void invite()}>
+                {copied ? t.copied : t.invite}
+              </button>
+            ) : isHost ? (
               <button
                 className="btn btn-lg btn-primary"
                 onClick={() => void command({ type: 'rematch' })}
               >
                 <RotateCcw size={19} />
                 {t.rematch}
+              </button>
+            ) : (
+              <button
+                className={`btn btn-lg ${requested ? 'btn-secondary' : 'btn-primary'}`}
+                aria-pressed={requested}
+                onClick={() =>
+                  void command({
+                    type: 'requestRematch',
+                    matchId: state.matchId,
+                    requested: !requested,
+                  })
+                }
+              >
+                {requested ? <Check size={18} /> : <RotateCcw size={18} />}
+                {requested
+                  ? ar
+                    ? 'الغِ الطلب'
+                    : 'Cancel request'
+                  : ar
+                    ? 'اطلب إعادة'
+                    : 'Request rematch'}
               </button>
             )}
             <button

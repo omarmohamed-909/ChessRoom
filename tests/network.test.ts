@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { makeServer } from '../apps/server/src/app';
 import { closeVote, beginRound, finishRound } from '../apps/server/src/engine';
-import { COLORS, CONFIG, type Snapshot } from '../packages/shared/src/index';
+import { COLORS, CONFIG, snapshot, type Snapshot } from '../packages/shared/src/index';
+import { resultCardSvg } from '../apps/web/src/lib/resultCard';
 let server: Awaited<ReturnType<typeof makeServer>>, url: string;
 const clients: Socket[] = [];
 async function guest(smokeTest = false) {
@@ -443,6 +444,46 @@ describe('real Socket.IO sessions', () => {
     expect(data.leaderboard[0]).toEqual({ name: 'Champion', skin: 'crown', wins: 1, points: 15, matches: 1, you: true });
     expect(data.leaderboard.find((row: { name: string }) => row.name === 'Rival')?.skin).toBe('classic');
     await command(winner.socket, { type: 'leave' });
+  });
+  it('keeps the podium after a departure and scopes rematch requests to one match', async () => {
+    const host = await guest(), friend = await guest(), third = await guest();
+    const code = (await command(host.socket, {
+      type: 'create', name: 'First', skin: 'classic', training: false,
+    })).code!;
+    const room = server.rooms.get(code)!;
+    for (const player of [friend, third]) {
+      await command(player.socket, {
+        type: 'join', code, name: player === friend ? 'Second' : 'Third', skin: 'classic',
+      });
+    }
+    await command(host.socket, { type: 'playlist', playlist: ['batteries'] });
+    for (const player of [host, friend, third]) {
+      await command(player.socket, { type: 'ready', ready: true });
+    }
+    expect((await command(host.socket, { type: 'start' })).ok).toBe(true);
+    const request = { type: 'requestRematch', matchId: room.matchId, requested: true };
+    expect((await command(friend.socket, request)).error).toBe('STALE_COMMAND');
+    closeVote(room, Date.now());
+    beginRound(room, Date.now());
+    room.players[0].roundValue = 10;
+    finishRound(room, Date.now());
+    room.endsAt = Date.now();
+    await expect.poll(() => room.phase).toBe('finished');
+    const card = resultCardSvg(snapshot(room, Date.now()), 'en');
+    expect(card).toContain('First');
+    expect((await command(friend.socket, { ...request, matchId: randomUUID() })).error).toBe('STALE_COMMAND');
+    expect((await command(friend.socket, request)).ok).toBe(true);
+    expect((await command(friend.socket, { type: 'rematch' })).error).toBe('HOST_ONLY');
+    expect(room.players[1].rematchRequested).toBe(true);
+    expect(room.matchId).toBe(request.matchId);
+    await command(host.socket, { type: 'leave' });
+    expect(room.hostId).toBe(friend.id);
+    expect(room.players).toHaveLength(2);
+    expect(resultCardSvg(snapshot(room, Date.now()), 'en')).toEqual(card);
+    expect((await command(friend.socket, { type: 'rematch' })).ok).toBe(true);
+    expect(room.finalists).toBeUndefined();
+    expect(room.players.some((p) => p.rematchRequested)).toBe(false);
+    expect(room.matchId).not.toBe(request.matchId);
   });
   it('drains active games before shutdown and rejects new admission', async () => {
     const actor = await guest();

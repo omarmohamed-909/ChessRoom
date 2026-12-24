@@ -8,6 +8,8 @@ Socket.IO connects with credentials. The handshake verifies the signature and ex
 
 ## Client events
 
+After a match finishes, a guest can send `{type: 'requestRematch', id, matchId, requested: boolean}` to set or withdraw their own request. The server rejects stale match IDs. Only the host can start the next match. The UI counts connected guests with `rematchRequested` and the next match clears every request.
+
 `resync()` requests a reliable snapshot for the requesting viewer only. After two seconds without a room frame, the browser sends one request. The server limits requests to one per second per player. After five seconds without a frame the client reconnects. Disconnected seats expose only the remaining reservation time in `reconnectTimer.remainingMs`.
 
 For single-game practice, send `create` with `training: true` and a `practiceGame` of `tiles`, `batteries`, `doors` or `zone`, then send `start`. Omitting the game keeps the full training playlist. Multiplayer rooms ignore this field.
@@ -19,6 +21,8 @@ Acknowledgment: `{ ok, error?, code? }`. Results are deduplicated by `(playerId,
 `input({ x, y, seq, matchId, round })`: volatile, 20 Hz client sampling. Direction components must be finite in [-1, 1]. Server rejects wrong match/round and non-increasing sequence. Input expires after 250 ms. Client never buffers movement for replay across a disconnect.
 
 ## Server events
+
+In a finished room, `finalists` captures each participant's ID, name, color, skin, bot flag and score at the finish. Use it for the podium and downloaded result card even if someone leaves or a new host takes over. The live `players` list continues to reflect membership. Older snapshots fall back to playing members.
 
 `snapshot(Snapshot)`: up to 15 Hz during voting and gameplay, with a 1 Hz heartbeat during other phases and immediate updates for commands and transitions. Each complete state is per viewer, including `protocol`, `serverTime`, `code`, `matchId`, `round`, `phase`, `phaseStartedAt`, `endsAt`, public players, hazards, votes and round history. Does not expose session credentials, random seed or hidden door target fields. Only the viewer's current-stage clue is revealed; it becomes null when that player's three-second visibility window expires.
 

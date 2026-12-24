@@ -572,6 +572,11 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       p.ready = c.ready;
     }
     if (c.type === 'appearance') p.skin = c.skin;
+    if (c.type === 'requestRematch') {
+      if (room.phase !== 'finished' || c.matchId !== room.matchId) throw new Error('STALE_COMMAND');
+      if (room.hostId === id || room.training) throw new Error('INVALID_COMMAND');
+      p.rematchRequested = c.requested;
+    }
     if (c.type === 'start' || c.type === 'rematch') {
       if (room.hostId !== id) throw new Error('HOST_ONLY');
       if (draining) throw new Error('MAINTENANCE');

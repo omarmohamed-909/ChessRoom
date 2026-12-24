@@ -64,6 +64,7 @@ test('a 2–1 vote gives the minority one extra touch dash during cooldown', asy
     await expect(page.locator('.vote-readout')).toHaveAttribute('data-choice', '0');
     await page.keyboard.up('ArrowLeft');
     await expect(page.locator('.vote-labels [data-side="1"] .vote-count')).toHaveText('2');
+    await expect(page.locator('.reveal-overlay')).toContainText('إنت في الأقلية');
     const dash = page.locator('.touch-dash');
     await expect(dash).toHaveAttribute('data-bonus', 'held');
     await dash.tap();

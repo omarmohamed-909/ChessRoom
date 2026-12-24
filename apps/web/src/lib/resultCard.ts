@@ -1,6 +1,6 @@
 import { COLORS, type Snapshot } from '@chaos/shared';
 import type { Lang } from './i18n';
-import { matchMoment } from './matchMoment';
+import { matchMoment, podiumPlayers } from './matchMoment';
 
 const escape = (s: string) =>
   s.replace(
@@ -11,7 +11,7 @@ const escape = (s: string) =>
 /** Builds a shareable 1200×630 SVG summary of a finished match. */
 export function resultCardSvg(state: Snapshot, lang: Lang) {
   const ar = lang === 'ar';
-  const playing = state.players.filter((p) => p.playing);
+  const playing = podiumPlayers(state);
   const top = Math.max(0, ...playing.map((p) => p.score));
   const winners = playing.filter((p) => p.score === top);
   const champions = winners.map((p) => p.name).join(' & ');

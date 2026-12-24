@@ -108,6 +108,13 @@ test('public match connects lobby chat, safe zone, and achievement rewards', asy
     );
     await expect(first.locator('.save-status')).toContainText(/محفوظة|اتحفظت/, { timeout: 55000 });
     await expect(first.locator('.match-moment')).toContainText('جولة واحدة');
+    const request = second.getByRole('button', { name: 'اطلب إعادة' });
+    await request.click();
+    const response = first.getByRole('status').filter({ hasText: 'برق' });
+    await expect(response).toBeVisible();
+    await second.getByRole('button', { name: 'الغِ الطلب' }).click();
+    await expect(response).toHaveCount(0);
+    await expect(request).toHaveAttribute('aria-pressed', 'false');
     const champion = first.locator('b').filter({ hasText: /^#1$/ }).first();
     const winnerName = (await champion.locator('..').locator('strong').innerText()).trim();
     const winner = winnerName === 'شرارة' ? first : second;
@@ -117,6 +124,12 @@ test('public match connects lobby chat, safe zone, and achievement rewards', asy
     const code = new URL(winner.url()).pathname.split('/').at(-1)!;
     await expect(stats.getByText(code, { exact: true })).toBeVisible();
     await expect(stats.getByRole('article').filter({ hasText: 'أول فوز' })).toContainText('اتفتح');
+    await winner.keyboard.press('Escape');
+    await winner.getByRole('button', { name: 'اخرج', exact: true }).click();
+    const remaining = winner === first ? second : first;
+    await expect(remaining.getByRole('button', { name: 'انسخ الدعوة' })).toBeVisible();
+    await expect(remaining.locator('.results-page [data-first]')).toHaveCount(2);
+    await expect(remaining.locator('.results-page [data-first=true]').first()).toContainText(winnerName);
   } finally {
     await Promise.all([first.close(), second.close()]);
   }

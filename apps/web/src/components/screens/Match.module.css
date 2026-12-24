@@ -106,6 +106,7 @@
 }
 .moment strong { color: #c6fa6e; font-size: 13px; }
 .rematchHint {
+  overflow-wrap: anywhere;
   margin-top: 16px;
   display: flex;
   align-items: center;

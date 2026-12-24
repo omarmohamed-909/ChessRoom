@@ -72,6 +72,7 @@ export type Player = Point & {
   bot?: boolean;
   botDifficulty?: BotDifficulty;
   ready: boolean;
+  rematchRequested?: boolean;
   connected: boolean;
   joinedAt: number;
   disconnectedAt: number | null;
@@ -196,6 +197,8 @@ export type Room = {
   batteries: Battery[];
   doors: DoorStage[];
   history: RoundRecord[];
+  /** Completed match only. The room roster can change independently. */
+  finalists?: Pick<Player, 'id' | 'name' | 'skin' | 'color' | 'bot' | 'score'>[];
   saved: 'none' | 'pending' | 'saved' | 'local';
   reason?: string;
 };
@@ -255,6 +258,12 @@ export const commandSchema = z.discriminatedUnion('type', [
     phase: z.enum(['vote', 'playing']),
   }),
   z.object({ type: z.literal('rematch'), id: z.string().uuid() }),
+  z.object({
+    type: z.literal('requestRematch'),
+    id: z.string().uuid(),
+    matchId: z.string().uuid(),
+    requested: z.boolean(),
+  }),
   z.object({ type: z.literal('leave'), id: z.string().uuid() }),
   z.object({
     type: z.literal('emoji'),

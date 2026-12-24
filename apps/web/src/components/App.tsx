@@ -627,7 +627,7 @@ export default function App() {
             {state ? t[connection.connection] : t.online}
           </button>
           <small className="font-mono text-[9px] text-[#6d7485]" dir="ltr">
-            v0.2 · BETA
+            v0.2 · BETA{process.env.NEXT_PUBLIC_REVISION && ` · ${process.env.NEXT_PUBLIC_REVISION}`}
           </small>
         </div>
       </footer>

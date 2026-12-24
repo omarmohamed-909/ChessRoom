@@ -83,6 +83,7 @@ export function startMatch(room: Room, now: number): void {
   if (connected.length < (room.training ? 1 : 2)) throw new Error('NEED_PLAYERS');
   if (!room.training && connected.some((p) => !p.ready)) throw new Error('NOT_READY');
   room.matchId = randomUUID();
+  delete room.finalists;
   room.seed = randomInt(1, 2147483647);
   room.round = 0;
   room.history = [];
@@ -90,6 +91,7 @@ export function startMatch(room: Room, now: number): void {
   room.saved = 'none';
   room.reason = undefined;
   for (const p of room.players) {
+    delete p.rematchRequested;
     p.score = 0;
     p.playing = p.connected;
     p.eligible = p.connected;
@@ -304,6 +306,9 @@ export function step(room: Room, now: number, dt: number) {
     const total = room.playlist?.length || GAMES.length;
     if (room.round >= total - 1) {
       room.phase = 'finished';
+      room.finalists = room.players
+        .filter((p) => p.playing)
+        .map(({ id, name, skin, color, bot, score }) => ({ id, name, skin, color, bot, score }));
       room.endsAt = 0;
       room.saved = 'pending';
     } else {
