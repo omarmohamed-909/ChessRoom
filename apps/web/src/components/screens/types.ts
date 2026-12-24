@@ -3,7 +3,7 @@ import type { Ack, Snapshot } from '@chaos/shared';
 import type { Identity } from '../../lib/client';
 import type { Lang, words, gameText } from '../../lib/i18n';
 
-export const defaultSettings: Settings = { sound: true, music: true, motion: false, mute: false };
+export const defaultSettings: Settings = { sound: true, music: true, motion: false, mute: false, graphics: 'auto', meter: false };
 
 export type Words = (typeof words)['ar'];
 export type GamesText = (typeof gameText)['ar'];

@@ -13,6 +13,7 @@ import {
   type Snapshot,
 } from '@chaos/shared';
 import { batchScenery, buildReactor } from '../app/playground/skyfall';
+import { decorateFloor } from './arenaFinish';
 
 type Live = { state: Snapshot; serverNow: number; playerId: string; reduced: boolean };
 type Update = (frame: Live) => void;
@@ -299,6 +300,7 @@ export function ballot(scene: T.Scene) {
 }
 export function buildWorld(kind: GameKind, source: T.Group) {
   const world = new T.Group();
+  decorateFloor(kind, source);
   const [sunColor, rimColor, sky] = {
     tiles: [0xffe2ba, 0x80edff, 0xfffaff],
     batteries: [0xffdfad, 0x46ffe1, 0xa3fff1],

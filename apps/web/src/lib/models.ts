@@ -30,6 +30,8 @@ export async function loadModel(name: string) {
 }
 export function warmArena(kind: GameKind) {
   if (!prepared.has(kind)) {
+    // Lobby selections can change repeatedly. Keep only the next parsed scene.
+    prepared.clear();
     const pending = loadModel(kind === 'tiles' ? 'skyfall' : kind);
     prepared.set(kind, pending);
     pending.catch(() => {

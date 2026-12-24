@@ -1,11 +1,11 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   BATTERY_TRAPS,
   batteryDock,
   COLORS,
   CONFIG,
-  GAMES,
+  type GameKind,
   REWARDS,
   type RewardSkin,
   safeZone,
@@ -25,8 +25,9 @@ import { playSfx, tone } from '../lib/audio';
 import { words, type Lang } from '../lib/i18n';
 import { Zap, ChevronUp } from 'lucide-react';
 import arenaStyles from './arena3d.module.css';
+import type { Graphics } from './renderQuality';
 export { tone };
-export type Settings = { sound: boolean; music: boolean; motion: boolean; mute: boolean };
+export type Settings = { sound: boolean; music: boolean; motion: boolean; mute: boolean; graphics: Graphics; meter: boolean };
 type Props = {
   state: Snapshot;
   playerId: string;
@@ -40,6 +41,8 @@ const X = 96,
   T = 64;
 export default function GameBoard(props: Props) {
   const mount = useRef<HTMLDivElement>(null),
+    meter = useRef<HTMLSpanElement>(null),
+    drawn = useRef(0),
     arenaMount = useRef<HTMLDivElement>(null),
     playerLabels = useRef(new Map<string, HTMLSpanElement>()),
     localLabel = useRef<HTMLSpanElement>(null),
@@ -90,7 +93,42 @@ export default function GameBoard(props: Props) {
   }
   const dashAction = useRef(triggerDash);
   dashAction.current = triggerDash;
+  const measuring = props.settings.meter && ['vote', 'playing'].includes(props.state.phase);
   useEffect(() => {
+    if (!measuring) return;
+    const socket = props.socket;
+    let start = performance.now(), frames = drawn.current, last = start, longest = 0;
+    const reset = () => {
+      start = last = performance.now();
+      frames = drawn.current;
+      longest = 0;
+      if (meter.current) meter.current.textContent = '';
+    };
+    const snapshot = () => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    };
+    // Count render submissions only. A skipped animation callback is not a frame.
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      if (!meter.current || document.hidden || now <= start) return;
+      const fps = Math.round(((drawn.current - frames) * 1000) / (now - start));
+      meter.current.textContent = `${fps} FPS · Δ ${Math.round(Math.max(longest, now - last))} ms`;
+      start = now;
+      frames = drawn.current;
+      longest = 0;
+    }, 1000);
+    document.addEventListener('visibilitychange', reset);
+    socket?.on('snapshot', snapshot);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', reset);
+      socket?.off('snapshot', snapshot);
+    };
+  }, [measuring, props.socket, props.state.phase]);
+  useEffect(() => {
+    const submitted = () => { drawn.current++; };
     let disposed = false,
       game: import('phaser').Game | undefined;
     const abort = new AbortController();
@@ -113,7 +151,7 @@ export default function GameBoard(props: Props) {
       loading = true;
       const host = arenaMount.current;
       import('./onlineArena')
-        .then((module) => module.onlineArena(host, abort.signal, fallback))
+        .then((module) => module.onlineArena(host, abort.signal, fallback, submitted))
         .then((view) => {
           if (!disposed) online = view;
         })
@@ -128,11 +166,11 @@ export default function GameBoard(props: Props) {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code))
         e.preventDefault();
       keys.add(e.code);
-      if (!e.repeat && /^(Arrow|Key[WASD])/.test(e.code)) sendDirection.current();
+      if (!e.repeat && /^(Arrow|Key[WASD])/.test(e.code)) sendDirection.current(true);
       if (e.code === 'Space' && !e.repeat) void dashAction.current();
     };
     const keyup = (e: KeyboardEvent) => {
-        if (keys.delete(e.code) && /^(Arrow|Key[WASD])/.test(e.code)) sendDirection.current();
+        if (keys.delete(e.code) && /^(Arrow|Key[WASD])/.test(e.code)) sendDirection.current(true);
       },
       blur = () => {
         keys.clear();
@@ -154,6 +192,8 @@ export default function GameBoard(props: Props) {
     document.addEventListener('visibilitychange', blur);
     class InputLoop {
       seq = 0;
+      lastSent = -Infinity;
+      wasMoving = false;
       seen = 0;
       phase = '';
       dashSeen = 0;
@@ -193,15 +233,23 @@ export default function GameBoard(props: Props) {
         if (!p || !socket?.connected) return;
         const { active, dir } = this.direction(p);
         if (!active) return;
+        const now = performance.now();
+        const moving = !!(dir.x || dir.y);
+        // A held direction needs refreshing before inputTtl. A reliable stop does not.
+        if (!reliable && !moving && !this.wasMoving) return;
+        if (!reliable && moving && this.wasMoving && now - this.lastSent < 16) return;
+        const transition = moving !== this.wasMoving;
+        this.wasMoving = moving;
+        this.lastSent = now;
         this.seq = Math.max(this.seq, p.lastSeq) + 1;
-        const channel = reliable ? socket : socket.volatile;
+        const channel = reliable || transition ? socket : socket.volatile;
         channel.emit('input', {
           ...dir,
           seq: this.seq,
           matchId: state.matchId,
           round: state.round,
         });
-        this.pending.push({ ...dir, seq: this.seq, at: performance.now() });
+        this.pending.push({ ...dir, seq: this.seq, at: now });
         if (this.pending.length > 30) this.pending.shift();
         return dir;
       }
@@ -209,7 +257,8 @@ export default function GameBoard(props: Props) {
         const { state, playerId, settings } = current.current,
           p = state.players.find((p) => p.id === playerId);
         if (!p) return;
-        const reduceMotion = settings.motion || motionPreference.matches;
+        const reduceMotion = settings.motion || motionPreference.matches ||
+          (fallbackStarted && document.documentElement.dataset.graphics === 'lite');
         const serverNow =
           state.serverTime +
           (this.seen === state.serverTime ? Math.min(Date.now() - this.receivedAt, 500) : 0);
@@ -308,6 +357,7 @@ export default function GameBoard(props: Props) {
               predicted: input.predicted,
               delta,
               reduced: frame.reduceMotion,
+              graphics: current.current.settings.graphics,
               labels: playerLabels.current,
             })
           ) {
@@ -319,7 +369,7 @@ export default function GameBoard(props: Props) {
             if (
               next &&
               (frame.state.phase === 'roundResults' ||
-                (frame.state.phase === 'playing' &&
+                (!online.lite && frame.state.phase === 'playing' &&
                   frame.serverNow - frame.state.phaseStartedAt > 2500))
             )
               online.prepare(next);
@@ -340,14 +390,20 @@ export default function GameBoard(props: Props) {
           graphics!: import('phaser').GameObjects.Graphics;
           scenery!: import('phaser').GameObjects.Image;
           labels: import('phaser').GameObjects.Text[] = [];
-          create() {
-            for (const kind of GAMES) {
-              const texture = this.textures.createCanvas('arena-' + kind, 960, 600);
-              if (!texture) continue;
-              paintArena(texture.context, kind);
-              texture.refresh();
+          backdrop(kind: GameKind) {
+            const key = 'arena-' + kind;
+            if (!this.textures.exists(key)) {
+              const texture = this.textures.createCanvas(key, 960, 600);
+              if (texture) {
+                paintArena(texture.context, kind);
+                texture.refresh();
+              }
             }
-            this.scenery = this.add.image(0, 0, 'arena-tiles').setOrigin(0);
+            return key;
+          }
+          create() {
+            this.game.events.on(Phaser.Core.Events.POST_RENDER, submitted);
+            this.scenery = this.add.image(0, 0, this.backdrop(current.current.state.game)).setOrigin(0);
             this.graphics = this.add.graphics();
             for (let i = 0; i < 3; i++)
               this.labels.push(
@@ -369,7 +425,11 @@ export default function GameBoard(props: Props) {
             const phaseAge = Math.max(0, serverNow - state.phaseStartedAt);
             g.clear();
             const backdrop = 'arena-' + state.game;
-            if (this.scenery.texture.key !== backdrop) this.scenery.setTexture(backdrop);
+            if (this.scenery.texture.key !== backdrop) {
+              const previous = this.scenery.texture.key;
+              this.scenery.setTexture(this.backdrop(state.game));
+              if (previous.startsWith('arena-')) this.textures.remove(previous);
+            }
             if (state.phase === 'playing' && state.game === 'zone' && state.vote) {
               const zone = safeZone(phaseAge, state.vote.selected);
               const left = (zone.x - zone.halfWidth) * T;
@@ -1001,6 +1061,7 @@ export default function GameBoard(props: Props) {
         aria-label={props.lang === 'ar' ? 'ساحة اللعبة' : 'Game arena'}
       />
       <div ref={arenaMount} className="absolute inset-0 pointer-events-none" aria-hidden="true" />
+      {measuring && <span ref={meter} data-performance className={arenaStyles.meter} />}
       {!ready && (
         <div className="board-loading absolute inset-0 flex items-center justify-center gap-2.5 bg-[#111713] text-xs text-lime">
           <span className="spin w-6 h-6 rounded-full border-2 border-lime/30 border-t-lime" />
@@ -1028,7 +1089,9 @@ export default function GameBoard(props: Props) {
                 left: p.id === props.playerId ? undefined : `${(X + p.x * T) / 9.6}%`,
                 top: p.id === props.playerId ? undefined : `${(Y + p.y * T - 48) / 6}%`,
                 color: COLORS[p.color],
-              }}
+                '--seat': COLORS[p.color],
+                '--connection': p.connected ? 'solid' : 'dashed',
+              } as CSSProperties}
             >
               {!props.settings.mute && p.emoji && p.emojiUntil > props.state.serverTime ? (
                 <b className="emoji-bubble absolute bottom-full mb-2 rounded-lg bg-[#eff2e7] p-1 text-[22px] [text-shadow:none]">

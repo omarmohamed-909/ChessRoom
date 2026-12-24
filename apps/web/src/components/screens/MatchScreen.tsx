@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { COLORS, GAMES, voteZone } from '@chaos/shared';
 import type { GameSocket } from '../../lib/client';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import Image from 'next/image';
 import { Portrait } from './PlayerPanel';
 import { arenaCovers } from './arenaCovers';
@@ -86,11 +86,6 @@ export default function MatchScreen({
   const bonus = !!activePlayer?.bonus && activePlayer.finishedAt === null;
   const spendingBonus = bonus && state.phase === 'playing' &&
     state.serverTime >= activePlayer.dashUntil && state.serverTime < activePlayer.dashReadyAt;
-  useEffect(() => {
-    // Prepare the next 3D arena during the standings, leaving the vote window for input.
-    if (state.phase !== 'roundResults' || !next || !document.querySelector('.board-wrap[data-world]')) return;
-    void import('../../lib/models').then(({ warmArena }) => warmArena(next)).catch(() => {});
-  }, [state.phase, next]);
   function objective() {
     if (!activePlayer) return player?.playing && player.eligible
       ? next ? t.spectating : ar ? 'بتتفرّج على آخر جولة' : 'Watching the final round'

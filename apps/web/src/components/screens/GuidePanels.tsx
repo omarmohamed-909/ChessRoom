@@ -5,6 +5,8 @@ import {
   Check,
   ChevronDown,
   CircleAlert,
+  Gauge,
+  Activity,
   Keyboard,
   LoaderCircle,
   MessageCircleOff,
@@ -182,6 +184,11 @@ export function Preferences({
       MessageCircleOff,
       ar ? 'اخفي شات اللوبي وردود الفعل عندك.' : 'Hide lobby chat and reactions on your screen.',
     ],
+    [
+      'meter',
+      Activity,
+      ar ? 'اعرض الفريمات في الثانية وأطول فاصل بين تحديثات اللعب (Δ).' : 'Show FPS and the longest gap between game updates (Δ).',
+    ],
   ] as const;
   return (
     <div className={s.prefs}>
@@ -203,6 +210,26 @@ export function Preferences({
         </p>
       </div>
       <div className={s.options}>
+        <label className={s.quality}>
+          <span><Gauge size={20} /></span>
+          <div>
+            <strong>{ar ? 'جودة الرسوم' : 'Graphics'}</strong>
+            <p>{ar ? 'اختار خفيف لتقليل دقة الساحة والمؤثرات.' : 'Lite lowers arena resolution and effects.'}</p>
+          </div>
+          <select
+            aria-label={ar ? 'جودة الرسوم' : 'Graphics'}
+            value={settings.graphics}
+            onChange={(e) => {
+              const graphics = e.currentTarget.value;
+              if (graphics === 'auto' || graphics === 'lite' || graphics === 'full')
+                setSettings((previous) => ({ ...previous, graphics }));
+            }}
+          >
+            <option value="auto">{ar ? 'تلقائي' : 'Auto'}</option>
+            <option value="lite">{ar ? 'خفيف' : 'Lite'}</option>
+            <option value="full">{ar ? 'عالي' : 'High'}</option>
+          </select>
+        </label>
         {options.map(([key, Icon, description]) => (
           <label key={key}>
             <span>
@@ -225,7 +252,7 @@ export function Preferences({
           </label>
         ))}
         <button
-          disabled={options.every(([key]) => settings[key] === defaultSettings[key])}
+          disabled={settings.graphics === defaultSettings.graphics && options.every(([key]) => settings[key] === defaultSettings[key])}
           onClick={() => setSettings(defaultSettings)}
         >
           <RotateCcw size={15} />

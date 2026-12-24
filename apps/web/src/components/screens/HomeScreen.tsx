@@ -9,6 +9,7 @@ import crew from '../../../../../art/previews/home.webp';
 import { arenaCovers as previews } from './arenaCovers';
 import { previewColor } from '../characters';
 import Showcase from '../Showcase';
+import { preferLite } from '../renderQuality';
 import type { ScreenProps } from './types';
 import s from './HomeScreen.module.css';
 
@@ -32,7 +33,9 @@ function SkyRun() {
     let effects: AbortController | undefined;
 
     function update() {
-      if (motion.matches || document.documentElement.dataset.motion === 'reduced') {
+      const { motion: preference, graphics } = document.documentElement.dataset;
+      if (motion.matches || preference === 'reduced' ||
+          (graphics ? graphics === 'lite' : preferLite('auto'))) {
         effects?.abort();
         effects = undefined;
       } else if (!effects) {
@@ -48,7 +51,7 @@ function SkyRun() {
     const observer = new MutationObserver(update);
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['data-motion'],
+      attributeFilter: ['data-motion', 'data-graphics'],
     });
     motion.addEventListener('change', update, { signal });
     update();

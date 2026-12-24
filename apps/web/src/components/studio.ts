@@ -225,7 +225,8 @@ export async function mountStudio(
   const fill = new T.PointLight(gold ? 0xff9960 : 0x975bff, 19, 9);
   fill.position.set(-2, 2, -1.5);
   scene.add(fill);
-  const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
+  let lite = document.documentElement.dataset.graphics === 'lite';
+  const renderer = new T.WebGLRenderer({ alpha: true, antialias: !lite });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.13;
   const software = softwareRendering(renderer);
@@ -256,7 +257,7 @@ export async function mountStudio(
           : kind === 'lobby'
             ? Math.min(1.5, 780 / w)
             : Math.min(0.75, 480 / w)
-        : Math.min(devicePixelRatio, 1.75, 1440 / w),
+        : lite ? Math.min(devicePixelRatio, 1, 720 / w) : Math.min(devicePixelRatio, 1.75, 1440 / w),
     );
     renderer.setSize(w, h, false);
     dirty = true;
@@ -275,15 +276,20 @@ export async function mountStudio(
       !visible ||
       document.hidden ||
       data.paused ||
-      now - previous < (software ? 100 : 32) ||
+      now - previous < (software ? 100 : lite ? 65 : 32) ||
       gate?.busy()
     )
       return;
     const dt = Math.min(0.06, (now - previous) / 1000);
     previous = now;
-    const reduced = media.matches || document.documentElement.dataset.motion === 'reduced';
+    const nextLite = document.documentElement.dataset.graphics === 'lite';
+    if (lite !== nextLite) {
+      lite = nextLite;
+      resize();
+    }
+    const reduced = lite || media.matches || document.documentElement.dataset.motion === 'reduced';
     if (reduced) {
-      const stamp = JSON.stringify(data.actors) + data.yaw;
+      const stamp = data.actors.map(a => [a.id, a.skin, a.color, a.rank, a.ready, a.connected].join(':')).join('|') + data.yaw;
       if (still && !dirty && stamp === old) return;
       old = stamp;
     }

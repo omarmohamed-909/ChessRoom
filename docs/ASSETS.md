@@ -1,5 +1,18 @@
 # Asset provenance
 
+## WebGL arena finishes and energy pulses
+
+The five WebP files in `apps/web/public/arena-fx` are ready to ship. Builds and players don't need the authoring tools. The four floor textures use the existing instanced meshes. Lite and reduced-motion modes skip the animated atlas request on startup. Changing modes clears active bursts.
+
+To rebuild from the repository root, use the project's development dependencies and Playwright Chromium. Keep tools under the ignored `.local-data/visual-tools` directory.
+
+1. Extract [Material Maker 1.8](https://github.com/RodZill4/material-maker/releases/tag/1.8) under `mm/`. Run `node scripts/bake-material.mjs` or pass the extracted `nodes` directory as its first argument. This adapter reads the Scratches, Voronoi and FBM shader code from the original Material Maker nodes and the parameters and channel connections from `art/arena-fx/finish.ptex`. It supplies a WebGL2 random function and renders the three masks into an intermediate PNG, so the native editor export is optional. The adapter supports this graph, not arbitrary graphs.
+2. Run `node scripts/bake-floors.mjs` to combine those masks with seeded FastNoiseLite detail and the four inlay patterns. The maps modulate the floor in linear color space.
+3. Use [Effekseer 1.80.8](https://github.com/effekseer/Effekseer/releases/tag/1808) to export `art/arena-fx/relay.efkproj` as `.local-data/visual-tools/relay.efk` with the editor flags `-cui -in <absolute-source> -e <absolute-output>`. Place the same release's EffekseerForWebGL JS and WASM files directly under `.local-data/visual-tools/webgl/`. Run `node scripts/bake-relay.mjs` to render the original effect into 16 frames. Its black background is intentional for additive blending.
+4. Run `npm test -- tests/arenas.test.ts` and `npm run test:e2e -- tests/e2e/arena-fx.spec.ts`. Check floor readability, tile warning colors and mobile loading behavior.
+
+## Models
+
 The checked-in runtime uses ten Meshopt-compressed GLBs wrapped in gzip. After exporting from Blender, run `npm run models:pack` to validate scene names and animation counts and regenerate `apps/web/public/models/*.glb.gz`. Run `npm run covers:pack` after rendering the four arena PNGs to refresh `art/previews/*.webp`. A normal build uses the packed files directly. Blender backups, raw exports and full-resolution PNGs stay local.
 
 The lobby preloads the first arena in the current playlist. Round standings prepare the next scene. The browser shares model bytes across views, and each renderer owns its own mutable scene.

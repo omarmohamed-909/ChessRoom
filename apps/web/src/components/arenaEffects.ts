@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { COLORS, type Snapshot } from '@chaos/shared';
+import { arenaPulses } from './arenaPulses';
 
 export function expression(kind: 'happy' | 'fall' | 'dash') {
   const group = new T.Group();
@@ -37,7 +38,10 @@ type Burst = {
   color: T.Color;
 };
 export function particles(scene: T.Scene) {
+  const trailAt = new Float64Array(COLORS.length).fill(-Infinity);
+  let previousTime = 0;
   const pool: Burst[] = [];
+  let active = 0;
   const sparks = new T.InstancedMesh(
     new T.IcosahedronGeometry(1),
     new T.MeshBasicMaterial({ toneMapped: false }),
@@ -46,7 +50,9 @@ export function particles(scene: T.Scene) {
   sparks.frustumCulled = false;
   sparks.count = 0;
   scene.add(sparks);
+  const pulses = arenaPulses(scene);
   let last: Snapshot | undefined,
+    particlesUntil = 0,
     shake = 0,
     cursor = 0;
   const matrix = new T.Matrix4();
@@ -58,21 +64,32 @@ export function particles(scene: T.Scene) {
   sparks.instanceColor!.setUsage(T.DynamicDrawUsage);
   const position = new T.Vector3();
   function emit(origin: T.Vector3, now: number, color: T.Color, amount: number, life: number) {
+    particlesUntil = Math.max(particlesUntil, now + life);
     for (let i = 0; i < amount; i++) {
       const a = (2 * Math.PI * i) / amount + now * 0.01;
       const speed = amount > 3 ? 1.6 + Math.random() * 1.5 : 0.81;
-      pool[cursor] = {
-        origin: origin.clone(),
+      const part = (pool[cursor] ??= {
+        origin: new T.Vector3(),
+        velocity: new T.Vector3(),
         start: now,
         life,
         color,
-        velocity: new T.Vector3(Math.cos(a) * speed, 1 + Math.random() * 2, Math.sin(a) * speed),
-      };
+      });
+      part.origin.copy(origin);
+      part.start = now;
+      part.life = life;
+      part.color = color;
+      part.velocity.set(Math.cos(a) * speed, 1 + Math.random() * 2, Math.sin(a) * speed);
+      active = Math.max(active, cursor + 1);
       cursor = (cursor + 1) % sparks.instanceMatrix.count;
     }
   }
   return {
     trail(origin: T.Vector3, time: number, color: number) {
+      const gap = time - trailAt[color];
+      if (gap < 30) return;
+      if (gap > 180) pulses.emit(origin.x, origin.z, time, colors[color], 1.58, 285);
+      trailAt[color] = time;
       position.copy(origin);
       position.y += 0.19;
       emit(position, time, colors[color], 2, 205);
@@ -84,16 +101,66 @@ export function particles(scene: T.Scene) {
         last?.round !== state.round ||
         last?.phase !== state.phase
       ) {
-        pool.length = cursor = shake = 0;
+        active = cursor = shake = particlesUntil = 0;
+        pulses.reset();
+        trailAt.fill(-Infinity);
+        if (!reduced && state.phase === 'reveal' && state.vote && last?.phase === 'vote')
+          pulses.emit(
+            state.vote.selected ? 3.15 : -3.15,
+            -0.3,
+            state.phaseStartedAt,
+            state.vote.selected ? 0xbb8cff : 0xbaff57,
+            4.4,
+            600,
+          );
       } else if (last && state !== last && state.phase === 'playing') {
-        if (state.game === 'batteries')
+        if (state.game !== 'tiles')
           for (const p of state.players) {
             const prior = last.players.find((old) => old.id === p.id);
             if (!prior) continue;
+            if (
+              state.game === 'doors' &&
+              (p.feedback?.kind === 'correctDoor' || p.feedback?.kind === 'wrongDoor') &&
+              p.feedback.at !== prior.feedback?.at
+            ) {
+              // The server has already teleported the player to the start line.
+              const gate = Math.round((prior.x - 6) / 3) * 3;
+              if (prior.y < 3 && Math.abs(gate) <= 3)
+                pulses.emit(
+                  gate,
+                  -2.45,
+                  p.feedback.at,
+                  p.feedback.kind === 'correctDoor' ? 0x5affc4 : 0xff484d,
+                  2.4,
+                  490,
+                );
+            }
+            if (
+              state.game === 'zone' &&
+              p.id === me &&
+              p.alive &&
+              (p.outsideZoneSince == null) !== (prior.outsideZoneSince == null)
+            )
+              pulses.emit(
+                p.x - 6,
+                p.y - 4,
+                now,
+                p.outsideZoneSince == null ? 0x70ff9d : 0xff497d,
+                1.75,
+              );
+            if (state.game !== 'batteries') continue;
             const deposited =
               p.feedback?.kind === 'deposit' && p.feedback.at !== prior.feedback?.at;
             if (p.carried.length > prior.carried.length || deposited) {
               position.set(p.x - 6, 0.6, p.y - 4);
+              pulses.emit(
+                position.x,
+                position.z,
+                now,
+                deposited || p.carried.at(-1) === 2 ? gold : green,
+                deposited ? 2.85 : 1.45,
+                deposited ? 530 : 310,
+              );
               emit(
                 position,
                 now,
@@ -107,19 +174,25 @@ export function particles(scene: T.Scene) {
       }
       if (!reduced && state.game === 'tiles' && state.phase === 'playing') {
         const p = state.players.find((p) => p.id === me && p.playing);
-        if (p)
-          for (const tile of state.tiles) {
-            if (
-              tile.fallsAt <= now &&
-              now - tile.fallsAt < 130 &&
-              Math.hypot(tile.x + 0.5 - p.x, tile.y + 0.5 - p.y) < 2.25
-            )
-              shake = Math.max(shake, tile.fallsAt + 130);
-          }
+        for (const tile of state.tiles) {
+          if (tile.fallsAt > previousTime && tile.fallsAt <= now && now - tile.fallsAt < 150)
+            pulses.emit(tile.x - 5.5, tile.y - 3.5, tile.fallsAt, 0xff7329, 1.3, 280);
+          if (
+            p &&
+            tile.fallsAt <= now &&
+            now - tile.fallsAt < 130 &&
+            Math.hypot(tile.x + 0.5 - p.x, tile.y + 0.5 - p.y) < 2.25
+          )
+            shake = Math.max(shake, tile.fallsAt + 130);
+        }
       }
       last = state;
+      previousTime = now;
+      if (!reduced) pulses.draw(now);
       sparks.count = 0;
-      for (const part of pool) {
+      if (now >= particlesUntil) active = cursor = 0;
+      for (let i = 0; i < active; i++) {
+        const part = pool[i];
         const age = Math.max(0, now - part.start),
           u = age / part.life;
         if (u >= 1) continue;

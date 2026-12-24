@@ -262,6 +262,20 @@
   color: var(--green);
   background: #c6fa6e12;
 }
+.quality select {
+  min-height: 44px;
+  background: #26233d;
+  color: var(--green);
+  border: 1px solid #c6fa6e70;
+  border-radius: 10px;
+  padding: 4px 8px;
+  font: inherit;
+  font-weight: 700;
+}
+@media (max-width: 430px) {
+  .options label.quality { grid-template-columns: auto 1fr; }
+  .quality select { grid-column: 1 / -1; }
+}
 .options input {
   cursor: pointer;
   appearance: none;

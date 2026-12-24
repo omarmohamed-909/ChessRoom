@@ -3,22 +3,39 @@ import { unpack } from '../apps/web/src/lib/models';
 import { readFile } from 'node:fs/promises';
 import { expect, it, vi, afterEach } from 'vitest';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { InstancedMesh, Mesh, PointLight, Scene, Vector3 } from 'three';
+import {
+  ImageLoader,
+  InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  PointLight,
+  Scene,
+  Vector3,
+} from 'three';
 import { particles } from '../apps/web/src/components/arenaEffects';
 import { ballot, buildWorld } from '../apps/web/src/components/arenaWorlds';
 import { startOffset } from '../apps/web/src/components/onlineArena';
 import { createRoom } from '../apps/server/src/engine';
 import { makePlayer, safeZone, snapshot, type GameKind } from '../packages/shared/src/index';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 async function arena(kind: GameKind) {
-  const bytes = await readFile('apps/web/public/models/' + kind + '.glb.gz');
+  const model = kind === 'tiles' ? 'skyfall' : kind;
+  const bytes = await readFile('apps/web/public/models/' + model + '.glb.gz');
   const asset = await new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(await unpack(Uint8Array.from(bytes).buffer), '');
   vi.stubGlobal('document', {
     createElement: () => ({ getContext: () => ({ fillText: vi.fn() }) }),
+  });
+  vi.spyOn(ImageLoader.prototype, 'load').mockImplementation((_url, loaded) => {
+    const image = {} as HTMLImageElement;
+    loaded?.(image);
+    return image;
   });
   const result = buildWorld(kind, asset.scene);
   const room = createRoom('ABCDEF', 'a', 'First', 'classic', 0);
@@ -27,6 +44,7 @@ async function arena(kind: GameKind) {
   const state = snapshot(room, 0);
   return {
     ...result,
+    scenery: result.world,
     world: result.world.getObjectByName('Gameplay')!,
     state,
     draw: (serverNow: number) => result.update({ serverNow, state, playerId: 'a', reduced: true }),
@@ -140,5 +158,83 @@ it('emits once per pickup or deposit and clears trails and trap shake on reduced
   expect(fx.draw(trap, 700, 'a', false)).not.toBe(0);
   expect(sparks.count).toBe(26);
   expect(fx.draw(trap, 701, 'a', true)).toBe(0);
+  expect(sparks.count).toBe(0);
+});
+
+it.each(['tiles', 'batteries', 'doors', 'zone'] as const)(
+  'projects %s detail onto batched paving only',
+  async (kind) => {
+    const { scenery } = await arena(kind);
+    const floors = scenery.children.filter(
+      (node): node is InstancedMesh => node instanceof InstancedMesh && !!node.material.map,
+    );
+    expect(floors.length).toBe(kind === 'tiles' ? 1 : 2);
+    const maps = new Set(floors.map((f) => (f.material as MeshStandardMaterial).map));
+    expect(maps.size).toBe(1);
+    expect([...maps][0]).not.toHaveProperty('isDataTexture', true);
+    for (const panel of floors) {
+      const uv = panel.geometry.getAttribute('uv');
+      expect(uv.count).toBe(panel.geometry.getAttribute('position').count);
+      for (const v of uv.array) if (!(v >= 0 && v <= 1)) throw Error('Invalid surface UV');
+    }
+  },
+);
+
+it('batches simultaneous tile pulses, caps them and clears the batch on reduced motion', async () => {
+  const { state } = await arena('tiles');
+  const scene = new Scene();
+  const fx = particles(scene);
+  const batch = scene.children.find(
+    (node) => node instanceof Mesh && !(node instanceof InstancedMesh),
+  ) as Mesh;
+  state.tiles = Array.from({ length: 20 }, (_, i) => ({
+    x: i % 12,
+    y: Math.floor(i / 12),
+    fallsAt: 100,
+  }));
+  fx.draw(state, 0, 'a', true);
+  expect(batch.material).toHaveProperty('map', null);
+  fx.draw(state, 120, 'a', false);
+  expect(batch.visible).toBe(true);
+  expect(batch.geometry.drawRange.count).toBe(12 * 6);
+  fx.draw(state, 200, 'a', true);
+  fx.draw(state, 210, 'a', false);
+  expect(batch.visible).toBe(false);
+});
+
+it('keeps a door pulse at the gate after teleport and expires it without replay', async () => {
+  const { state } = await arena('doors');
+  const scene = new Scene();
+  const fx = particles(scene);
+  const batch = scene.children.find(
+    (node) => node instanceof Mesh && !(node instanceof InstancedMesh),
+  ) as Mesh;
+  Object.assign(state.players[0], { x: 9, y: 1.8, playing: true });
+  fx.draw(state, 0, 'a', false);
+  const reset = structuredClone(state);
+  Object.assign(reset.players[0], {
+    x: 6,
+    y: 6.8,
+    feedback: { kind: 'correctDoor', value: 1, at: 80 },
+  });
+  fx.draw(reset, 100, 'a', false);
+  expect(batch.visible).toBe(true);
+  const pos = batch.geometry.getAttribute('position');
+  expect((pos.getX(0) + pos.getX(1)) / 2).toBeCloseTo(3);
+  fx.draw(structuredClone(reset), 600, 'a', false);
+  expect(batch.visible).toBe(false);
+});
+
+it('limits dash sparks at high refresh rates and clears the batch between rounds', async () => {
+  const { state } = await arena('tiles');
+  const scene = new Scene();
+  const fx = particles(scene);
+  const sparks = scene.children.find((node) => node instanceof InstancedMesh) as InstancedMesh;
+  const origin = new Vector3();
+  fx.draw(state, 0, 'a', false);
+  for (let t = 0; t < 150; t += 5) fx.trail(origin, t, 0);
+  fx.draw(state, 150, 'a', false);
+  expect(sparks.count).toBe(10);
+  fx.draw({ ...state, round: state.round + 1 }, 155, 'a', false);
   expect(sparks.count).toBe(0);
 });

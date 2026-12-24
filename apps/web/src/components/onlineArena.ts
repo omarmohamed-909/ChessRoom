@@ -1,5 +1,5 @@
 import { characterRig } from './characterRig';
-import { frameGate, softwareRendering } from './renderQuality';
+import { arenaRatio, frameBudget, frameGate, preferLite, softwareRendering, type Graphics } from './renderQuality';
 import * as T from 'three';
 import { loadModel, takeArena } from '../lib/models';
 import { type GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -22,6 +22,7 @@ type Frame = {
   serverNow: number;
   delta: number;
   reduced: boolean;
+  graphics: Graphics;
   labels: Map<string, HTMLSpanElement>;
 };
 
@@ -138,6 +139,7 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
   load.count = 0;
   scene.add(load);
   const anchor = new T.Vector3();
+  const positions = new WeakMap<HTMLSpanElement, { x: number; y: number }>();
   let phase = '';
   return (frame: Frame, camera: T.Camera) => {
     const { state, serverNow, delta, playerId, dashing, labels, predicted, reduced } = frame;
@@ -226,13 +228,21 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
       }
       const label = labels.get(p.id);
       if (!label || !p.alive) continue;
-      label.style.setProperty('--seat', COLORS[slot]);
-      label.style.setProperty('--connection', p.connected ? 'solid' : 'dashed');
       anchor.copy(model.position);
       anchor.y += 1.66;
       anchor.project(camera);
-      label.style.setProperty('--sx', Math.max(6, Math.min(94, (1 + anchor.x) * 50)) + '%');
-      label.style.setProperty('--sy', Math.max(5, (1 - anchor.y) * 50 - 1.3) + '%');
+      // Ignore sub-pixel settling instead of rewriting every name tag on idle frames.
+      const sx = Math.round(Math.max(6, Math.min(94, (1 + anchor.x) * 50)) * 100);
+      const sy = Math.round(Math.max(5, (1 - anchor.y) * 50 - 1.3) * 100);
+      let previous = positions.get(label);
+      if (!previous) {
+        previous = { x: NaN, y: NaN };
+        positions.set(label, previous);
+      }
+      if (sx !== previous.x) label.style.setProperty('--sx', sx / 100 + '%');
+      if (sy !== previous.y) label.style.setProperty('--sy', sy / 100 + '%');
+      previous.x = sx;
+      previous.y = sy;
     }
     if (load.count > 0) {
       load.instanceMatrix.clearUpdateRanges();
@@ -254,10 +264,25 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
   };
 }
 
+function releaseWorld(root: T.Object3D) {
+  const resources = new Set<T.BufferGeometry | T.Material | T.Texture>();
+  root.traverse((obj) => {
+    if (!(obj instanceof T.Mesh)) return;
+    resources.add(obj.geometry);
+    for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+      resources.add(m);
+      if (m.map) resources.add(m.map);
+    }
+    if (obj instanceof T.InstancedMesh) obj.dispose();
+  });
+  resources.forEach((r) => r.dispose());
+}
+
 export async function onlineArena(
   host: HTMLElement,
   signal: AbortSignal,
   onFailure: (error: unknown) => void,
+  submitted: () => void,
 ) {
   const [bolt, looks] = await Promise.all([
     loadModel('bolt'),
@@ -279,7 +304,9 @@ export async function onlineArena(
   const renderer = new T.WebGLRenderer({ antialias: !touch });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const software = softwareRendering(renderer);
-  const gate = software ? frameGate(renderer, signal) : undefined;
+  const gate = software || touch ? frameGate(renderer, signal) : undefined;
+  const limited = preferLite('auto');
+  let lite = limited, budget = frameBudget(), mode: Graphics = 'auto';
   const canvas = renderer.domElement;
   canvas.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none';
   let current: GameKind | undefined;
@@ -307,10 +334,10 @@ export async function onlineArena(
     dock.project(camera);
     host.parentElement?.style.setProperty('--bay-y', (1 - dock.y) * 50 + '%');
     host.parentElement?.style.setProperty('--bay-dx', dock.x * 50 + '%');
-    renderer.setPixelRatio(
-      software ? Math.min(0.75, 480 / w) : Math.min(devicePixelRatio, 1.5, 1440 / w),
-    );
-    renderer.setSize(w, h, false);
+    const ratio = arenaRatio(w, devicePixelRatio, lite, software);
+    if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio))
+      renderer.setDrawingBufferSize(w, h, ratio);
+    canvas.dataset.quality = lite ? 'lite' : 'full';
   };
   const observer = new ResizeObserver(resize);
   observer.observe(host);
@@ -324,16 +351,7 @@ export async function onlineArena(
     () => {
       hide();
       observer.disconnect();
-      const resources = new Set<T.BufferGeometry | T.Material | T.Texture>();
-      scene.traverse((obj) => {
-        if (obj instanceof T.Mesh) {
-          resources.add(obj.geometry);
-          resources.add(obj.material);
-          if (obj.material.map) resources.add(obj.material.map);
-        }
-        if (obj instanceof T.InstancedMesh) obj.dispose();
-      });
-      resources.forEach((r) => r.dispose());
+      releaseWorld(scene);
       renderer.dispose();
     },
     { once: true },
@@ -363,7 +381,10 @@ export async function onlineArena(
         } finally {
           compileScene.remove(entry.world);
         }
-        if (signal.aborted) return;
+        if (signal.aborted) {
+          releaseWorld(entry.world);
+          return;
+        }
         if (gameplay) gameplay.visible = false;
         entry.world.visible = false;
         scene.add(entry.world);
@@ -377,36 +398,51 @@ export async function onlineArena(
   return {
     hide,
     prepare,
+    get lite() { return lite; },
     render(frame: Frame) {
       const kind = frame.state.game,
         entry = worlds.get(kind);
       if (renderer.getContext().isContextLost()) throw Error('WebGL context lost');
       if (!entry) return false;
-      if (software) {
-        elapsed += frame.delta;
-        if (
-          current === kind &&
-          canvas.dataset.phase === frame.state.phase &&
-          (elapsed < 80 || gate?.busy())
-        )
-          return true;
-        frame = { ...frame, delta: elapsed };
-        elapsed = 0;
+      if (mode !== frame.graphics) {
+        mode = frame.graphics;
+        budget = frameBudget();
+      }
+      elapsed += frame.delta;
+      const samePhase = current === kind && canvas.dataset.phase === frame.state.phase;
+      if (samePhase && ((software && elapsed < 80) || ((software || lite) && gate?.busy())))
+        return true;
+      const adaptive = touch && !software && mode === 'auto' && !limited;
+      const nextLite = mode === 'lite' || (mode === 'auto' && limited) ||
+        (adaptive && budget.sample(samePhase ? elapsed : 0));
+      const changed = nextLite !== lite;
+      lite = nextLite;
+      frame = { ...frame, delta: elapsed, reduced: frame.reduced || lite };
+      elapsed = 0;
+      if (lite && (changed || current !== kind)) {
+        for (const [id, other] of worlds) {
+          if (id === kind || id === frame.state.playlist?.[frame.state.round + 1]) continue;
+          other.world.removeFromParent();
+          releaseWorld(other.world);
+          worlds.delete(id);
+          requested.delete(id);
+        }
       }
       if (current !== kind) {
         for (const other of worlds.values()) other.world.visible = other === entry;
         current = kind;
         canvas.dataset.arena = kind === 'tiles' ? 'skyfall' : kind;
         resize();
-      }
+      } else if (changed) resize();
       if (current !== undefined && host.parentElement?.dataset.world !== kind)
         host.parentElement!.dataset.world = kind;
       entry.update(frame);
       drawVote(frame);
       drawCrew(frame, camera);
       renderer.render(scene, camera);
-      gate?.submitted();
-      canvas.dataset.phase = frame.state.phase;
+      submitted();
+      if (software || lite) gate?.submitted();
+      if (!samePhase) canvas.dataset.phase = frame.state.phase;
       if (!canvas.parentNode) {
         host.appendChild(canvas);
       }

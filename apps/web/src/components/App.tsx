@@ -9,6 +9,7 @@ import { errorText, gameText, words, type Lang } from '../lib/i18n';
 import { useMatchDisplay } from './useMatchDisplay';
 import Avatar from './Avatar';
 import { defaultSettings as defaults } from './screens/types';
+import { preferLite } from './renderQuality';
 import HomeScreen from './screens/HomeScreen';
 import LobbyScreen from './screens/LobbyScreen';
 import MatchScreen from './screens/MatchScreen';
@@ -105,7 +106,9 @@ export default function App() {
       setName(localStorage.getItem('chaos.name') || '');
       const savedSkin = localStorage.getItem('chaos.skin');
       if (SKINS.includes(savedSkin as Skin)) setSkin(savedSkin as Skin);
-      setSettings({ ...defaults, ...JSON.parse(localStorage.getItem('chaos.settings') || '{}') });
+      const saved = { ...defaults, ...JSON.parse(localStorage.getItem('chaos.settings') || '{}') };
+      if (!['auto', 'lite', 'full'].includes(saved.graphics)) saved.graphics = 'auto';
+      setSettings(saved);
     } catch {}
     setLoaded(true);
     const url = new URL(window.location.href);
@@ -140,6 +143,7 @@ export default function App() {
       localStorage.setItem('chaos.skin', skin);
       localStorage.setItem('chaos.settings', JSON.stringify(settings));
       document.documentElement.dataset.motion = settings.motion ? 'reduced' : 'full';
+      document.documentElement.dataset.graphics = preferLite(settings.graphics) ? 'lite' : 'full';
     }
   }, [name, skin, settings, loaded]);
 
@@ -166,9 +170,16 @@ export default function App() {
     }
   }, [connection.notice]);
 
+  const received = useRef({ server: 0, local: 0 });
+  if (state && received.current.server !== state.serverTime)
+    received.current = { server: state.serverTime, local: Date.now() };
   useEffect(() => {
-    if (!state || !['playing', 'vote', 'reveal', 'roundResults'].includes(state.phase)) return;
-    const timer = setInterval(() => setNow(Date.now()), 100);
+    if (!state || !['vote', 'playing', 'reveal', 'roundResults'].includes(state.phase)) return;
+    // Fresh snapshots already drive the clock. Interpolate only between slow updates.
+    const timer = setInterval(() => {
+      const time = Date.now();
+      if (time - received.current.local >= 120) setNow(time);
+    }, 100);
     return () => clearInterval(timer);
   }, [state?.phase]);
 
@@ -326,9 +337,6 @@ export default function App() {
     }
   }
 
-  const received = useRef({ server: 0, local: 0 });
-  if (state && received.current.server !== state.serverTime)
-    received.current = { server: state.serverTime, local: Date.now() };
   const clock = received.current.server + Math.max(0, now - received.current.local),
     remaining = state ? Math.max(0, Math.ceil((state.endsAt - clock) / 1000)) : 0;
   const waiting = state && ['lobby'].includes(state.phase),

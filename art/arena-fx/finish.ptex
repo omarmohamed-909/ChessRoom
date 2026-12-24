@@ -1,0 +1,17 @@
+{
+  "name":"ArenaFinish","type":"graph","label":"Arena finish masks","parameters":{},
+  "node_position":{"x":0,"y":0},
+  "nodes":[
+    {"name":"scratches_0","type":"scratches","seed_int":171,"node_position":{"x":0,"y":0},"parameters":{"angle":0.12,"layers":6,"length":0.38,"randomness":0.22,"waviness":0.05,"width":0.34}},
+    {"name":"voronoi_0","type":"voronoi","seed_int":24,"node_position":{"x":0,"y":430},"parameters":{"intensity":2,"randomness":0.92,"scale_x":7,"scale_y":7,"stretch_x":1,"stretch_y":1}},
+    {"name":"fbm_0","type":"fbm","seed_int":67,"node_position":{"x":0,"y":860},"parameters":{"folds":0,"iterations":5,"noise":0,"persistence":0.54,"scale_x":5,"scale_y":15}},
+    {"name":"combine_0","type":"combine","node_position":{"x":420,"y":420},"parameters":{}},
+    {"name":"Material","type":"material","node_position":{"x":800,"y":420},"parameters":{"size":8}}
+  ],
+  "connections":[
+    {"from":"scratches_0","from_port":0,"to":"combine_0","to_port":0},
+    {"from":"voronoi_0","from_port":1,"to":"combine_0","to_port":1},
+    {"from":"fbm_0","from_port":0,"to":"combine_0","to_port":2},
+    {"from":"combine_0","from_port":0,"to":"Material","to_port":0}
+  ]
+}

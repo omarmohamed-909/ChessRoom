@@ -657,6 +657,11 @@ test('mobile landing, language, cosmetics and settings', async ({ browser }) => 
       hasTouch: true,
     }),
     page = await context.newPage();
+  // Exercise the animated landing independently of the CI runner's CPU quota.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8 });
+    Object.defineProperty(navigator, 'deviceMemory', { value: 8 });
+  });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /الفوضى أحلى/ })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);

@@ -1,3 +1,20 @@
+.meter {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
+  white-space: nowrap;
+  font: 600 10px/1.4 monospace;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #090b20e6;
+  color: #d6ffad;
+}
+.meter:empty {
+  display: none;
+}
 .board[data-world] :global(.player-label) {
   left: var(--sx) !important;
   top: var(--sy) !important;
