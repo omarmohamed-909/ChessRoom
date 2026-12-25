@@ -5,6 +5,7 @@ import {
   batteryDock,
   COLORS,
   CONFIG,
+  confineBomb,
   type GameKind,
   REWARDS,
   type RewardSkin,
@@ -13,6 +14,8 @@ import {
   SYMBOLS,
   advancePosition,
   normalize,
+  pushDrive,
+  pushRadius,
   trapPhase,
   voteZone,
   type Snapshot,
@@ -23,12 +26,15 @@ import type { GameSocket } from '../lib/client';
 import { arenaPalette, paintArena } from './arenaScenery';
 import { playSfx, tone } from '../lib/audio';
 import { words, type Lang } from '../lib/i18n';
-import { Zap, ChevronUp } from 'lucide-react';
+import { Bomb, Zap, ChevronUp } from 'lucide-react';
 import arenaStyles from './arena3d.module.css';
+import { FALL_MS, playbackAt, pushFall, type RoundClip } from './pushPlayback';
+import { blastFlight, fuseTicker, PLUME_MS, samplePlume } from './bombEffects';
 import type { Graphics } from './renderQuality';
 export { tone };
-export type Settings = { sound: boolean; music: boolean; motion: boolean; mute: boolean; graphics: Graphics; meter: boolean };
+export type Settings = { sound: boolean; crowd: boolean; music: boolean; motion: boolean; haptics: boolean; mute: boolean; graphics: Graphics; meter: boolean };
 type Props = {
+  clip: RoundClip | null;
   state: Snapshot;
   playerId: string;
   socket: GameSocket | null;
@@ -68,6 +74,27 @@ export default function GameBoard(props: Props) {
   current.current = props;
   const t = words[props.lang],
     me = props.state.players.find((p) => p.id === props.playerId);
+  const lastImpact = useRef(-Infinity);
+  const hitAt = me?.push?.hitAt;
+  // Read only live packets, never replay frames. A burst of contacts feels like one tap.
+  useEffect(() => {
+    if (!hitAt || hitAt - lastImpact.current < 180 || props.state.serverTime - hitAt > 250) return;
+    lastImpact.current = hitAt;
+    if (document.hidden) return;
+    if (props.settings.sound) playSfx(props.state.game === 'bomb' ? 'pickup' : 'tileCrack');
+    if (props.settings.haptics && !props.settings.motion &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches && navigator.maxTouchPoints > 0) {
+      try { navigator.vibrate?.(18); } catch { /* Device policy may deny haptics. */ }
+    }
+  }, [hitAt, props.state.serverTime, props.state.game, props.settings]);
+  const blastAt = props.state.bomb?.blastAt;
+  const heardBlast = useRef(0);
+  useEffect(() => {
+    if (!blastAt || heardBlast.current === blastAt) return;
+    heardBlast.current = blastAt;
+    if (!document.hidden && props.settings.sound && props.state.serverTime - blastAt < 350)
+      playSfx('bombBlast');
+  }, [blastAt, props.settings.sound, props.state.serverTime]);
   async function triggerDash() {
     const p = current.current,
       me = p.state.players.find((x) => x.id === p.playerId);
@@ -201,6 +228,12 @@ export default function GameBoard(props: Props) {
       lastWarning = 0;
       lastVoteZone: 0 | 1 | null = null;
       dashDirection = { x: 0, y: 1 };
+      glide = { x: 0, y: 0 };
+      lastHit = 0;
+      replayEnd = -1;
+      replayStart = 0;
+      nextTick = fuseTicker();
+      boosting = false;
       predicted = { x: 6, y: 4 };
       correction = { x: 0, y: 0 };
       pending: { at: number; seq: number; x: number; y: number }[] = [];
@@ -257,11 +290,29 @@ export default function GameBoard(props: Props) {
         const { state, playerId, settings } = current.current,
           p = state.players.find((p) => p.id === playerId);
         if (!p) return;
+        const clip = current.current.clip;
         const reduceMotion = settings.motion || motionPreference.matches ||
           (fallbackStarted && document.documentElement.dataset.graphics === 'lite');
         const serverNow =
           state.serverTime +
           (this.seen === state.serverTime ? Math.min(Date.now() - this.receivedAt, 500) : 0);
+        if (state.game === 'bomb' && state.phase === 'playing') {
+          const click = this.nextTick(state.endsAt, serverNow);
+          if (click && settings.sound && !document.hidden) playSfx(click);
+        }
+        if (clip) {
+          // In the results phase the server sends only a heartbeat. Use a local
+          // monotonic clock so the replay keeps running smoothly between packets.
+          if (this.replayEnd !== clip.end) {
+            this.replayEnd = clip.end;
+            this.replayStart = performance.now() - Math.max(0, state.serverTime - clip.end);
+          }
+          const replay = playbackAt(clip, performance.now() - this.replayStart);
+          const actor = replay.state.players.find(q => q.id === playerId) ?? p;
+          this.predicted = { x: actor.x, y: actor.y };
+          return { ...replay, playerId, p: actor, reduceMotion, active: false,
+            dashing: actor.dashUntil > replay.serverNow };
+        }
         if (this.seen !== state.serverTime) {
           this.receivedAt = Date.now();
           this.seen = state.serverTime;
@@ -272,6 +323,8 @@ export default function GameBoard(props: Props) {
             this.phase = phase;
             this.pending = [];
             this.localDash = 0;
+            this.boosting = false;
+            this.lastHit = 0;
             this.lastVoteZone = null;
             this.positions.clear();
           }
@@ -279,7 +332,14 @@ export default function GameBoard(props: Props) {
           let reconciled = { x: p.x, y: p.y };
           // A turn can arrive between two heartbeats. Replay only the time each input was held.
           const now = performance.now();
-          for (const [i, input] of this.pending.entries()) {
+          if (p.push && state.phase === 'playing') {
+            this.glide = { x: p.push.x, y: p.push.y };
+            if (p.push.hitAt !== this.lastHit) {
+              this.lastHit = p.push.hitAt;
+              this.localDash = 0;
+              this.boosting = false;
+            }
+          } else for (const [i, input] of this.pending.entries()) {
             const end = this.pending[i + 1]?.at ?? now;
             const held = heldSeconds(input.at, end, now);
             if (!held) continue;
@@ -313,8 +373,24 @@ export default function GameBoard(props: Props) {
               ? this.dashDirection
               : { x: p.dashX, y: p.dashY }
             : dir;
-          applyCorrection(this.predicted, this.correction, dt, dashing ? undefined : move);
-          this.predicted = advancePosition(this.predicted, move, dt, dashing);
+          if (p.push && state.phase === 'playing') {
+            // Apply server contact impulses even when the stick points the other way.
+            applyCorrection(this.predicted, this.correction, dt);
+            if (this.boosting && !dashing) this.glide = { x: 0, y: 0 };
+            this.boosting = dashing;
+            // Stop extrapolating after the input timeout if snapshots stall.
+            if (serverNow - state.serverTime <= CONFIG.inputTtl) {
+              this.glide = pushDrive(this.glide, move, dt,
+                state.game === 'push' && state.vote?.selected === 1, dashing,
+                state.bomb?.holder === p.color);
+              this.predicted.x += this.glide.x * dt;
+              this.predicted.y += this.glide.y * dt;
+              if (state.game === 'bomb') confineBomb(this.predicted, this.glide);
+            }
+          } else {
+            applyCorrection(this.predicted, this.correction, dt, dashing ? undefined : move);
+            this.predicted = advancePosition(this.predicted, move, dt, dashing);
+          }
         }
         const zone = state.phase === 'vote' && active ? voteZone(this.predicted) : null;
         if (zone !== this.lastVoteZone) {
@@ -357,6 +433,7 @@ export default function GameBoard(props: Props) {
               predicted: input.predicted,
               delta,
               reduced: frame.reduceMotion,
+              replay: !!current.current.clip,
               graphics: current.current.settings.graphics,
               labels: playerLabels.current,
             })
@@ -429,6 +506,18 @@ export default function GameBoard(props: Props) {
               const previous = this.scenery.texture.key;
               this.scenery.setTexture(this.backdrop(state.game));
               if (previous.startsWith('arena-')) this.textures.remove(previous);
+            }
+            if (state.game === 'push' && state.phase === 'playing') {
+              const r = pushRadius(phaseAge) * T;
+              const edge = state.vote?.selected === 1 ? 0x59efff : 0xff8e46;
+              g.fillStyle(0x191836);
+              g.fillCircle(480,312,r);
+              g.fillStyle(0x343e76);
+              g.fillCircle(480,300,r);
+              g.lineStyle(6,edge);
+              g.strokeCircle(480,300,r-3);
+              g.lineStyle(2,0xa2c4ff,0.52);
+              for (const scale of [0.25,0.65,0.89]) g.strokeCircle(480,300,r*scale);
             }
             if (state.phase === 'playing' && state.game === 'zone' && state.vote) {
               const zone = safeZone(phaseAge, state.vote.selected);
@@ -697,31 +786,74 @@ export default function GameBoard(props: Props) {
                 this.labels[i].setText(SYMBOLS[stage?.symbols[i] ?? 0]).setVisible(true);
               }
             }
+            const allowBlast = !current.current.settings.motion && !motionPreference.matches;
+            if (state.bomb?.blastAt && allowBlast) {
+              const elapsed = serverNow - state.bomb.blastAt;
+              const u = elapsed / 520;
+              const out = state.players.find(q => q.color === state.bomb?.blastColor);
+              if (out && elapsed >= 0 && elapsed < PLUME_MS) {
+                const x = X + out.x*T, y = Y + out.y*T;
+                if (u < 1) {
+                  g.lineStyle(8*(1-u),0xffdc6e,1-u);
+                  g.strokeCircle(x,y,28+u*105);
+                }
+                samplePlume(elapsed, true, (dx, height, w, h, tint) => {
+                  const cx = x + dx*T, cy = y - height*T*0.68;
+                  g.fillStyle(tint, Math.min(0.94,(PLUME_MS-elapsed)/300));
+                  if (tint >= 0xff0000) {
+                    g.fillTriangle(cx-w*T*0.42,cy,cx+dx*9,cy-h*T*0.6,cx+w*T*0.42,cy);
+                    g.fillEllipse(cx,cy,w*T*0.86,h*T*0.52);
+                  } else {
+                    g.fillEllipse(cx,cy,w*T,h*T);
+                  }
+                });
+              }
+            }
             for (const person of [...state.players].sort((a, b) => a.y - b.y)) {
-              if (!person.playing || !person.alive) continue;
-              const target = person.id === playerId ? input.predicted : person;
+              const age = serverNow - (person.eliminatedAt ?? -Infinity);
+              const fall = !allowBlast || person.alive ? null :
+                state.game === 'push' && person.push && age < FALL_MS ? pushFall(person, age) :
+                blastFlight(person, state.bomb, serverNow);
+              if (!person.playing || (!person.alive && !fall)) continue;
+              const target = fall ?? (person.id === playerId ? input.predicted : person);
               let display = input.positions.get(person.id);
               if (!display) {
                 display = { x: target.x, y: target.y };
                 input.positions.set(person.id, display);
               }
-              const factor = person.id === playerId ? 1 : 1 - Math.exp(-delta / 65);
+              const factor = person.id === playerId || fall || current.current.clip ? 1 : 1 - Math.exp(-delta / 65);
               const moving = Math.hypot(target.x - display.x, target.y - display.y) > 0.004;
               display.x += (target.x - display.x) * factor;
               display.y += (target.y - display.y) * factor;
               const px = X + display.x * T,
-                py = Y + display.y * T,
+                py = Y + (display.y - (fall?.height ?? 0)) * T,
                 inDash = serverNow < person.dashUntil || (person.id === playerId && dashing),
                 stride =
                   !reduceMotion && moving && !inDash ? Math.sin(time / 80 + person.color) : 0,
                 bob = reduceMotion ? 0 : inDash ? -5 : -Math.abs(stride) * 3,
                 color = Number.parseInt(COLORS[person.color].slice(1), 16);
-              g.fillStyle(0x000000, 0.25);
-              g.fillEllipse(px, py + 15, 35, 13);
-              if (state.game === 'zone' && state.phase === 'playing' && person.outsideZoneSince !== undefined) {
+              if (!fall) {
+                g.fillStyle(0x000000, 0.25);
+                g.fillEllipse(px, py + 15, 35, 13);
+              }
+              if (!reduceMotion && person.push?.hitAt) {
+                const u = (serverNow - person.push.hitAt) / 320;
+                if (u >= 0 && u < 1) {
+                  g.lineStyle(5 * (1 - u), 0xffdd84, 1 - u);
+                  g.strokeCircle(px, py, 18 + u * 58);
+                }
+              }
+              if (state.bomb?.holder === person.color) {
+                g.lineStyle(5,0xff7335);
+                g.strokeEllipse(px,py+9,77,52);
+                const bx=px+32;
+                g.fillStyle(0x1d1424);g.fillCircle(bx,py-20,15);
+                g.lineStyle(3,0xff6133);g.strokeCircle(bx,py-20,15);
+                g.fillStyle(0xffcf51);g.fillCircle(bx+8,py-37,5);
+              } else if (state.game === 'zone' && state.phase === 'playing' && person.outsideZoneSince !== undefined) {
                 g.lineStyle(4, 0xff354b, 1);
                 g.strokeEllipse(px, py + 15, 52, 23);
-              } else if (person.id === playerId) {
+              } else if (person.id === playerId && !fall) {
                 g.lineStyle(2, 0xffffff, 0.65);
                 g.strokeEllipse(px, py + 15, 45, 18);
               }
@@ -856,7 +988,7 @@ export default function GameBoard(props: Props) {
                 g.fillCircle(px, py + 5 + bob, 4);
               }
             }
-            if (p.playing && p.alive) {
+            if (p.playing && p.alive && !current.current.clip) {
               const px = X + input.predicted.x * T,
                 py = Y + input.predicted.y * T;
               if (localLabel.current) {
@@ -1068,7 +1200,7 @@ export default function GameBoard(props: Props) {
           {t.connecting}
         </div>
       )}
-      <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+      <div className="absolute inset-0 pointer-events-none" aria-hidden="true" hidden={!!props.clip}>
         {props.state.players
           .filter((p) => p.playing && p.alive)
           .map((p) => (
@@ -1080,6 +1212,7 @@ export default function GameBoard(props: Props) {
                 if (p.id === props.playerId) localLabel.current = node;
               }}
               data-color={COLORS[p.color]}
+              data-bomb-holder={props.state.bomb?.holder === p.color ? p.color : undefined}
               className={
                 p.id === props.playerId
                   ? 'player-label local-player absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap flex flex-col items-center rounded-[5px] border border-[#ccf59e] bg-[#172019ed] px-1.5 text-[clamp(8px,0.85vw,11px)] font-extrabold leading-snug !text-[#f4ffdb] z-[1]'
@@ -1098,6 +1231,11 @@ export default function GameBoard(props: Props) {
                   {p.emoji}
                 </b>
               ) : null}
+              {props.state.bomb?.holder === p.color && (
+                <b className="absolute end-full me-0.5 rounded-full bg-[#ff7939] p-0.5 text-[#251127]">
+                  <Bomb size={13} fill="currentColor" />
+                </b>
+              )}
               {p.id === props.playerId ? t.you : p.name}
             </span>
           ))}

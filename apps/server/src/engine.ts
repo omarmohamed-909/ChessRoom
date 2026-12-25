@@ -5,9 +5,9 @@ import {
   batteryDock,
   trapPhase,
   doorSymbols,
-  GAMES,
+  DEFAULT_GAMES,
+  roundDuration,
   safeZone,
-  ZONE_DURATION,
   ZONE_GRACE,
   advancePosition,
   makePlayer,
@@ -22,6 +22,9 @@ import {
   type Skin,
 } from '../../../packages/shared/src/index.js';
 import { addBotToRoom, stepBots } from './bots.js';
+import { stepPush } from './push.js';
+import { spawnCircle } from './contactPhysics.js';
+import { startBomb, stepBomb } from './bomb.js';
 export { addBotToRoom };
 
 export function createRoom(
@@ -44,7 +47,7 @@ export function createRoom(
     updatedAt: now,
     seed: randomInt(1, 2147483647),
     training,
-    playlist: [...GAMES],
+    playlist: [...DEFAULT_GAMES],
     game: 'tiles',
     players: [makePlayer(hostId, name, 0, skin, now)],
     vote: null,
@@ -79,6 +82,10 @@ export function restorePlayer(room: Room, player: Player, now: number) {
 }
 export function startMatch(room: Room, now: number): void {
   if (!['lobby', 'finished', 'cancelled'].includes(room.phase)) throw new Error('MATCH_ACTIVE');
+  if (room.training && room.playlist.length === 1 && room.players[0]?.connected) {
+    const seats = room.playlist[0] === 'bomb' ? 4 : room.playlist[0] === 'push' ? 2 : 1;
+    while (room.players.length < seats) addBotToRoom(room, now);
+  }
   const connected = room.players.filter((p) => p.connected);
   if (connected.length < (room.training ? 1 : 2)) throw new Error('NEED_PLAYERS');
   if (!room.training && connected.some((p) => !p.ready)) throw new Error('NOT_READY');
@@ -101,10 +108,11 @@ export function startMatch(room: Room, now: number): void {
 export function beginVote(room: Room, now: number) {
   room.phase = 'vote';
   delete room.practiceGapX;
+  delete room.bomb;
   room.phaseStartedAt = now;
   room.endsAt = now + CONFIG.voteMs;
-  const list = room.playlist?.length ? room.playlist : GAMES;
-  room.game = list[room.round] ?? GAMES[0];
+  const list = room.playlist?.length ? room.playlist : DEFAULT_GAMES;
+  room.game = list[room.round] ?? DEFAULT_GAMES[0];
   room.vote = null;
   room.tiles = [];
   room.batteries = [];
@@ -122,6 +130,7 @@ export function beginVote(room: Room, now: number) {
     p.feedback = null;
     p.eliminatedAt = null;
     delete p.outsideZoneSince;
+    delete p.push;
     p.x = 6;
     p.y = 2 + i * 0.55;
     stop(p);
@@ -141,7 +150,7 @@ export function closeVote(room: Room, now: number) {
 export function beginRound(room: Room, now: number) {
   room.phase = 'playing';
   room.phaseStartedAt = now;
-  room.endsAt = now + (room.game === 'zone' ? ZONE_DURATION : CONFIG.roundMs);
+  room.endsAt = now + roundDuration(room.game);
   room.players.forEach((p, i) => {
     p.doorStageAt = now;
     p.x = 3 + (i % 3) * 3;
@@ -151,6 +160,8 @@ export function beginRound(room: Room, now: number) {
   });
   const rng = seeded(room.seed + room.round * 71),
     rule = room.vote!.selected;
+  if (room.game === 'push') spawnCircle(room);
+  if (room.game === 'bomb') startBomb(room, now);
   if (room.game === 'tiles') {
     room.tiles = scheduleTiles(now, rule, rng);
     if (room.training && room.players.filter((p) => p.playing && p.eligible).length === 1) {
@@ -235,23 +246,34 @@ export function dash(room: Room, p: Player, now: number) {
   p.dashSteppedAt = now;
 }
 export function finishRound(room: Room, now: number) {
-  const value = (p: Player) =>
-    room.game === 'tiles' || room.game === 'zone'
+  const survival = room.game === 'push' || room.game === 'bomb';
+  const value = (p: Player) => {
+    if (survival) {
+      const end = Math.min(p.eliminatedAt ?? now, room.endsAt);
+      return Math.max(0, end - room.phaseStartedAt);
+    }
+    return room.game === 'tiles' || room.game === 'zone'
       ? (p.eliminatedAt ?? room.endsAt) - room.phaseStartedAt
       : room.game === 'batteries'
         ? p.roundValue
         : p.doorStage * 100000 +
           (p.finishedAt !== null ? CONFIG.roundMs - (p.finishedAt - room.phaseStartedAt) : 0);
+  };
   const standing = rankings(
     room.players.filter((p) => p.playing),
-    value,
+    // A survivor outranks players knocked out on the final tick, even at the time limit.
+    (p) => survival && p.alive ? Infinity : value(p),
   );
   const standings = standing.map(({ item: p, rank }) => {
     const points = pointsForRank(rank);
     p.rank = rank;
     p.score += points;
     stop(p);
-    return { id: p.id, name: p.name, rank, points, value: Math.round(value(p)) };
+    return {
+      id: p.id, name: p.name, rank, points, value: Math.round(value(p)),
+      ...(room.game === 'push' && { knockouts: p.roundValue }),
+      ...(room.game === 'bomb' && { passes: p.roundValue }),
+    };
   });
   room.history.push({ game: room.game, rule: room.vote!.selected, vote: room.vote!, standings });
   room.phase = 'roundResults';
@@ -303,7 +325,7 @@ export function step(room: Room, now: number, dt: number) {
     return;
   }
   if (room.phase === 'roundResults' && now >= room.endsAt) {
-    const total = room.playlist?.length || GAMES.length;
+    const total = room.playlist?.length || DEFAULT_GAMES.length;
     if (room.round >= total - 1) {
       room.phase = 'finished';
       room.finalists = room.players
@@ -319,6 +341,15 @@ export function step(room: Room, now: number, dt: number) {
   }
   if (room.phase !== 'vote' && room.phase !== 'playing') return;
   stepBots(room, now, dash);
+  if (room.phase === 'playing' && room.game === 'bomb') {
+    if (stepBomb(room, now, dt)) finishRound(room, now);
+    return;
+  }
+  if (room.phase === 'playing' && room.game === 'push') {
+    const remaining = stepPush(room, now, dt);
+    if (remaining <= 1 || now >= room.endsAt) finishRound(room, now);
+    return;
+  }
   const zone = room.phase === 'playing' && room.game === 'zone'
     ? safeZone(now - room.phaseStartedAt, room.vote!.selected)
     : null;

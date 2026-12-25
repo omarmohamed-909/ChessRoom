@@ -2,6 +2,7 @@
 import type { useMatchDisplay } from '../useMatchDisplay';
 import dynamic from 'next/dynamic';
 import {
+  Bomb,
   Copy,
   Keyboard,
   LoaderCircle,
@@ -15,7 +16,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { COLORS, GAMES, voteZone } from '@chaos/shared';
+import { BOMB_FUSES, COLORS, GAMES, pushRadius, voteZone } from '@chaos/shared';
 import type { GameSocket } from '../../lib/client';
 import { useState, type CSSProperties } from 'react';
 import Image from 'next/image';
@@ -23,6 +24,11 @@ import { Portrait } from './PlayerPanel';
 import { arenaCovers } from './arenaCovers';
 import s from './Match.module.css';
 import type { Settings } from '../GameBoard';
+import { useRoundClip } from '../pushPlayback';
+import { BLAST_LIVE_MS } from '../bombEffects';
+import { EventCaption } from './EventCaption';
+import type { ArenaEvent } from '../../lib/matchHighlights';
+import extras from './Highlights.module.css';
 import type { RoomProps } from './types';
 
 const GameBoard = dynamic(() => import('../GameBoard'), {
@@ -35,6 +41,7 @@ const GameBoard = dynamic(() => import('../GameBoard'), {
 });
 
 type Props = RoomProps & {
+  feed: ArenaEvent[];
   socket: GameSocket | null;
   settings: Settings;
   clock: number;
@@ -44,6 +51,7 @@ type Props = RoomProps & {
 };
 
 export default function MatchScreen({
+  feed,
   lang,
   t,
   games,
@@ -60,8 +68,13 @@ export default function MatchScreen({
   onOpenSettings,
 }: Props) {
   const [reacting, setReacting] = useState(false);
+  const clip = useRoundClip(state, clock, settings.motion);
   const reactionLabel = lang === 'ar' ? 'قولها بإيموجي' : 'Say it with a reaction';
   const player = state.players.find((p) => p.id === identity?.id);
+  const fuse = state.phase === 'playing' && state.bomb ? BOMB_FUSES[state.vote!.selected] : 0;
+  const carrier = fuse ? state.players.find(p => p.color === state.bomb?.holder) : undefined;
+  const lastBlast = state.bomb?.blastAt && clock - state.bomb.blastAt < BLAST_LIVE_MS
+    ? state.players.find(p => p.color === state.bomb?.blastColor) : undefined;
   const activePlayer = player?.playing && player.eligible && player.alive ? player : undefined;
   const zone = state.phase === 'vote' && activePlayer ? voteZone(activePlayer) : null;
   const voters =
@@ -70,27 +83,37 @@ export default function MatchScreen({
       : [];
   const fraction = Math.max(
     0,
-    Math.min(1, (state.endsAt - clock) / Math.max(1, state.endsAt - state.phaseStartedAt)),
+    Math.min(1, (state.endsAt - clock) / Math.max(1, fuse || state.endsAt - state.phaseStartedAt)),
   );
   const phaseLabel = {
     vote: lang === 'ar' ? 'تصويت' : 'Vote',
     reveal: lang === 'ar' ? 'القاعدة' : 'Rule',
-    playing: lang === 'ar' ? 'ثانية' : 'Sec',
+    playing: fuse ? (lang === 'ar' ? 'الفتيل' : 'Fuse') : lang === 'ar' ? 'ثانية' : 'Sec',
     roundResults: lang === 'ar' ? 'النتيجة' : 'Results',
   }[state.phase as 'vote' | 'playing' | 'reveal' | 'roundResults'];
   const playlist = state.playlist?.length ? state.playlist : GAMES;
   const totalRounds = playlist.length;
   const next = playlist[state.round + 1];
   const ar = lang === 'ar';
+  const lastPass = lastBlast && feed.find(event =>
+    event.kind === 'pass' && event.target?.id === lastBlast.id && clock - event.at < 1200,
+  );
   const myRound = state.history.at(-1)?.standings.find((p) => p.id === player?.id);
   const bonus = !!activePlayer?.bonus && activePlayer.finishedAt === null;
   const spendingBonus = bonus && state.phase === 'playing' &&
     state.serverTime >= activePlayer.dashUntil && state.serverTime < activePlayer.dashReadyAt;
   function objective() {
+    if (carrier) {
+      if (carrier.id === player?.id) return ar ? 'القنبلة معاك! المس حد بسرعة' : 'You have the bomb! Tag someone!';
+      return <>{ar ? 'القنبلة مع ' : 'Bomb on '}<bdi>{carrier.name}</bdi>{activePlayer && (ar ? ' · اهرب!' : ' · Run!')}</>;
+    }
     if (!activePlayer) return player?.playing && player.eligible
       ? next ? t.spectating : ar ? 'بتتفرّج على آخر جولة' : 'Watching the final round'
       : t.nextMatch;
     if (state.game === 'doors' && activePlayer.finishedAt !== null) return t.doorsDone;
+    if (state.game === 'push' && state.phase === 'playing' &&
+        Math.hypot(activePlayer.x-6,activePlayer.y-4) > pushRadius(clock-state.phaseStartedAt)-0.6)
+      return ar ? 'قريب من الحافة! ارجع للنص' : 'Edge nearby! Move toward the center';
     if (state.game === 'zone' && activePlayer.outsideZoneSince !== undefined)
       return ar ? 'ارجع للمنطقة الآمنة بسرعة!' : 'Get back inside the safe zone!';
     if (state.practiceGapX !== undefined && clock - state.phaseStartedAt < 5000 &&
@@ -142,8 +165,9 @@ export default function MatchScreen({
         <div
           className={s.clock}
           role="timer"
+          data-fuse={fuse || undefined}
           aria-label={lang === 'ar' ? 'الوقت المتبقي' : 'Time remaining'}
-          data-urgent={remaining <= 5 && (state.phase === 'playing' || state.phase === 'vote')}
+          data-urgent={remaining <= (fuse ? 2 : 5) && (state.phase === 'playing' || state.phase === 'vote')}
         >
           <svg className={s.dial} aria-hidden="true" viewBox="0 0 72 72">
             <circle cx="36" cy="36" r="32" />
@@ -249,7 +273,7 @@ export default function MatchScreen({
               </strong>
             ) : (
               <>
-                <Radio size={16} className="text-[var(--arena-accent)]" />
+                {carrier ? <Bomb size={17} className="text-orange" /> : <Radio size={16} className="text-[var(--arena-accent)]" />}
                 {objective()}
                 {state.phase === 'playing' && state.game === 'batteries' && activePlayer && (
                   <b className="vote-readout shrink-0 text-ink border-s border-white/15 ps-2.5">
@@ -303,6 +327,7 @@ export default function MatchScreen({
           )}
 
           <GameBoard
+            clip={clip}
             state={state}
             playerId={identity?.id || ''}
             socket={socket}
@@ -372,7 +397,39 @@ export default function MatchScreen({
             </div>
           )}
 
-          {state.phase === 'roundResults' && (
+          {!clip && !lastBlast && (state.phase === 'playing' || state.phase === 'roundResults') && (
+            <div className={extras.feed} role="log" aria-label={ar ? 'أحداث الجولة' : 'Round events'}>
+              {feed.filter(event => clock - event.at < 2400).map(event => (
+                <EventCaption key={event.at + event.actor.id + event.kind + event.target?.id} event={event} ar={ar} />
+              ))}
+            </div>
+          )}
+          {clip?.attacker && (
+            <div className={s.replay} data-push-replay role="status">
+              <span>{ar ? 'إعادة بطيئة' : 'SLOW MOTION'}</span>
+              <bdi>{clip.attacker.name}</bdi>
+              {ar ? 'طرد' : 'knocked out'}
+              <bdi>{clip.victim.name}</bdi>
+            </div>
+          )}
+          {clip?.game === 'bomb' && !lastBlast && (
+            <div className={s.replay} data-bomb-replay role="status">
+              <Bomb size={16} className="text-orange" />
+              <span>{ar ? 'إعادة بطيئة' : 'SLOW MOTION'} · <bdi dir="ltr">½×</bdi></span>
+              <bdi>{clip.victim.name}</bdi>
+            </div>
+          )}
+          {lastBlast && (
+            <div className={s.replay} role="status" data-blast>
+              {lastPass ? <EventCaption event={lastPass} ar={ar} /> : (
+                <>
+                  <Bomb size={16} className="text-orange" />
+                  <bdi>{lastBlast.name}</bdi>{ar ? 'خرج من الجولة' : 'is out'}
+                </>
+              )}
+            </div>
+          )}
+          {state.phase === 'roundResults' && !clip && !lastBlast && (
             <div className="round-overlay absolute inset-x-0 top-[42px] sm:top-[47px] bottom-[38px] sm:bottom-[45px] z-[4] flex flex-col items-center justify-center bg-[#101b14ee] backdrop-blur-sm p-4" data-count={state.history.at(-1)?.standings.length}>
               <Image src="/characters/trophy.webp" width={82} height={82} unoptimized alt="" />
               <h2 className="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">{t.roundResults}</h2>
@@ -387,6 +444,16 @@ export default function MatchScreen({
                     {actor && <Portrait skin={actor.skin} size={34} />}
                     <bdi>{p.name}</bdi>
                     {player?.id === p.id && <small className="text-lime">{t.you}</small>}
+                    {p.knockouts != null && (
+                      <span className={s.knockouts} data-ko={p.knockouts}>
+                        {ar ? 'طرد' : 'KO'} {p.knockouts}
+                      </span>
+                    )}
+                    {p.passes != null && (
+                      <span className={s.knockouts} data-passes={p.passes}>
+                        {ar ? 'تمرير' : 'Passes'} {p.passes}
+                      </span>
+                    )}
                     <strong dir="ltr" className="ms-auto font-mono text-lime">
                       +{p.points}
                     </strong>
@@ -480,6 +547,11 @@ export default function MatchScreen({
                   <span className="block text-[8px] text-muted mt-1">
                     {!p.connected
                       ? t.disconnected
+                      : state.game === 'bomb' && state.phase === 'playing'
+                        ? carrier?.id === p.id ? (ar ? 'معاه القنبلة' : 'Carrying') :
+                          p.alive ? (ar ? 'آمن' : 'Safe') : (ar ? 'خرج' : 'Out')
+                      : state.game === 'push' && state.phase === 'playing'
+                        ? `${p.alive ? '●' : '—'} ${ar ? 'طرد' : 'KO'} ${p.roundValue}`
                       : state.game === 'batteries'
                         ? `${t.carrying} ${p.carried.length}/3 · ${p.roundValue}`
                         : state.game === 'doors'

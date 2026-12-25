@@ -27,7 +27,7 @@ test('a 2–1 vote gives the minority one extra touch dash during cooldown', asy
     await expect(page).toHaveURL(/\/room\/[A-Z2-9]{6}/);
     // Start on batteries to avoid tile elimination during the input assertions.
     await click('احذف الجولة 1');
-    await expect(page.locator('.playlist-count')).toHaveText('3/5');
+    await expect(page.locator('.playlist-count')).toHaveText('3/6');
     const code = page.url().slice(-6);
     for (const name of ['Sam', 'Alex']) {
       const session = await fetch(api + '/api/session', { method: 'POST' });

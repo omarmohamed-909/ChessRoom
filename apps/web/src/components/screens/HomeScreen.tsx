@@ -131,8 +131,8 @@ export default function HomeScreen({
           </h1>
           <p>
             {ar
-              ? 'من ٢ لـ ٦ لاعبين، و٤ ألعاب في ماتش واحد'
-              : '2–6 friends. Four games. One wild match.'}
+              ? 'من ٢ لـ ٦ لاعبين، واختاروا من ٦ ألعاب'
+              : '2–6 friends. Six games to choose from.'}
           </p>
           <div className={s.actions}>
             <button className={s.quick} disabled={busy} onClick={onQuickMatch}>
@@ -160,8 +160,8 @@ export default function HomeScreen({
       </section>
       <section className={s.games} aria-labelledby="game-heading">
         <h2 id="game-heading">
-          <span>{ar ? '٤' : '4'}</span>
-          {ar ? ' ألعاب في ماتش واحد' : ' games in one match'}
+          <span>{ar ? '٦' : '6'}</span>
+          {ar ? ' ألعاب للتجربة' : ' games to try'}
         </h2>
         <div className={s.covers}>
           {GAMES.map((game) => (

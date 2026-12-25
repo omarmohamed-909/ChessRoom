@@ -178,8 +178,8 @@ test('each game card starts its own practice and the logo offers a safe way home
   await page.goto('/');
   const logo = page.getByRole('link', { name: 'CHAOS ROOM', exact: true });
   const cards = page.getByRole('button', { name: /^جرّب لوحدك —/ });
-  await expect(cards).toHaveCount(4);
-  for (const [i, game] of ['tiles', 'batteries', 'doors', 'zone'].entries()) {
+  await expect(cards).toHaveCount(6);
+  for (const [i, game] of ['tiles', 'batteries', 'doors', 'zone', 'push', 'bomb'].entries()) {
     await cards.nth(i).click();
     await expect(page.locator('main.match-page')).toHaveAttribute('data-arena', game);
     await expect(page.locator('.match-top .section-kicker')).toContainText('01 / 01');
@@ -194,7 +194,7 @@ test('each game card starts its own practice and the logo offers a safe way home
     await logo.click();
     await page.getByRole('button', { name: 'اخرج للرئيسية' }).click();
     await expect(page).toHaveURL('/');
-    await expect(cards).toHaveCount(4);
+    await expect(cards).toHaveCount(6);
   }
   await page.getByRole('button', { name: 'إزاي تلعب؟', exact: true }).click();
   const guide = page.getByRole('dialog');
@@ -769,7 +769,7 @@ test('branding assets, room preview metadata, privacy and terms pages', async ({
   await expect(page.getByRole('combobox', { name: 'Bot difficulty SproutBot' })).toHaveValue('medium');
   await expect(botLevel).toHaveValue('hard');
   await page.getByRole('button', { name: 'Marathon (5)' }).click();
-  await expect(page.locator('.playlist-count')).toHaveText('5/5');
+  await expect(page.locator('.playlist-count')).toHaveText('5/6');
   await page.getByRole('button', { name: /Switch round game 1/ }).click();
   await page.getByRole('button', { name: 'I’m ready', exact: true }).click();
   await page.getByRole('button', { name: 'Start the chaos' }).click();

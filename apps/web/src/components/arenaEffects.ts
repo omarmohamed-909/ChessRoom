@@ -97,6 +97,8 @@ export function particles(scene: T.Scene) {
     draw(state: Snapshot, now: number, me: string, reduced: boolean) {
       if (
         reduced ||
+        (state.game === 'push' && now < previousTime) ||
+        (state.game === 'bomb' && now < previousTime - 60) ||
         last?.matchId !== state.matchId ||
         last?.round !== state.round ||
         last?.phase !== state.phase
@@ -118,6 +120,24 @@ export function particles(scene: T.Scene) {
           for (const p of state.players) {
             const prior = last.players.find((old) => old.id === p.id);
             if (!prior) continue;
+            if (state.game === 'push' && p.push?.hitAt && p.push.hitAt !== prior.push?.hitAt) {
+              const attacker = state.players.find(q => q.color === p.push?.by);
+              // One two-stage Effekseer burst at the contact point, in the existing batch.
+              const struck = state.players.some(q => q.push?.by === p.color && q.push.hitAt === p.push?.hitAt);
+              if (!struck || (attacker && attacker.color < p.color)) {
+                const x = attacker ? (p.x + attacker.x) / 2 : p.x;
+                const z = attacker ? (p.y + attacker.y) / 2 : p.y;
+                position.set(x - 6, 0.48, z - 4);
+                pulses.emit(position.x, position.z, p.push.hitAt, 0xfff1bb, 2.1, 220);
+                pulses.emit(position.x, position.z, p.push.hitAt + 38, colors[p.color], 3.75, 460);
+                emit(position, now, gold, 14, 345);
+                emit(position, now, colors[p.color], 7, 435);
+              }
+              if (p.id === me) shake = now + 95;
+            }
+            if (state.game === 'push' && prior.alive && !p.alive && p.push) {
+              pulses.emit(p.x - 6, p.y - 4, now, 0xff723b, 2.4, 355);
+            }
             if (
               state.game === 'doors' &&
               (p.feedback?.kind === 'correctDoor' || p.feedback?.kind === 'wrongDoor') &&
@@ -184,6 +204,23 @@ export function particles(scene: T.Scene) {
             Math.hypot(tile.x + 0.5 - p.x, tile.y + 0.5 - p.y) < 2.25
           )
             shake = Math.max(shake, tile.fallsAt + 130);
+        }
+      }
+      if (!reduced && state.game === 'bomb' && state.bomb && state !== last) {
+        const bomb = state.bomb;
+        if (bomb.blastAt && bomb.blastAt !== last?.bomb?.blastAt && now - bomb.blastAt < 500) {
+          const out = state.players.find(q => q.color === bomb.blastColor);
+          if (out) {
+            position.set(out.x - 6, 0.5, out.y - 4);
+            pulses.emit(position.x, position.z, now, 0xff5836, 4.8, 550);
+            pulses.emit(position.x, position.z, now, gold, 2.8, 305);
+            emit(position, now, gold, 24, 440);
+            emit(position, now, colors[out.color], 12, 525);
+            if (out.id === me && state.endsAt > now) shake = now + 140;
+          }
+        } else if (bomb.holder !== last?.bomb?.holder && now >= previousTime) {
+          const receiver = state.players.find(q => q.color === bomb.holder);
+          if (receiver) pulses.emit(receiver.x - 6, receiver.y - 4, now, 0xff9954, 2.8, 320);
         }
       }
       last = state;

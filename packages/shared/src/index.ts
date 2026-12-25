@@ -18,7 +18,7 @@ export const CONFIG = {
   tickRate: 30,
   snapshotRate: 15,
   maxPlayers: 6,
-  maxRounds: 5,
+  maxRounds: 6,
   tileGraceMs: 3500,
   footprintFuseMs: 1650,
   tileWarningMs: 1650,
@@ -42,13 +42,51 @@ export const SKINS = [...FREE_SKINS, 'champion', 'eclipse'] as const;
 export type Skin = (typeof SKINS)[number];
 export type RewardSkin = keyof typeof REWARDS;
 export type LeaderboardEntry = { name: string; skin: Skin; wins: number; points: number; matches: number; you: boolean };
-export const GAMES = ['tiles', 'batteries', 'doors', 'zone'] as const;
+export const DEFAULT_GAMES = ['tiles', 'batteries', 'doors', 'zone'] as const;
+export const GAMES = [...DEFAULT_GAMES, 'push', 'bomb'] as const;
 export type GameKind = (typeof GAMES)[number];
 export const BOT_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
 export type BotDifficulty = (typeof BOT_DIFFICULTIES)[number];
 export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'easy';
 export const ZONE_DURATION = 30000;
 export const ZONE_GRACE = 300;
+export const PUSH_DURATION = 30000;
+export const PUSH_BODY_RADIUS = 0.43;
+export const BOMB_FUSES = [8000, 5000] as const;
+export const BOMB_LOCK_MS = 550;
+export function confineBomb(p: Point, velocity: Point) {
+  if (p.x < PUSH_BODY_RADIUS || p.x > CONFIG.cols - PUSH_BODY_RADIUS) {
+    p.x = Math.min(CONFIG.cols - PUSH_BODY_RADIUS, Math.max(PUSH_BODY_RADIUS, p.x));
+    velocity.x = 0;
+  }
+  if (p.y < PUSH_BODY_RADIUS || p.y > CONFIG.rows - PUSH_BODY_RADIUS) {
+    p.y = Math.min(CONFIG.rows - PUSH_BODY_RADIUS, Math.max(PUSH_BODY_RADIUS, p.y));
+    velocity.y = 0;
+  }
+}
+export function roundDuration(game: GameKind) {
+  if (game === 'bomb') return BOMB_FUSES[0] * (CONFIG.maxPlayers - 1);
+  return game === 'push' ? PUSH_DURATION : game === 'zone' ? ZONE_DURATION : CONFIG.roundMs;
+}
+
+// The outside edge is the elimination line for the player's center.
+export function pushRadius(elapsed: number) {
+  const t = Math.max(0, Math.min(1, elapsed / PUSH_DURATION));
+  return 3.75 - 3.4 * t * t;
+}
+
+// Shared steering only. Contacts, transferred momentum and eliminations belong to the server.
+export function pushDrive(velocity: Point, dir: Point, dt: number, ice: boolean, dash: boolean, carrying = false) {
+  const n = normalize(dir.x, dir.y);
+  if (dash) {
+    const speed = (CONFIG.dashDistance * 1000) / CONFIG.dashMs;
+    return { x: n.x * speed, y: n.y * speed };
+  }
+  const speed = CONFIG.speed * (carrying ? 1.2 : 1);
+  const dx = n.x * speed - velocity.x, dy = n.y * speed - velocity.y;
+  const amount = Math.min(1, (ice ? 8 : 16) * dt / (Math.hypot(dx, dy) || 1));
+  return { x: velocity.x + dx * amount, y: velocity.y + dy * amount };
+}
 
 export function safeZone(elapsed: number, rule: 0 | 1) {
   const progress = Math.min(1, Math.max(0, elapsed) / ZONE_DURATION);
@@ -86,6 +124,7 @@ export type Player = Point & {
   dashUntil: number;
   crossedGap: boolean;
   dashSteppedAt?: number;
+  push?: Point & { hitAt: number; by?: number };
   dashReadyAt: number;
   dashX: number;
   dashY: number;
@@ -170,7 +209,7 @@ export type RoundRecord = {
   game: GameKind;
   rule: 0 | 1;
   vote: VoteResult;
-  standings: { id: string; name: string; rank: number; points: number; value: number }[];
+  standings: { id: string; name: string; rank: number; points: number; value: number; knockouts?: number; passes?: number }[];
 };
 export type Room = {
   code: string;
@@ -189,6 +228,7 @@ export type Room = {
   smokeTest?: boolean;
   lobbyChat?: LobbyChatEntry[];
   practiceGapX?: number;
+  bomb?: { holder: number; passedAt: number; blastAt?: number; blastColor?: number };
   playlist: GameKind[];
   game: GameKind;
   players: Player[];
@@ -254,7 +294,7 @@ export const commandSchema = z.discriminatedUnion('type', [
     type: z.literal('dash'),
     id: z.string().uuid(),
     matchId: z.string().uuid(),
-    round: z.number().int().min(0).max(4),
+    round: z.number().int().min(0).max(CONFIG.maxRounds - 1),
     phase: z.enum(['vote', 'playing']),
   }),
   z.object({ type: z.literal('rematch'), id: z.string().uuid() }),
@@ -286,7 +326,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('playlist'),
     id: z.string().uuid(),
-    playlist: z.array(z.enum(GAMES)).min(1).max(5),
+    playlist: z.array(z.enum(GAMES)).min(1).max(CONFIG.maxRounds),
   }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
@@ -295,7 +335,7 @@ export const inputSchema = z.object({
   y: z.number().finite().min(-1).max(1),
   seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   matchId: z.string().nullable(),
-  round: z.number().int().min(0).max(4),
+  round: z.number().int().min(0).max(CONFIG.maxRounds - 1),
 });
 export type ServerEvents = {
   testInstance: (tag: string) => void;
@@ -420,10 +460,12 @@ export function snapshot(room: Room, now: number, viewerId = room.hostId): Snaps
   return {
     ...state,
     protocol: PROTOCOL,
+    ...(state.bomb && { bomb: { ...state.bomb } }),
     serverTime: now,
     players: players.map(
       ({ input, inputAt, disconnectedAt, joinedAt, crossedGap, dashSteppedAt, ...p }) => {
         const publicPlayer: PublicPlayer = p;
+        if (p.push) publicPlayer.push = { ...p.push };
         if (!publicPlayer.connected && disconnectedAt !== null) {
           const elapsed = now - disconnectedAt;
           const remaining = CONFIG.reconnectMs - elapsed;

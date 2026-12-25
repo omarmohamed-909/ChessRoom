@@ -14,6 +14,8 @@ import {
 } from '@chaos/shared';
 import { batchScenery, buildReactor } from '../app/playground/skyfall';
 import { decorateFloor } from './arenaFinish';
+import { pushArena } from './pushArena';
+import { bombArena } from './bombArena';
 
 type Live = { state: Snapshot; serverNow: number; playerId: string; reduced: boolean };
 type Update = (frame: Live) => void;
@@ -300,12 +302,14 @@ export function ballot(scene: T.Scene) {
 }
 export function buildWorld(kind: GameKind, source: T.Group) {
   const world = new T.Group();
-  decorateFloor(kind, source);
+  if (kind !== 'push' && kind !== 'bomb') decorateFloor(kind, source);
   const [sunColor, rimColor, sky] = {
     tiles: [0xffe2ba, 0x80edff, 0xfffaff],
     batteries: [0xffdfad, 0x46ffe1, 0xa3fff1],
     doors: [0xffda93, 0x939aff, 0xffdeb5],
     zone: [0xc8e7ff, 0xff84cf, 0xb8beff],
+    push: [0xffe4bb, 0x9ddcff, 0xc7b9ff],
+    bomb: [0xffdec6, 0xff637d, 0xb8ceff],
   }[kind];
   const sun = new T.DirectionalLight(sunColor, 2.25),
     rim = new T.DirectionalLight(rimColor, 2);
@@ -316,7 +320,15 @@ export function buildWorld(kind: GameKind, source: T.Group) {
   const gameplay = new T.Group();
   gameplay.name = 'Gameplay';
   world.add(gameplay);
-  if (kind === 'tiles') {
+  if (kind === 'bomb') {
+    update = bombArena(world);
+  } else if (kind === 'push') {
+    const draw = pushArena(world);
+    update = ({ state, serverNow }) => {
+      if (state.phase !== 'roundResults')
+        draw(gameplay.visible, serverNow - state.phaseStartedAt, state.vote?.selected === 1);
+    };
+  } else if (kind === 'tiles') {
     const reactor = buildReactor(world, source);
     const intact = Array.from({ length: CONFIG.cols * CONFIG.rows }, (_, i) => ({
       x: i % CONFIG.cols,
@@ -337,7 +349,7 @@ export function buildWorld(kind: GameKind, source: T.Group) {
     world,
     update(frame: Live) {
       gameplay.visible = frame.state.phase === 'playing' || frame.state.phase === 'roundResults';
-      if (kind === 'tiles' || gameplay.visible) update(frame);
+      if (kind === 'push' || kind === 'bomb' || kind === 'tiles' || gameplay.visible) update(frame);
     },
   };
 }

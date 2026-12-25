@@ -6,6 +6,7 @@ import { type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   COLORS,
   CONFIG,
+  pushRadius,
   type Point,
   type Snapshot,
   type GameKind,
@@ -13,6 +14,8 @@ import {
 } from '@chaos/shared';
 import { ballot, buildWorld } from './arenaWorlds';
 import { expression, particles } from './arenaEffects';
+import { FALL_MS, pushFall } from './pushPlayback';
+import { blastFlight } from './bombEffects';
 
 type Frame = {
   state: Snapshot;
@@ -22,6 +25,8 @@ type Frame = {
   serverNow: number;
   delta: number;
   reduced: boolean;
+  replay?: boolean;
+  motionEnabled?: boolean;
   graphics: Graphics;
   labels: Map<string, HTMLSpanElement>;
 };
@@ -152,7 +157,10 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
     for (const [slot, seat] of seats.entries()) {
       const p = state.players.find((candidate) => candidate.playing && candidate.color === slot);
       const age = p?.eliminatedAt == null ? Infinity : Math.max(0, serverNow - p.eliminatedAt);
-      if (!p || (!p.alive && (reduced || state.game === 'zone' || age >= 400))) {
+      const tumble = !p || p.alive || !frame.motionEnabled ? null :
+        state.game === 'push' && p.push && age < FALL_MS ? pushFall(p, age) :
+        blastFlight(p, state.bomb, serverNow);
+      if (!p || (!p.alive && !tumble && (reduced || state.game === 'zone' || state.game === 'bomb' || age >= 400))) {
         seat.hide();
         seat.id = '';
         continue;
@@ -160,13 +168,13 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
       const { model, parts, mixer, ring, shadow } = seat;
       const local = p.id === playerId;
       const dash = p.alive && (local ? dashing : serverNow < p.dashUntil);
-      const target = local && p.alive ? predicted : p;
+      const target = tumble ?? (local && p.alive ? predicted : p);
       const offset = state.game === 'doors' ? startOffset(p, state.players) : 0;
       const x = target.x - CONFIG.cols / 2 + offset,
         z = target.y - CONFIG.rows / 2;
       const distance = Math.hypot(x - model.position.x, z - model.position.z);
       const snap = key !== phase || seat.id !== p.id || distance > 2;
-      const factor = local || snap || !p.alive ? 1 : 1 - Math.exp(-delta / 65);
+      const factor = local || snap || !p.alive || frame.replay ? 1 : 1 - Math.exp(-delta / 65);
       seat.id = p.id;
       model.position.x += (x - model.position.x) * factor;
       model.position.z += (z - model.position.z) * factor;
@@ -175,11 +183,11 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
       else if (snap || seat.moving) mixer.setTime(0);
       seat.moving = moving;
       const fall = p.alive ? 0 : Math.max(0, age - 120) / 280;
-      model.position.y = !p.alive ? 0.16 - 8 * fall * fall : dash && !reduced ? 0.23 : 0;
+      model.position.y = tumble ? tumble.height : !p.alive ? 0.16 - 8 * fall * fall : dash && !reduced ? 0.23 : 0;
       model.rotation.set(
-        dash && !reduced ? 0.36 : -0.12,
-        !p.alive ? 0 : Math.atan2(p.faceX, p.faceY),
-        fall * 1.8,
+        tumble ? tumble.spin * 0.54 : dash && !reduced ? 0.36 : -0.12,
+        !p.alive && !tumble ? 0 : Math.atan2(p.faceX, p.faceY),
+        tumble ? tumble.spin : fall * 1.8,
         'YXZ',
       );
       model.updateMatrixWorld(true);
@@ -209,7 +217,10 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
         });
       }
       ring.visible = p.alive;
-      const exposed = state.phase === 'playing' && state.game === 'zone' && p.outsideZoneSince !== undefined;
+      const exposed = state.phase === 'playing' && (
+        (state.game === 'zone' && p.outsideZoneSince !== undefined) ||
+        (state.game === 'push' && Math.hypot(x,z) > pushRadius(serverNow-state.phaseStartedAt)-0.6)
+      );
       ring.material.color.set(exposed ? '#ff354b' : COLORS[slot]);
       shadow.visible = p.alive;
       shadow.position.set(model.position.x, 0.026, model.position.z);
@@ -417,7 +428,7 @@ export async function onlineArena(
         (adaptive && budget.sample(samePhase ? elapsed : 0));
       const changed = nextLite !== lite;
       lite = nextLite;
-      frame = { ...frame, delta: elapsed, reduced: frame.reduced || lite };
+      frame = { ...frame, delta: elapsed, motionEnabled: !frame.reduced, reduced: frame.reduced || lite };
       elapsed = 0;
       if (lite && (changed || current !== kind)) {
         for (const [id, other] of worlds) {

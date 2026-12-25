@@ -15,20 +15,17 @@ import {
   Smartphone,
   Sparkles,
   Trophy,
+  Users,
   Volume2,
   Zap,
 } from 'lucide-react';
-import tiles from '../../../../../art/previews/card-tiles.webp';
-import batteries from '../../../../../art/previews/card-batteries.webp';
-import doors from '../../../../../art/previews/card-doors.webp';
-import zone from '../../../../../art/previews/card-zone.webp';
+import { arenaCovers as covers } from './arenaCovers';
 import { gameText } from '../../lib/i18n';
 import type { ModalProps } from './ModalDialog';
 import { Portrait } from './PlayerPanel';
 import { defaultSettings, num } from './types';
 import s from './GuidePanels.module.css';
 
-const covers = { tiles, batteries, doors, zone };
 type GuideProps = Pick<
   ModalProps,
   'lang' | 't' | 'feedback' | 'setFeedback' | 'sent' | 'busy' | 'onReport'
@@ -170,6 +167,11 @@ export function Preferences({
       ar ? 'أصوات الأزرار والعد التنازلي والاندفاع.' : 'Button clicks, countdowns and dashes.',
     ],
     [
+      'crowd',
+      Users,
+      ar ? 'تشجيع وضحك الجمهور مع المؤثرات الصوتية.' : 'Cheers and laughter when sound effects are on.',
+    ],
+    [
       'music',
       Music,
       ar ? 'موسيقى الخلفية في القوائم والجولات.' : 'Background music in menus and rounds.',
@@ -178,6 +180,11 @@ export function Preferences({
       'motion',
       Sparkles,
       ar ? 'قلّل حركة الخلفية واهتزاز الكاميرا.' : 'Limit background motion and camera shake.',
+    ],
+    [
+      'haptics',
+      Smartphone,
+      ar ? 'اهتزاز خفيف عند التصادم أو تمرير القنبلة على الأجهزة الداعمة.' : 'Feel impacts and bomb passes on supported devices.',
     ],
     [
       'mute',

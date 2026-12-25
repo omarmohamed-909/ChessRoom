@@ -1,7 +1,10 @@
 import Showcase from '../Showcase';
 import { podiumOrder } from '../podium';
-import type { CSSProperties } from 'react';
-import { Check, Crown, Download, LoaderCircle, LogOut, RotateCcw, Trophy } from 'lucide-react';
+import { useState, type CSSProperties } from 'react';
+import dynamic from 'next/dynamic';
+import { matchMVPs, type Highlight } from '../../lib/matchHighlights';
+import extras from './Highlights.module.css';
+import { Check, Crown, Download, LoaderCircle, LogOut, Play, RotateCcw, Trophy } from 'lucide-react';
 import { COLORS } from '@chaos/shared';
 import { errorText } from '../../lib/i18n';
 import { downloadResultCard } from '../../lib/resultCard';
@@ -11,6 +14,9 @@ import Image from 'next/image';
 import { arenaCovers as covers } from './arenaCovers';
 import s from './Match.module.css';
 import { num, type RoomProps } from './types';
+
+const HighlightDialog = dynamic(() => import('./HighlightDialog'), { ssr: false });
+const celebrations = ['spin', 'bow', 'hop'] as const;
 
 export default function ResultsScreen({
   lang,
@@ -24,7 +30,9 @@ export default function ResultsScreen({
   invite,
   copied,
   onOpenStats,
-}: RoomProps & { onOpenStats?: () => void }) {
+  clip,
+}: RoomProps & { onOpenStats?: () => void; clip: Highlight | null }) {
+  const [replaying, setReplaying] = useState(false);
   const ar = lang === 'ar';
   const playing = [...podiumPlayers(state)].sort((a, b) => b.score - a.score);
   const connected = state.players.filter((p) => p.connected);
@@ -32,7 +40,13 @@ export default function ResultsScreen({
   const requests = connected.filter((p) => !p.bot && p.id !== state.hostId && p.rematchRequested);
   const requested = requests.some((p) => p.id === identity?.id);
   const topScore = Math.max(0, ...playing.map((p) => p.score));
-  const lineup = podiumOrder(playing);
+  const mvps = matchMVPs(state);
+  const seed = state.matchId?.charCodeAt(0) || 0;
+  const lineup = podiumOrder(playing).map((p, i) => ({
+    ...p,
+    celebration: celebrations[(seed + i) % celebrations.length],
+  }));
+  const pushRounds = state.history.filter((r) => r.game === 'push');
   const tied = playing.filter((p) => p.score === topScore).length > 1;
   const finished = state.phase === 'finished';
   return (
@@ -98,6 +112,12 @@ export default function ResultsScreen({
                     </strong>
                     {p.id === identity?.id && <small>{t.you}</small>}
                     {p.bot && <em>{t.botTag}</em>}
+                    {pushRounds.length > 0 && (
+                      <small className={s.knockouts} data-match-ko>
+                        {ar ? 'طرد' : 'KO'} {num(pushRounds.reduce((total, r) =>
+                          total + (r.standings.find((q) => q.id === p.id)?.knockouts ?? 0), 0), lang)}
+                      </small>
+                    )}
                     <span>
                       {num(p.score, lang)} <small>{t.points}</small>
                     </span>
@@ -106,9 +126,35 @@ export default function ResultsScreen({
             </section>
           </div>
           <div className={s.moment}>
-            <strong>{ar ? 'لقطة الماتش' : 'Match highlight'}</strong>
-            <p className="match-moment">{matchMoment(state, lang)}</p>
+            <div className={extras.awards}>
+              {mvps.map(p => (
+                <div
+                  className={extras.mvp}
+                  data-mvp
+                  data-celebration={lineup.find(a => a.id === p.id)?.celebration}
+                  key={p.id}
+                >
+                  <Crown size={16} aria-hidden />
+                  <strong>{ar ? 'نجم الماتش' : 'MVP'}</strong>
+                  <bdi style={{ color: COLORS[p.color] }}>{p.name}</bdi>
+                  <span>{num(p.score, lang)} {t.points}</span>
+                  <span>{ar ? 'جولات كسبها' : 'Round wins'} {num(p.wins, lang)}</span>
+                  {!!p.knockouts && <span>{ar ? 'طرد' : 'KOs'} {num(p.knockouts, lang)}</span>}
+                  {!!p.passes && <span>{ar ? 'تمريرات' : 'Passes'} {num(p.passes, lang)}</span>}
+                </div>
+              ))}
+              <p className="match-moment">{matchMoment(state, lang)}</p>
+            </div>
+            {clip && (
+              <button className={extras.watch} data-watch-clip onClick={() => setReplaying(true)}>
+                <Play size={16} fill="currentColor" />
+                {ar ? 'شوف لقطة الماتش' : 'Watch highlight'}
+              </button>
+            )}
           </div>
+          {replaying && clip && (
+            <HighlightDialog ar={ar} clip={clip} title={games[clip.frames[0].game].title} onClose={() => setReplaying(false)} />
+          )}
           {(!isHost || alone || requests.length > 0) && (
             <p className={s.rematchHint} role="status">
               <RotateCcw size={16} aria-hidden="true" />
@@ -225,6 +271,9 @@ export default function ResultsScreen({
                       {entry && (
                         <span>
                           {t.you} <bdi dir="ltr">+{num(entry.points, lang)}</bdi> {t.points}
+                          {entry.knockouts != null && (
+                            <> · {ar ? 'طرد' : 'KO'} {num(entry.knockouts, lang)}</>
+                          )}
                         </span>
                       )}
                     </div>

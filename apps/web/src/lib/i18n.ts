@@ -68,8 +68,10 @@ const ar = {
   account: 'الحساب',
   help: 'مساعدة',
   sound: 'المؤثرات الصوتية',
+  crowd: 'صوت الجمهور',
   music: 'الموسيقى',
   motion: 'تقليل الحركة',
+  haptics: 'اهتزاز التصادم',
   meter: 'عداد الأداء',
   mute: 'إخفاء الشات والإيموجيز',
   report: 'بلّغ عن مشكلة',
@@ -195,8 +197,10 @@ const en: typeof ar = {
   account: 'Account',
   help: 'Help',
   sound: 'Sound effects',
+  crowd: 'Crowd sounds',
   music: 'Music',
   motion: 'Reduce motion',
+  haptics: 'Impact vibration',
   meter: 'Performance meter',
   mute: 'Hide chat and reactions',
   report: 'Report a problem',
@@ -264,6 +268,20 @@ export const gameText: Record<
   >
 > = {
   ar: {
+    bomb: {
+      title: 'القنبلة الموقوتة',
+      desc: 'المس لاعب تاني ومرّر القنبلة قبل ما الوقت يخلص!',
+      tag: 'مطاردة',
+      rules: ['فتيل عادي · ٨ ثواني', 'فتيل سريع · ٥ ثواني'],
+      goal: 'مرّر القنبلة باللمس قبل الانفجار. آخر لاعب يفضل يكسب!',
+    },
+    push: {
+      title: 'حلبة الدفع',
+      desc: 'اندفع في خصمك وطلّعه برّه الحلبة قبل ما تضيق عليك.',
+      tag: 'مواجهة',
+      rules: ['التصادم أقوى', 'الأرض زلقة والفرامل أبطأ'],
+      goal: 'وجّه الاندفاع نحو خصمك. آخر واحد جوّه الدائرة يكسب!',
+    },
     zone: {
       title: 'المنطقة الآمنة',
       desc: 'المنطقة بتصغر وتتحرّك. الحقها عشان تفضل في الجولة.',
@@ -294,6 +312,20 @@ export const gameText: Record<
     },
   },
   en: {
+    bomb: {
+      title: 'Bomb Rush',
+      desc: 'Tag a rival to pass the bomb before time runs out!',
+      tag: 'CHASE',
+      rules: ['Standard fuse · 8s', 'Short fuse · 5s'],
+      goal: 'Tag a rival to pass the bomb before it blows. Last one standing wins!',
+    },
+    push: {
+      title: 'Push Arena',
+      desc: 'Dash into rivals to knock them off a shrinking platform.',
+      tag: 'KNOCKOUT',
+      rules: ['Stronger impacts', 'Slippery floor, slower braking'],
+      goal: 'Aim your dash at a rival. Last one inside the ring wins!',
+    },
     zone: {
       title: 'Shrinking safe zone',
       desc: 'The safe zone shrinks and moves. Keep up to stay in the round.',

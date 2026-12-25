@@ -1,6 +1,9 @@
 import type { GameKind, Phase } from '@chaos/shared';
 
 export type SfxKind =
+  | 'fuseTick'
+  | 'fuseFast'
+  | 'bombBlast'
   | 'click'
   | 'ready'
   | 'countdown'
@@ -34,6 +37,51 @@ type EngineNodes = {
 let nodes: EngineNodes | null = null;
 const effectsLevel = 1.8;
 const musicLevel = 1.6;
+
+type Crowd = 'cheer' | 'laugh';
+const crowd = new Map<Crowd, AudioBuffer | null>();
+let audience: AudioBufferSourceNode | null = null;
+let nextReaction = 0;
+
+export function prepareCrowd() {
+  const ctx = nodes?.ctx;
+  if (!ctx) return;
+  for (const kind of ['cheer', 'laugh'] as const) {
+    if (crowd.has(kind)) continue;
+    crowd.set(kind, null);
+    void fetch(`/crowd/${kind}.mp3`, { priority: 'low' })
+      .then(r => r.arrayBuffer())
+      .then(data => ctx.decodeAudioData(data))
+      .then(buffer => crowd.set(kind, buffer))
+      .catch(() => crowd.delete(kind));
+  }
+}
+
+export function stopCrowd() {
+  audience?.stop();
+  audience = null;
+  nextReaction = 0;
+}
+
+export function playCrowd(kind: Crowd) {
+  const buffer = crowd.get(kind);
+  if (!nodes || !buffer || document.hidden || nodes.ctx.state !== 'running') return;
+  const { ctx, sfx } = nodes;
+  if (ctx.currentTime < nextReaction) return;
+  nextReaction = ctx.currentTime + 2.8;
+  const source = ctx.createBufferSource();
+  const level = ctx.createGain();
+  level.gain.value = kind === 'cheer' ? 0.32 : 0.24;
+  source.buffer = buffer;
+  source.connect(level).connect(sfx);
+  source.onended = () => {
+    if (audience === source) audience = null;
+    source.disconnect();
+    level.disconnect();
+  };
+  audience = source;
+  source.start();
+}
 
 export function setAudioMix(sound: boolean, music: boolean) {
   if (!nodes) return;
@@ -191,6 +239,18 @@ export function playSfx(kind: SfxKind) {
   const out = e.sfx;
 
   switch (kind) {
+    case 'fuseTick':
+    case 'fuseFast': {
+      const fast = kind === 'fuseFast';
+      voice(e, out, { type: 'sine', freq: fast ? 1830 : 1420, endFreq: 680,
+        start: t, attack: 0.001, duration: 0.034, gain: fast ? 0.082 : 0.055 });
+      noiseBurst(e, out, { start: t, duration: 0.021, freq: 2850, gain: 0.05 });
+      break;
+    }
+    case 'bombBlast':
+      voice(e, out, { type: 'sine', freq: 168, endFreq: 43, start: t, duration: 0.38, gain: 0.24 });
+      noiseBurst(e, out, { start: t, duration: 0.54, filterType: 'lowpass', freq: 3200, endFreq: 125, gain: 0.23 });
+      break;
     case 'click':
       voice(e, out, { type: 'triangle', freq: 420, endFreq: 640, start: t, duration: 0.055, gain: 0.05 });
       break;
@@ -369,7 +429,7 @@ export function playSfx(kind: SfxKind) {
   }
 }
 
-const MOTIFS: Record<GameKind, number[]> = {
+const MOTIFS: Record<Exclude<GameKind, 'push' | 'bomb'>, number[]> = {
   zone: [146.83, 220, 293.66, 261.63, 146.83, 233.08, 293.66, 220],
   tiles: [220, 261.63, 329.63, 392, 329.63, 293.66, 261.63, 196],
   batteries: [164.81, 196, 246.94, 293.66, 329.63, 293.66, 246.94, 196],
@@ -481,7 +541,7 @@ export function startArcadeMusic(mode: { phase: Phase | 'home'; game: GameKind }
         freq: 6500,
       });
     }
-    const motif = MOTIFS[mode.game] ?? MOTIFS.tiles;
+    const motif = MOTIFS[mode.game === 'push' || mode.game === 'bomb' ? 'batteries' : mode.game] ?? MOTIFS.tiles;
     const lead = motif[step % motif.length];
     if (step % 2 === 0) {
       voice(e, out, {

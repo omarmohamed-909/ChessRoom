@@ -14,6 +14,7 @@ export type Actor = {
   color: number;
   ready?: boolean;
   rank?: number;
+  celebration?: 'spin' | 'bow' | 'hop';
   connected?: boolean;
 };
 export type StageInput = { actors: Actor[]; yaw: number; pointer: number; paused: boolean };
@@ -84,7 +85,9 @@ function dancer(source: T.Group, looks: T.Group) {
       const jump = reduced
         ? 0
         : cheer
-          ? 0.24 * Math.max(0, Math.sin(t * 4)) ** 2
+          ? actor.celebration === 'hop'
+            ? 0.31 * Math.max(0, Math.sin(t * 6.6 + slot)) ** 2
+            : 0.18 * Math.max(0, Math.sin(t * 4)) ** 2
           : 0.31 * Math.max(0, Math.sin(Math.min(1, (t - readyAt) / 0.53) * Math.PI));
       const creature = rig.pose(actor.skin, COLORS[actor.color], t + slot, cheer, reduced, jump, kind === 'podium' ? 'happy' : 'idle');
       robot.visible = !creature;
@@ -348,6 +351,13 @@ export async function mountStudio(
         yaw = -x * 0.05 + 0.082 * pulse;
       }
       model.position.set(x, y, z);
+      const winner = kind === 'podium' && actor.rank === 1;
+      const poseTime = Math.min(1, Math.max(0, (t - 0.75 - i * 0.05) / 1.1));
+      const flourish = reduced || !winner ? 0 : Math.sin(Math.PI * poseTime) ** 2;
+      if (winner && !reduced && actor.celebration === 'spin')
+        yaw += Math.PI * 2 * poseTime ** 2 * (3 - 2 * poseTime);
+      model.rotation.x = actor.celebration === 'bow' ? 0.54 * flourish : 0;
+      model.rotation.z = actor.celebration === 'hop' ? flourish * pulse * 0.23 : 0;
       model.scale.setScalar(scale * Math.max(0.001, pop));
       model.rotation.y = yaw - (1 - pop) * 1.6;
     });

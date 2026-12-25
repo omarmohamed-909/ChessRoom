@@ -30,8 +30,9 @@ import {
   COLORS,
   CONFIG,
   DEFAULT_BOT_DIFFICULTY,
+  DEFAULT_GAMES,
   GAMES,
-  ZONE_DURATION,
+  roundDuration,
   type BotDifficulty,
   type GameKind,
 } from '@chaos/shared';
@@ -352,7 +353,7 @@ export default function LobbyScreen({
 
                   onClick={() => setPlaylist([...GAMES])}
                 >
-                  {lang === 'ar' ? 'كل الألعاب (٤)' : 'All games (4)'}
+                  {lang === 'ar' ? 'كل الألعاب (٦)' : 'All games (6)'}
                 </button>
                 <button
                   type="button"
@@ -364,7 +365,7 @@ export default function LobbyScreen({
                 <button
                   type="button"
 
-                  onClick={() => setPlaylist([...GAMES, 'tiles'])}
+                  onClick={() => setPlaylist([...DEFAULT_GAMES, 'tiles'])}
                 >
                   {t.marathon5}
                 </button>
@@ -375,6 +376,12 @@ export default function LobbyScreen({
                 >
                   <Shuffle size={12} />
                   {t.shuffle}
+                </button>
+                <button type="button" onClick={() => setPlaylist(['push'])}>
+                  {games.push.title}
+                </button>
+                <button type="button" onClick={() => setPlaylist(['bomb'])}>
+                  {games.bomb.title}
                 </button>
               </div>
               <small className="block text-[10px] text-muted mb-1.5">{t.tapToSwap}</small>
@@ -398,14 +405,14 @@ export default function LobbyScreen({
                     >
                       <strong className="block text-xs">{games[g].title}</strong>
                       <small className="block text-[9px] text-muted mt-1">
-                        {games[g].tag} · {(g === 'zone' ? ZONE_DURATION : CONFIG.roundMs) / 1000}s
+                        {games[g].tag} · {g === 'bomb' ? (ar ? '٥ أو ٨ ث لكل فتيل' : '5s or 8s per fuse') : roundDuration(g) / 1000 + 's'}
                       </small>
                     </button>
                   ) : (
                     <div className="flex-1 min-w-0">
                       <strong className="block text-xs">{games[g].title}</strong>
                       <small className="block text-[9px] text-muted mt-1">
-                        {games[g].tag} · {(g === 'zone' ? ZONE_DURATION : CONFIG.roundMs) / 1000}s
+                        {games[g].tag} · {g === 'bomb' ? (ar ? '٥ أو ٨ ث لكل فتيل' : '5s or 8s per fuse') : roundDuration(g) / 1000 + 's'}
                       </small>
                     </div>
                   )}

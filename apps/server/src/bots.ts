@@ -8,6 +8,7 @@ import {
   doorSymbols,
   makePlayer,
   normalize,
+  pushRadius,
   seeded,
   safeZone,
   trapPhase,
@@ -133,6 +134,71 @@ export function stepBots(
     }
 
     if (elapsed < level.reactionMs) continue;
+    if (room.game === 'bomb' && room.bomb) {
+      const carrying = room.bomb.holder === bot.color;
+      let target: Player | undefined, distance = Infinity;
+      for (const other of room.players) {
+        if (other === bot || !other.alive || !other.playing || !other.eligible) continue;
+        if (!carrying && other.color !== room.bomb.holder) continue;
+        const d = Math.hypot(other.x - bot.x, other.y - bot.y);
+        if (d < distance) { target = other; distance = d; }
+      }
+      if (!target) continue;
+      const jitter = seeded(room.seed + bot.color * 57 + Math.floor(elapsed / 700))() - 0.5;
+      const angle = Math.atan2(target.y - bot.y, target.x - bot.x) + jitter * level.drift * 0.58;
+      let x = Math.cos(angle), y = Math.sin(angle);
+      if (!carrying) {
+        // Choose an escape lane along the wall instead of running into a corner.
+        let best = -Infinity;
+        for (let i = 0; i < 8; i++) {
+          const a = angle + i * Math.PI / 4;
+          const dx = Math.cos(a), dy = Math.sin(a);
+          const tx = bot.x + dx * 1.75, ty = bot.y + dy * 1.75;
+          const margin = Math.min(tx, 12 - tx, ty, 8 - ty);
+          const score = Math.hypot(tx - target.x, ty - target.y) + Math.min(1, margin) * 2;
+          if (score > best) { x = dx; y = dy; best = score; }
+        }
+      }
+      move(bot, { x, y }, now);
+      if ((now >= bot.dashReadyAt || bot.bonus > 0) &&
+          distance < (carrying ? 2.1 : 0.92 + level.awareness * 0.7)) {
+        bot.faceX = x;
+        bot.faceY = y;
+        tryDash(room, bot, now);
+      }
+      continue;
+    }
+    if (room.game === 'push') {
+      const edge = pushRadius(elapsed);
+      let target: Player | undefined, distance = Infinity;
+      for (const other of room.players) {
+        if (other === bot || !other.playing || !other.eligible || !other.alive) continue;
+        const d = Math.hypot(other.x - bot.x, other.y - bot.y);
+        if (d < distance) {
+          target = other;
+          distance = d;
+        }
+      }
+      const retreat = Math.hypot(bot.x - 6, bot.y - 4) > edge * 0.77;
+      if (!target || retreat) {
+        steerTo(bot, { x: 6, y: 4 }, now);
+        continue;
+      }
+      const rng = seeded(room.seed + bot.color * 31 + Math.floor(elapsed / 900));
+      const angle = Math.atan2(target.y - bot.y, target.x - bot.x) + (rng() - 0.5) * level.drift;
+      const x = Math.cos(angle), y = Math.sin(angle);
+      move(bot, { x, y }, now);
+      if (
+        distance < 1.45 + level.awareness * 0.68 &&
+        Math.hypot(bot.x + x * CONFIG.dashDistance - 6, bot.y + y * CONFIG.dashDistance - 4) < edge &&
+        (now >= bot.dashReadyAt || bot.bonus > 0)
+      ) {
+        bot.faceX = x;
+        bot.faceY = y;
+        tryDash(room, bot, now);
+      }
+      continue;
+    }
     const easy = difficulty === 'easy';
     const offset = easy ? Math.floor(seeded(room.seed)() * EASY_STYLES.length) : 0;
     const style = easy ? EASY_STYLES[(offset + bot.color) % EASY_STYLES.length] : undefined;

@@ -3,6 +3,22 @@
   --pulse: var(--arena-accent);
   color: #fcf9ff;
 }
+.match[data-arena='push'] {
+  --arena-accent: #ffb167;
+  --arena-panel: #382640;
+}
+.match[data-arena='bomb'] {
+  --arena-accent: #ff985c;
+  --arena-panel: #402038;
+}
+.match :global(.player-label[data-bomb-holder]) {
+  background: #842639;
+  border: 1px solid #ffb75e;
+  color: white !important;
+  padding: 1px 5px;
+  border-radius: 6px;
+  z-index: 2;
+}
 .match[data-arena='zone'] {
   --arena-accent: #c6fa6e;
   --arena-panel: #273944;
@@ -154,6 +170,36 @@
   background: radial-gradient(ellipse at top, #503973ee, #110f20f5 86%);
   overflow: auto;
   justify-content: safe center;
+}
+.replay {
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0;
+  top: max(12%, 50px);
+  margin: auto;
+  width: max-content;
+  max-width: 94%;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 5px 12px;
+  color: #f5eaff;
+  font-size: clamp(10px, 1.4vw, 14px);
+  font-weight: 800;
+  white-space: nowrap;
+  background: #140e26eb;
+  border: 1px solid #ffab6c8c;
+  border-radius: 20px;
+  pointer-events: none;
+}
+.replay bdi { overflow: hidden; text-overflow: ellipsis; }
+.replay span, .knockouts {
+  background: #ffae6122;
+  color: #ffbf78;
+  border-radius: 9px;
+  font-size: 0.87em;
+  white-space: nowrap;
+  padding: 2px 7px;
 }
 .roundRow {
   display: flex;
@@ -864,6 +910,9 @@
   display: none;
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+  .match[data-arena='bomb'] .rulePrefix { display: none; }
+  .match[data-arena='bomb'] :global(.match-top) h1 { font-size: 12px; }
+  .match[data-arena='bomb'] :global(.match-top) p { line-height: 1.2; }
   .match .clock {
     position: absolute;
     height: 72px;

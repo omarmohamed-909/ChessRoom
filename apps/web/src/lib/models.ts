@@ -1,4 +1,5 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Group } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { GameKind } from '@chaos/shared';
 
@@ -32,6 +33,7 @@ export function warmArena(kind: GameKind) {
   if (!prepared.has(kind)) {
     // Lobby selections can change repeatedly. Keep only the next parsed scene.
     prepared.clear();
+    if (kind === 'push' || kind === 'bomb') return;
     const pending = loadModel(kind === 'tiles' ? 'skyfall' : kind);
     prepared.set(kind, pending);
     pending.catch(() => {
@@ -40,6 +42,7 @@ export function warmArena(kind: GameKind) {
   }
 }
 export function takeArena(kind: GameKind) {
+  if (kind === 'push' || kind === 'bomb') return Promise.resolve({ scene: new Group() });
   warmArena(kind);
   const asset = prepared.get(kind)!;
   prepared.delete(kind);

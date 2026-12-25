@@ -6,7 +6,12 @@
 
 A browser party game for 2–6 friends. Move to vote on the next rule. Players on the losing side earn one extra dash. Compete across falling tiles, battery collection, symbol doors and a shrinking safe zone.
 
-- **Playing solo?** Pick an arena card to practice one game, or choose **Try solo** (جرّب لوحدك) for all four.
+- **Playing solo?** Pick an arena card to practice one game, or choose **Try solo** (جرّب لوحدك) for the original four.
+- **Bomb Rush (القنبلة الموقوتة)** starts with a random carrier. Tag another player to pass the bomb. The 5- or 8-second fuse keeps running through every pass. Each explosion eliminates the holder, then a new fuse starts among survivors until only one remains. Practice with three bots or play with 2–6 players. The carrier runs 20% faster. Separate after a tag and wait 550 ms before passing again.
+  - Ticks accelerate toward the server's deadline. The final explosion plays back at half speed during the results countdown when enough recent positions are available. Fire, smoke and the airborne character are local visual effects. Lite mode limits the burst to nine sprites. Reduce motion skips the launch, burst and replay. Sound effects can be muted separately.
+- **Push Arena (حلبة الدفع)** has its own practice card with a bot. Hosts can select it in the lobby or choose **All games (6)**. Aim your dash to knock rivals off the shrinking platform. Vote for stronger impacts or slippery movement. The last player inside wins, with a 30-second time limit.
+  - KO totals track opponents you knocked out. They don't change survival points. A decisive hit gets a short slow-motion replay during the results countdown when enough recent positions are available.
+  - **Impact vibration** gives one short tap on supported touch devices. **Reduce motion** skips replays, falls and vibration. Lite mode skips the Effekseer atlas while keeping the basic fall.
 - **Playing with friends?** Choose **Create a room** (افتح أوضة), share the invite link and have everyone mark themselves ready. The host starts the match.
 - **Want a bot opponent?** In the lobby, choose Easy (default), Medium or Hard, then select **Add bot** (ضيف بوت). The host can change each bot’s level under its name before starting.
 
@@ -59,6 +64,7 @@ To configure services, copy each app's `.env.example` to `.env` (server) or `.en
 - Three.js arenas from voting through reveal and play, on-demand Phaser Canvas fallback, eight-direction movement, keyboard and multitouch controls, local prediction, reconciliation, and remote interpolation.
 - Eight-second positional voting, neutral abstention zone, seeded tie resolution, a normal dash and one minority bonus.
 - Falling tiles, battery pickup/deposit/traps, three-stage symbol doors, and a shrinking safe zone, followed by competition-rank scoring and rematch.
+- Push Arena runs Jolt Physics on the server at 30 ticks per second. Clients predict steering and receive knockback in the regular 15 Hz room updates. The mobile renderer draws the platform procedurally, with a Canvas fallback.
 - Signed HttpOnly guest sessions, duplicate-command protection, reconnect snapshots, 20-second reservation, host transfer, mid-match waiting, and room capacity limits.
 - Cosmetics preview, persistent local preferences, sound, optional music, reduced motion, emoji mute, factual SVG result cards, and issue reports.
 - Guest play is available immediately. Optional Google sign-in from Account merges guest matches and unlocks. Each match counts once, with the original Google result taking priority. Signing out starts a new guest session. Configure the production server with Google web credentials and register the exact callback URL `https://chaos-room-omar-909.vercel.app/auth/google/callback`.

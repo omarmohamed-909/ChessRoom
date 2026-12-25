@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Globe2, LoaderCircle, Music, Shirt, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
 import { previewColor } from './characters';
 import { COLORS, SKINS, type GameKind, type Skin } from '@chaos/shared';
-import { playSfx, setAudioMix, startArcadeMusic, unlockAudio } from '../lib/audio';
+import { playCrowd, playSfx, setAudioMix, startArcadeMusic, unlockAudio } from '../lib/audio';
+import { useMatchHighlights } from './useMatchHighlights';
 import { useConnection, serverUrl } from '../lib/client';
 import { errorText, gameText, words, type Lang } from '../lib/i18n';
 import { useMatchDisplay } from './useMatchDisplay';
@@ -51,6 +52,7 @@ export default function App() {
     if (screen !== 'home') window.scrollTo(0, 0);
   }, [screen]);
   const [audioActive, setAudioActive] = useState(false);
+  const highlights = useMatchHighlights(state, audioActive && settings.sound && settings.crowd);
   const previousSound = useRef(settings.sound);
   const online = connection.connection === 'online';
   const checking = process.env.NEXT_PUBLIC_BETA_GATE === '1' && !identity && !connection.locked;
@@ -191,11 +193,14 @@ export default function App() {
         if (state.phase === 'vote') playSfx('ready');
         else if (state.phase === 'reveal') playSfx('reveal');
         else if (state.phase === 'playing') playSfx('roundStart');
-        else if (state.phase === 'roundResults') playSfx('roundEnd');
-        else if (state.phase === 'finished') playSfx('fanfare');
+        else if (state.phase === 'roundResults' && state.bomb?.blastAt !== state.phaseStartedAt) playSfx('roundEnd');
+        else if (state.phase === 'finished') {
+          playSfx('fanfare');
+          if (settings.crowd && prev === 'roundResults') playCrowd('cheer');
+        }
       }
     }
-  }, [state?.phase, settings.sound]);
+  }, [state?.phase, settings.sound, settings.crowd]);
 
   useEffect(() => {
     if (!audioActive || !settings.music) return;
@@ -348,6 +353,7 @@ export default function App() {
       !settings.sound ||
       !state ||
       !['vote', 'playing'].includes(state.phase) ||
+      (state.phase === 'playing' && state.game === 'bomb') ||
       remaining < 1 ||
       remaining > 3
     ) {
@@ -358,7 +364,7 @@ export default function App() {
       lastTick.current = remaining;
       playSfx(remaining === 1 ? 'countdownFinal' : 'countdown');
     }
-  }, [remaining, state?.phase, settings.sound]);
+  }, [remaining, state?.phase, state?.game, settings.sound]);
 
   if (gated) return <BetaGate lang={lang} setLang={setLang} checking={checking}
     offline={connection.connection === 'offline'} retry={connection.retry} />;
@@ -559,6 +565,7 @@ export default function App() {
 
       {state && !waiting && !results && (
         <MatchScreen
+          feed={highlights.feed}
           lang={lang}
           t={t}
           games={games}
@@ -580,6 +587,7 @@ export default function App() {
 
       {results && state && (
         <ResultsScreen
+          clip={highlights.clip}
           lang={lang}
           t={t}
           games={games}

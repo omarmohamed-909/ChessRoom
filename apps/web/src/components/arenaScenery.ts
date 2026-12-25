@@ -1,10 +1,19 @@
 import type { GameKind } from '@chaos/shared';
+import { paintBombFloor } from './bombFloor';
 
 // Painted once into a texture for each round. Physics and moving objects share
 // the board's 96,44 origin and 64px grid with this scenery.
 type Brush = CanvasRenderingContext2D;
 
 export const arenaPalette = {
+  bomb: {
+    sky: '#130e28', horizon: '#55234d', rim: '#ff9751', glow: '#ff753126',
+    base: '#2a1e3c', floor: [0x393156, 0x3c335d],
+  },
+  push: {
+    sky: '#090c21', horizon:'#372057', rim:'#ffac53', glow:'#ff773324',
+    base:'#1d1732', floor:[0x485582,0x32395c],
+  },
   zone: {
     sky: '#1e1028',
     horizon: '#873965',
@@ -79,6 +88,7 @@ function disc(c: Brush, x: number, y: number, r: number, fill: string) {
 }
 
 export function paintArena(c: Brush, kind: GameKind) {
+  if (kind === 'bomb') return paintBombFloor(c);
   const palette = arenaPalette[kind];
   const sky = c.createLinearGradient(0, 0, 0, 600);
   sky.addColorStop(0, palette.sky);
@@ -92,6 +102,14 @@ export function paintArena(c: Brush, kind: GameKind) {
   aura.addColorStop(1, 'transparent');
   c.fillStyle = aura;
   c.fillRect(0, 0, 960, 600);
+
+  if (kind === 'push') {
+    for (let i=0;i<96;i++) {
+      const a=i*Math.PI/48;
+      disc(c,480+Math.cos(a)*308,300+Math.sin(a)*282,5,i<48?'#ff8941':'#5bedff');
+    }
+    return;
+  }
 
   if (kind === 'tiles') {
     for (let i = 0; i < 140; i++)
