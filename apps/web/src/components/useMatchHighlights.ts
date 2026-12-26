@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Snapshot } from '@chaos/shared';
-import type { SnapshotObserver } from '../lib/client';
+import type { SnapshotObserver, SubscribeSnapshots } from '../lib/client';
 import { HighlightRecorder, type ArenaEvent, type Highlight } from '../lib/matchHighlights';
 import { playCrowd, prepareCrowd, stopCrowd } from '../lib/audio';
 
@@ -9,7 +9,7 @@ const empty: View = { id: null, round: -1, feed: [], clip: null };
 export function useMatchHighlights(
   state: Snapshot | null,
   sound: boolean,
-  onSnapshot: RefObject<SnapshotObserver | null>,
+  subscribeSnapshots: SubscribeSnapshots,
 ) {
   const [recorder] = useState(() => new HighlightRecorder());
   const [view, setView] = useState<View>(empty);
@@ -63,11 +63,6 @@ export function useMatchHighlights(
         ),
       }));
   }, [recorder, sound]);
-  useEffect(() => {
-    onSnapshot.current = observe;
-    return () => {
-      onSnapshot.current = null;
-    };
-  }, [onSnapshot, observe]);
+  useEffect(() => subscribeSnapshots(observe), [subscribeSnapshots, observe]);
   return view.id === id && state?.round === view.round ? view : empty;
 }

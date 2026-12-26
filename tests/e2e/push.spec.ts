@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { CONFIG, expandFrame, PUSH_BODY_RADIUS } from '../../packages/shared/src/index';
 
 test('phone Push Arena starts with an opponent, uses touch and never downloads Jolt', async ({
   browser,
@@ -41,6 +42,16 @@ test('Push Arena with two guests settles the same knockout on both screens', asy
   try {
     await guest.emulateMedia({ reducedMotion: 'reduce' });
     const assets: string[] = [];
+    let distance = Infinity;
+    host.on('websocket', (socket) => {
+      socket.on('framereceived', ({ payload }) => {
+        if (typeof payload !== 'string' || !payload.startsWith('42["frame",')) return;
+        const frame = expandFrame(JSON.parse(payload.slice(2))[1]);
+        if (frame.game !== 'push' || frame.phase !== 'playing') return;
+        const [a, b] = frame.players;
+        distance = Math.hypot(a.x - b.x, a.y - b.y);
+      });
+    });
     host.on('request', (request) => assets.push(new URL(request.url()).pathname));
     await host.addInitScript(() => {
       localStorage.setItem('chaos.settings', JSON.stringify({ graphics: 'full' }));
@@ -78,8 +89,10 @@ test('Push Arena with two guests settles the same knockout on both screens', asy
       );
     expect(assets).toContain('/arena-fx/relay.webp');
     await host.keyboard.down('ArrowRight');
-    // Reach dash range from spawn on either surface.
-    await host.waitForTimeout(980);
+    // Wait for the server to confirm dash range. Acceleration differs on ice
+    // and the browser may start sending held input late under load.
+    await expect.poll(() => distance, { intervals: [20], timeout: 5000 })
+      .toBeLessThanOrEqual(2 * PUSH_BODY_RADIUS + CONFIG.dashDistance * 0.65);
     await host.keyboard.press('Space');
     await host.keyboard.up('ArrowRight');
     const replay = host.locator('[data-push-replay]');

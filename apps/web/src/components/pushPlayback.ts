@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { Snapshot, PublicPlayer } from '@chaos/shared';
+import type { SubscribeSnapshots } from '../lib/client';
 import { BLAST_FLIGHT_MS, BLAST_LIVE_MS } from './bombEffects';
 
 export const FALL_MS = 460;
@@ -120,35 +121,33 @@ export function playbackAt(clip: RoundClip, elapsed: number) {
   return { state: { ...a, players }, serverNow: now };
 }
 
-export function useRoundClip(state: Snapshot, clock: number, reduced: boolean) {
-  const history = useRef<Snapshot[]>([]);
+export function useRoundClip(
+  state: Snapshot,
+  clock: number,
+  reduced: boolean,
+  subscribeSnapshots: SubscribeSnapshots,
+) {
   const [clip, setClip] = useState<RoundClip | null>(null);
+  const { game, matchId, round } = state;
   useLayoutEffect(() => {
-    const list = history.current;
-    if (
-      (state.game !== 'push' && state.game !== 'bomb') ||
-      reduced ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      document.hidden ||
-      !['playing', 'roundResults'].includes(state.phase)
-    ) {
-      list.length = 0;
-      setClip(null);
-      return;
-    }
-    if (state.phase === 'roundResults') {
-      if (list.length) {
-        setClip(finishClip(list, state));
+    setClip(null);
+    if (reduced || (game !== 'push' && game !== 'bomb')) return;
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const list: Snapshot[] = [];
+    return subscribeSnapshots((next) => {
+      if (!next || next.matchId !== matchId || next.round !== round || next.game !== game) return;
+      if (motion.matches || document.hidden) {
+        list.length = 0;
+        setClip(null);
+      } else if (next.phase === 'playing') {
+        if ((list.at(-1)?.serverTime ?? -Infinity) < next.serverTime) list.push(next);
+        if (list.length > (game === 'bomb' ? 8 : 24)) list.shift();
+      } else if (next.phase === 'roundResults' && list.length) {
+        setClip(finishClip(list, next));
         list.length = 0;
       }
-      return;
-    }
-    setClip(null);
-    if (list.length && (list[0].matchId !== state.matchId || list[0].round !== state.round))
-      list.length = 0;
-    if ((list.at(-1)?.serverTime ?? -Infinity) < state.serverTime) list.push(state);
-    if (list.length > (state.game === 'bomb' ? 8 : 24)) list.shift();
-  }, [state, reduced]);
+    });
+  }, [matchId, game, round, reduced, subscribeSnapshots]);
   return clip &&
     state.phase === 'roundResults' &&
     clip.end === state.phaseStartedAt &&

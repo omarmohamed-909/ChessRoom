@@ -54,7 +54,9 @@ export default function App() {
   }, [screen]);
   const [audioActive, setAudioActive] = useState(false);
   const highlights = useMatchHighlights(
-    state, audioActive && settings.sound && settings.crowd, connection.onSnapshot,
+    state,
+    audioActive && settings.sound && settings.crowd,
+    connection.subscribeSnapshots,
   );
   const previousSound = useRef(settings.sound);
   const online = connection.connection === 'online';
@@ -577,6 +579,7 @@ export default function App() {
 
       {state && !waiting && !results && (
         <MatchScreen
+          subscribeSnapshots={connection.subscribeSnapshots}
           feed={highlights.feed}
           lang={lang}
           t={t}

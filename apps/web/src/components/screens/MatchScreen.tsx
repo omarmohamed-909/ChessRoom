@@ -17,7 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { BOMB_FUSES, COLORS, GAMES, pushRadius, voteZone } from '@chaos/shared';
-import type { GameSocket } from '../../lib/client';
+import type { GameSocket, SubscribeSnapshots } from '../../lib/client';
 import { useState, type CSSProperties } from 'react';
 import Image from 'next/image';
 import { Portrait } from './PlayerPanel';
@@ -41,6 +41,7 @@ const GameBoard = dynamic(() => import('../GameBoard'), {
 });
 
 type Props = RoomProps & {
+  subscribeSnapshots: SubscribeSnapshots;
   feed: ArenaEvent[];
   socket: GameSocket | null;
   settings: Settings;
@@ -51,6 +52,7 @@ type Props = RoomProps & {
 };
 
 export default function MatchScreen({
+  subscribeSnapshots,
   feed,
   lang,
   t,
@@ -68,7 +70,7 @@ export default function MatchScreen({
   onOpenSettings,
 }: Props) {
   const [reacting, setReacting] = useState(false);
-  const clip = useRoundClip(state, clock, settings.motion);
+  const clip = useRoundClip(state, clock, settings.motion, subscribeSnapshots);
   const reactionLabel = lang === 'ar' ? 'قولها بإيموجي' : 'Say it with a reaction';
   const player = state.players.find((p) => p.id === identity?.id);
   const fuse = state.phase === 'playing' && state.bomb ? BOMB_FUSES[state.vote!.selected] : 0;

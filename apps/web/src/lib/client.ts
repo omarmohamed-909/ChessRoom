@@ -1,5 +1,5 @@
 'use client';
-import { startTransition, useEffect, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { CONFIG, expandFrame } from '@chaos/shared';
 import type { Ack, Command, Snapshot, ClientEvents, ServerEvents } from '@chaos/shared';
@@ -29,9 +29,10 @@ export type Identity = {
 };
 export type GameSocket = Socket<ServerEvents, ClientEvents>;
 export type SnapshotObserver = (snapshot: Snapshot | null) => void;
+export type SubscribeSnapshots = (observe: SnapshotObserver) => () => void;
 export function useConnection() {
   const socket = useRef<GameSocket | null>(null),
-    onSnapshot = useRef<SnapshotObserver | null>(null),
+    [observers] = useState(() => new Set<SnapshotObserver>()),
     [identity, setIdentity] = useState<Identity | null>(null),
     [state, updateState] = useState<Snapshot | null>(null),
     room = useRef(''),
@@ -39,12 +40,16 @@ export function useConnection() {
     [notice, setNotice] = useState(''),
     [locked, setLocked] = useState(false),
     [attempt, setAttempt] = useState(0);
+  const subscribeSnapshots = useCallback<SubscribeSnapshots>((observe) => {
+    observers.add(observe);
+    return () => { observers.delete(observe); };
+  }, [observers]);
   function setState(value: Snapshot | null) {
     room.current = value?.code ?? '';
     updateState(value);
     // A render can skip intermediate frames when a burst arrives together.
     // Highlights need each accepted frame in delivery order, even on lite mode.
-    onSnapshot.current?.(value);
+    for (const observe of observers) observe(value);
   }
   useEffect(() => {
     let disposed = false;
@@ -247,7 +252,7 @@ export function useConnection() {
   return {
     locked,
     socket,
-    onSnapshot,
+    subscribeSnapshots,
     identity,
     state,
     setState,
