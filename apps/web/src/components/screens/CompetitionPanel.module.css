@@ -1,0 +1,369 @@
+.panel {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  --lavender: #c7abff;
+}
+.rank,
+.daily,
+.friends {
+  padding: 16px;
+  min-width: 0;
+  border-radius: 19px;
+  background: linear-gradient(135deg, #28243c70, #131320);
+  border: 1px solid var(--line);
+}
+.rank {
+  --glow: color-mix(in srgb, var(--metal) 17%, transparent);
+  background:
+    radial-gradient(ellipse at 40% -15%, var(--glow), transparent 80%),
+    linear-gradient(130deg, #2b2239, #181422);
+  border-color: color-mix(in srgb, var(--metal) 30%, transparent);
+  padding-bottom: 8px;
+}
+.intro,
+.panel h3,
+.panel summary,
+.level,
+.goal,
+.score,
+.daily small,
+.ladder b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.intro {
+  gap: 14px;
+}
+.crest {
+  width: 100px;
+  color: var(--metal);
+  filter: drop-shadow(0 4px 9px var(--glow));
+}
+.panel h3 {
+  font-size: 17px;
+  font-weight: 850;
+}
+.panel h3 svg {
+  color: var(--lavender);
+}
+.intro h3 {
+  font-size: 30px;
+  color: var(--metal);
+  line-height: 1.3;
+  font-weight: 950;
+}
+.intro bdi {
+  font-size: 15px;
+  font-weight: 800;
+}
+.panel p,
+.panel small,
+.level,
+.ladder summary,
+.goal bdo {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.level,
+.goal,
+.ladder summary {
+  justify-content: space-between;
+}
+.level {
+  margin: 10px 0 5px;
+}
+.level bdo {
+  color: #fff;
+  font-weight: 700;
+}
+.panel progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  border: none;
+  background: #ffffff17;
+  border-radius: 10px;
+  overflow: hidden;
+  appearance: none;
+  accent-color: var(--fill, var(--metal));
+}
+.panel progress::-webkit-progress-bar {
+  background: transparent;
+}
+.panel progress::-webkit-progress-value {
+  background: var(--fill, var(--metal));
+  border-radius: 10px;
+}
+.panel progress::-moz-progress-bar {
+  background: var(--fill, var(--metal));
+  border-radius: 10px;
+}
+.panel summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: 44px;
+}
+.panel summary::-webkit-details-marker {
+  display: none;
+}
+.panel summary:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+.panel details[open] > summary > svg:last-child,
+.ladder[open] summary b svg {
+  transform: rotate(180deg);
+}
+.ladder b {
+  color: var(--metal);
+  white-space: nowrap;
+  gap: 2px;
+}
+.ladder ol {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ladder li {
+  display: grid;
+  justify-items: center;
+  background: #15121f77;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ladder li[aria-current='true'] {
+  border-color: var(--metal);
+}
+.ladder li strong {
+  color: var(--metal);
+  font-size: 12px;
+}
+.ladder li span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.ladder .crest {
+  width: 35px;
+}
+.daily h3 bdo {
+  margin-inline-start: auto;
+  font-size: 12px;
+  color: var(--lime);
+}
+.daily ul {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.daily li {
+  --fill: var(--lavender);
+  display: grid;
+  align-items: center;
+  grid-template-columns: 32px minmax(0, 1fr) 60px;
+  gap: 10px;
+}
+.daily li[data-done='true'] {
+  --fill: var(--lime);
+}
+.daily li i {
+  color: var(--fill);
+  background: color-mix(in srgb, var(--fill) 12%, transparent);
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+}
+.daily li > bdi {
+  text-align: center;
+  border: 1px solid #ffffff15;
+  border-radius: 9px;
+  padding: 4px 1px;
+  color: var(--fill);
+  font-size: 11px;
+  font-weight: 800;
+}
+.daily progress {
+  height: 4px;
+  margin-top: 4px;
+}
+.daily small {
+  font-size: 11px;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.friends,
+.rule {
+  grid-column: 1/-1;
+}
+.rule {
+  padding: 0 6px;
+  text-align: center;
+}
+.friends p {
+  margin-top: 4px;
+}
+.rival {
+  margin-top: 9px;
+  background: #ffffff05;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+}
+.rival[open] {
+  border-color: #c7abff55;
+}
+.rival summary {
+  padding: 7px 10px;
+  gap: 12px;
+}
+.rival summary > div {
+  flex: 1;
+  min-width: 0;
+}
+.rival summary > div bdi {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rival summary > span {
+  font-size: 11px;
+  display: grid;
+  justify-items: center;
+  color: var(--muted);
+  min-width: 48px;
+}
+.rival summary > span b {
+  font-size: 16px;
+  color: white;
+}
+.rival summary > span:first-of-type b,
+.score [data-result='1'] {
+  color: var(--lime);
+}
+.rival summary > span:last-of-type b,
+.score [data-result='-1'] {
+  color: #ff9d8b;
+}
+.rival summary > svg:last-child {
+  color: var(--lavender);
+  flex: none;
+}
+.score {
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+}
+.score span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.score bdi {
+  font-weight: 800;
+}
+.score strong {
+  min-width: 42px;
+  text-align: end;
+}
+@media (min-width: 721px) {
+  .panel:has(.ladder[open]) .rank {
+    grid-row: 1 / 3;
+  }
+  .panel:has(.ladder[open]) .friends {
+    grid-area: 2 / 2;
+    max-height: 232px;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 720px) {
+  .panel {
+    grid-template-columns: 100%;
+    gap: 9px;
+    font-size: 12px;
+  }
+  .rank,
+  .friends,
+  .daily {
+    padding: 11px 12px;
+  }
+  .rank {
+    padding-bottom: 2px;
+  }
+  .crest {
+    width: 78px;
+  }
+  .intro h3 {
+    font-size: 26px;
+  }
+  .panel h3:not(.intro h3) {
+    font-size: 16px;
+  }
+  .panel p,
+  .level,
+  .goal bdo,
+  .ladder summary {
+    font-size: 11px;
+  }
+  .daily li {
+    gap: 7px;
+    grid-template-columns: 29px minmax(0, 1fr) 55px;
+  }
+  .daily li i {
+    height: 29px;
+  }
+  .rival summary {
+    gap: 5px;
+    padding: 6px;
+  }
+  .rival summary > span {
+    min-width: 34px;
+    font-size: 10px;
+  }
+  .rival summary > div bdi {
+    font-size: 13px;
+  }
+  .rival summary > img,
+  .rival summary > svg:first-child {
+    width: 30px;
+    height: 34px;
+    object-fit: contain;
+  }
+  .rival small {
+    font-size: 10px;
+  }
+  .score {
+    padding: 8px 5px;
+    gap: 3px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .rival summary > img,
+  .rival summary > svg:first-child {
+    display: none;
+  }
+  .rival summary {
+    gap: 3px;
+  }
+  .ladder summary {
+    gap: 4px;
+  }
+  .panel h3 {
+    gap: 5px;
+  }
+  .daily small {
+    font-size: 10px;
+  }
+  .score small {
+    max-width: 42%;
+  }
+}

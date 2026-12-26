@@ -542,6 +542,7 @@ export default function App() {
 
       {!state && (
         <HomeScreen
+          onCompetition={() => setModal('stats')}
           skin={skin}
           lang={lang}
           t={t}

@@ -120,8 +120,12 @@ test('Push Arena with two guests settles the same knockout on both screens', asy
     await expect(viewer).toHaveCount(0);
     await host.screenshot({ path: info.outputPath('mvp.png'), fullPage: true });
     await expect(host.locator('.save-status')).toContainText(/محفوظة|اتحفظت/);
+    await expect(host.locator('[data-match-xp]')).toHaveAttribute('data-match-xp', '40');
+    await expect(guest.locator('[data-match-xp]')).toHaveAttribute('data-match-xp', '20');
     await host.locator('.results-page').getByRole('button', { name: 'إحصائياتك', exact: true }).click();
     await expect(host.getByRole('article').filter({ hasText: 'صقيع' })).toHaveAttribute('data-earned', 'true');
+    await expect(host.locator('[data-goal=matches]')).toHaveAttribute('data-done', 'true');
+    await expect(host.getByText(/افتح أوضة بكود وكمّل/)).toBeVisible();
   } finally {
     await Promise.all([host.close(), guest.close()]);
   }

@@ -236,7 +236,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     try {
       res.setHeader('Cache-Control', 'no-store');
       const [history, leaderboard] = await Promise.all([
-        store.history(s.id, 10),
+        store.history(s.id, 10, req.query.competition === '1'),
         req.query.leaderboard === '1' ? store.leaderboard(s.id) : Promise.resolve([]),
       ]);
       res.json({ ...history, leaderboard });

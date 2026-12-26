@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   REWARDS,
+  type Competition,
   type GameKind,
   type LeaderboardEntry,
   type Skin,
@@ -23,12 +24,14 @@ import {
 } from '@chaos/shared';
 import Image from 'next/image';
 import { Portrait } from './PlayerPanel';
+import CompetitionPanel from './CompetitionPanel';
 import s from './StatsView.module.css';
 import { serverUrl } from '../../lib/client';
 import { achievementText, gameText, type Lang } from '../../lib/i18n';
 import { num, type Words } from './types';
 
 type HistoryEntry = {
+  xp?: { match: number; bonus: number };
   matchId: string;
   at: number;
   code: string;
@@ -42,6 +45,7 @@ type HistoryEntry = {
 };
 
 type PlayerHistory = {
+  competition?: Competition;
   stats: {
     matches: number;
     wins: number;
@@ -92,7 +96,7 @@ export default function StatsView({
     const controller = new AbortController();
     setLoading(true);
     setFailed(false);
-    fetch(`${serverUrl()}/api/history?leaderboard=1`, {
+    fetch(`${serverUrl()}/api/history?leaderboard=1&competition=1`, {
       credentials: 'include',
       signal: controller.signal,
     })
@@ -101,6 +105,7 @@ export default function StatsView({
         return res.json() as Promise<PlayerHistory>;
       })
       .then((payload) => {
+        if (controller.signal.aborted) return;
         setData(payload);
         setLoading(false);
       })
@@ -112,6 +117,18 @@ export default function StatsView({
       });
     return () => controller.abort();
   }, [attempt]);
+
+  // One timer while the dialog is open. Use the server clock even if the phone's
+  // timezone or clock changes. Progress is computed from saved results only.
+  useEffect(() => {
+    const progress = data?.competition;
+    if (!progress) return;
+    const timer = setTimeout(
+      () => setAttempt((value) => value + 1),
+      Math.max(1000, progress.resetAt - progress.serverTime + 250),
+    );
+    return () => clearTimeout(timer);
+  }, [data]);
 
   if (loading) {
     return (
@@ -149,6 +166,7 @@ export default function StatsView({
 
   return (
     <div className={s.content}>
+      {data.competition && <CompetitionPanel progress={data.competition} lang={lang} />}
       <section className={s.summary}>
         <div className={s.player}>
           <Portrait skin={skin} size={90} />
@@ -288,6 +306,17 @@ export default function StatsView({
                 </strong>
                 <p>{formatTime(m.at, lang)}</p>
                 <p>{m.games.map((g) => games[g].title).join(' · ')}</p>
+                {m.xp && (
+                  <p className={s.matchXp}>
+                    <bdi dir="ltr">+{n(m.xp.match + m.xp.bonus)} XP</bdi>
+                    {m.xp.bonus > 0 && (
+                      <span>
+                        {' · '}{ar ? 'منهم' : 'includes'} <bdi dir="ltr">{n(m.xp.bonus)} XP</bdi>{' '}
+                        {ar ? 'تحديات' : 'daily bonus'}
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
               <strong>
                 {n(m.score)} {t.points}

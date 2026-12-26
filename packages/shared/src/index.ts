@@ -62,6 +62,39 @@ export type LeaderboardEntry = { name: string; skin: Skin; wins: number; points:
 export const DEFAULT_GAMES = ['tiles', 'batteries', 'doors', 'zone'] as const;
 export const GAMES = [...DEFAULT_GAMES, 'push', 'bomb'] as const;
 export type GameKind = (typeof GAMES)[number];
+export const XP = { match: 20, roundWin: 5, win: 15, perLevel: 100 } as const;
+export const TIERS = [
+  { id: 'bronze', level: 1 },
+  { id: 'silver', level: 3 },
+  { id: 'gold', level: 6 },
+  { id: 'platinum', level: 10 },
+  { id: 'diamond', level: 15 },
+  { id: 'master', level: 21 },
+] as const;
+export type Tier = (typeof TIERS)[number]['id'];
+export type DailyGoal = 'matches' | 'wins' | 'roundWins' | 'games' | 'rounds';
+export type Challenge = { goal: DailyGoal; target: number; progress: number; bonus: number };
+export type Rival = {
+  name: string;
+  skin: Skin;
+  wins: number;
+  draws: number;
+  losses: number;
+  recent: { at: number; mine: number; theirs: number }[];
+};
+export type Competition = {
+  xp: number;
+  level: number;
+  tier: Tier;
+  matches: number;
+  daily: Challenge[];
+  resetAt: number;
+  serverTime: number;
+  rivals: Rival[];
+};
+export function matchXP(roundWins: number, first: boolean) {
+  return XP.match + roundWins * XP.roundWin + (first ? XP.win : 0);
+}
 export const BOT_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
 export type BotDifficulty = (typeof BOT_DIFFICULTIES)[number];
 export const DEFAULT_BOT_DIFFICULTY: BotDifficulty = 'easy';
@@ -256,7 +289,7 @@ export type Room = {
   doors: DoorStage[];
   history: RoundRecord[];
   /** Completed match only. The room roster can change independently. */
-  finalists?: Pick<Player, 'id' | 'name' | 'skin' | 'flair' | 'color' | 'bot' | 'score'>[];
+  finalists?: (Pick<Player, 'id' | 'name' | 'skin' | 'flair' | 'color' | 'bot' | 'score'> & { matchXp?: number })[];
   saved: 'none' | 'pending' | 'saved' | 'local';
   reason?: string;
 };

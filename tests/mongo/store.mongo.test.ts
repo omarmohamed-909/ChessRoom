@@ -210,11 +210,18 @@ describe('real MongoDB persistence', () => {
       wins: 0,
     });
     expect((await db.history(other)).stats).toMatchObject({ matches: 2, points: 11 });
+    const myProgress = (await db.history(account, 10, true)).competition!;
+    expect(myProgress.matches).toBe(2);
+    expect(myProgress.rivals).toMatchObject([{wins:0,losses:2,draws:0}]);
+    const opponent = (await db.history(other, 10, true)).competition!;
+    expect(opponent.rivals).toMatchObject([{wins:2,losses:0,draws:0}]);
+    expect(JSON.stringify(opponent)).not.toContain(guest);
     await expect(db.link(guest, randomUUID(), 'x@example.invalid', 'Other')).rejects.toThrow(
       'ACCOUNT_ALREADY_LINKED',
     );
     const fresh = await store();
     expect((await fresh.history(account)).stats).toEqual(history.stats);
+    expect((await fresh.history(account, 10, true)).competition!.xp).toBe(myProgress.xp);
   });
   it('upserts one immutable, confirmed result across concurrent saves and an app restart', async () => {
     const first = await store();

@@ -23,10 +23,14 @@ import type { Identity } from '../../lib/client';
 import type { Lang } from '../../lib/i18n';
 import type { Settings } from '../GameBoard';
 import { Guide, Preferences } from './GuidePanels';
-import StatsView from './StatsView';
+import dynamic from 'next/dynamic';
 import type { Connection, Words } from './types';
 
 import { normalizeRoomCode } from '../../lib/roomCode';
+
+const StatsView = dynamic(() => import('./StatsView'), {
+  loading: () => <LoaderCircle className="spin mx-auto my-8 text-lime" size={26} />,
+});
 
 export type Modal =
   | 'create'

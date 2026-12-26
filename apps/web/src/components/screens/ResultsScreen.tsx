@@ -50,6 +50,7 @@ export default function ResultsScreen({
   const pushRounds = state.history.filter((r) => r.game === 'push');
   const tied = playing.filter((p) => p.score === topScore).length > 1;
   const finished = state.phase === 'finished';
+  const matchXp = state.finalists?.find(p => p.id === identity?.id)?.matchXp;
   return (
     <main className={`results-page ${s.results}`} data-finished={finished}>
       <header>
@@ -145,6 +146,12 @@ export default function ResultsScreen({
                 </div>
               ))}
               <p className="match-moment">{matchMoment(state, lang)}</p>
+              {matchXp && (state.saved === 'saved' || state.saved === 'local') && (
+                <button className={s.matchXp} onClick={onOpenStats} data-match-xp={matchXp}>
+                  <bdi dir="ltr">+{num(matchXp, lang)} XP</bdi>
+                  {ar ? 'خبرة الماتش · شوف التحديات' : 'Match XP · View challenges'}
+                </button>
+              )}
             </div>
             {clip && (
               <button className={extras.watch} data-watch-clip onClick={() => setReplaying(true)}>

@@ -248,6 +248,8 @@
 .match p {
   font-size: 11px;
 }
+.match .matchXp { color: var(--lime); }
+.match .matchXp span { color: #ceafff; }
 .board {
   display: flex;
   flex-wrap: wrap;

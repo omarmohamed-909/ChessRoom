@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
-import { Asterisk, ChevronRight, Hash, Play, Plus, Zap } from 'lucide-react';
+import { Asterisk, ChevronRight, Hash, Play, Plus, Swords, Zap } from 'lucide-react';
 import { GAMES, type GameKind, type Skin } from '@chaos/shared';
 import hero from '../../../../../art/previews/sky-run.webp';
 import crew from '../../../../../art/previews/home.webp';
@@ -20,6 +20,7 @@ type Props = ScreenProps & {
   onCreate: () => void;
   onJoin: () => void;
   onQuickMatch: () => void;
+  onCompetition: () => void;
   onTraining: (game?: GameKind) => void;
 };
 
@@ -112,6 +113,7 @@ export default function HomeScreen({
   onCreate,
   onJoin,
   onQuickMatch,
+  onCompetition,
   onTraining,
   skin,
 }: Props) {
@@ -159,10 +161,15 @@ export default function HomeScreen({
         </div>
       </section>
       <section className={s.games} aria-labelledby="game-heading">
-        <h2 id="game-heading">
-          <span>{ar ? '٦' : '6'}</span>
-          {ar ? ' ألعاب للتجربة' : ' games to try'}
-        </h2>
+        <div className={s.gameHeader}>
+          <h2 id="game-heading">
+            <span>{ar ? '٦' : '6'}</span>
+            {ar ? ' ألعاب للتجربة' : ' games to try'}
+          </h2>
+          <button onClick={onCompetition}>
+            <Swords size={18} />{ar ? 'المنافسة' : 'Competition'}
+          </button>
+        </div>
         <div className={s.covers}>
           {GAMES.map((game) => (
             <button

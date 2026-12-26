@@ -25,6 +25,7 @@ import { addBotToRoom, stepBots } from './bots.js';
 import { stepPush } from './push.js';
 import { spawnCircle } from './contactPhysics.js';
 import { startBomb, stepBomb } from './bomb.js';
+import { finalStandings } from './competition.js';
 export { addBotToRoom };
 
 export function createRoom(
@@ -328,9 +329,7 @@ export function step(room: Room, now: number, dt: number) {
     const total = room.playlist?.length || DEFAULT_GAMES.length;
     if (room.round >= total - 1) {
       room.phase = 'finished';
-      room.finalists = room.players
-        .filter((p) => p.playing)
-        .map(({ id, name, skin, flair, color, bot, score }) => ({ id, name, skin, flair, color, bot, score }));
+      room.finalists = finalStandings(room);
       room.endsAt = 0;
       room.saved = 'pending';
     } else {

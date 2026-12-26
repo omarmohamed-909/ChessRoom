@@ -441,6 +441,21 @@ describe('real Socket.IO sessions', () => {
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.unlocked).toEqual(['champion', 'eclipse']);
+    expect(data.competition).toBeUndefined();
+    const getCompetition = async () => (await fetch(`${url}/api/history?competition=1`, {
+      headers: { Cookie: winner.cookie },
+    })).json();
+    const first = await getCompetition();
+    expect(first.competition).toMatchObject({
+      matches: 1, tier: 'bronze',
+      rivals: [{name:'Rival',wins:1,losses:0,draws:0,recent:[{mine:15,theirs:9}]}],
+    });
+    const xp = first.recent.find((entry: { matchId: string }) => entry.matchId === result.matchId).xp;
+    expect(xp.match).toBe(50);
+    expect(first.competition.xp).toBe(50 + xp.bonus);
+    expect(first.competition.level).toBe(xp.bonus === 50 ? 2 : 1);
+    expect((await getCompetition()).competition.xp).toBe(first.competition.xp);
+    expect(JSON.stringify(first.competition)).not.toContain(rival.id);
     expect(data.leaderboard[0]).toEqual({ name: 'Champion', skin: 'crown', wins: 1, points: 15, matches: 1, you: true });
     expect(data.leaderboard.find((row: { name: string }) => row.name === 'Rival')?.skin).toBe('classic');
     await command(winner.socket, { type: 'leave' });
@@ -515,6 +530,7 @@ describe('real Socket.IO sessions', () => {
     expect(room.hostId).toBe(friend.id);
     expect(room.players).toHaveLength(2);
     expect(room.finalists?.find(p => p.id === host.id)?.flair).toBe(11);
+    expect(room.finalists?.find(p => p.id === host.id)?.matchXp).toBe(40);
     expect(resultCardSvg(snapshot(room, Date.now()), 'en')).toEqual(card);
     expect((await command(friend.socket, { type: 'rematch' })).ok).toBe(true);
     expect(room.finalists).toBeUndefined();

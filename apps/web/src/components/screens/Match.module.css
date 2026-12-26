@@ -532,6 +532,24 @@
   }
 }
 
+.matchXp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 5px;
+  min-height: 40px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #dcc5ff;
+}
+.matchXp bdi {
+  color: #c6fa6e;
+  background: #c6fa6e14;
+  border: 1px solid #c6fa6e40;
+  border-radius: 9px;
+  padding: 4px 8px;
+}
+.matchXp:hover { color: white; }
 .results {
   max-width: 1180px;
   margin: auto;

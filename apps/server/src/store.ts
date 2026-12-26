@@ -18,6 +18,7 @@ import {
   summarize,
   type HistoryEntry,
 } from './history.js';
+import { CompetitionLog } from './competition.js';
 
 const resultSchema = new mongoose.Schema(
   {
@@ -28,6 +29,14 @@ const resultSchema = new mongoose.Schema(
   { timestamps: true },
 );
 resultSchema.index({ 'result.players.id': 1, createdAt: -1 });
+// History and leaderboards only consume standings. Leave the arena layout,
+// physics, input, chat, and per-frame effects in the original result document.
+const historyFields = [
+  'matchId', 'serverTime', 'phase', 'code', 'training', 'smokeTest', 'publicRoom',
+  'players.id', 'players.name', 'players.skin', 'players.playing', 'players.eligible',
+  'players.bot', 'players.score', 'history.game', 'history.standings.id',
+  'history.standings.rank', 'history.standings.knockouts', 'history.standings.passes',
+].map((field) => 'result.' + field).join(' ');
 const userSchema = new mongoose.Schema(
   {
     id: { type: String, unique: true, required: true },
@@ -170,7 +179,7 @@ export class Store {
   private async *matches(ids?: string[]): AsyncGenerator<Snapshot> {
     if (this.mongo) {
       const filter = ids ? { 'result.players.id': { $in: ids } } : {};
-      for await (const row of this.results!.find(filter).select('result').lean().cursor())
+      for await (const row of this.results!.find(filter).select(historyFields).lean().cursor())
         yield row.result as Snapshot;
     } else {
       await this.queue.catch(() => {});
@@ -191,8 +200,9 @@ export class Store {
       }
     }
   }
-  async history(playerId: string, limit = 10) {
+  async history(playerId: string, limit = 10, includeCompetition = false) {
     const entries: HistoryEntry[] = [];
+    const log = includeCompetition ? new CompetitionLog() : null;
     const unlocked = new Set<RewardSkin>();
     const sources = this.mongo
       ? await this.users!.find({ mergedInto: playerId })
@@ -212,11 +222,26 @@ export class Store {
       const seats = ids.filter((id) => result.players.some((p) => p.playing && p.id === id));
       if (!seats.length) continue;
       const entry = summarize(result, seats[0]);
-      if (entry) entries.push(entry);
+      if (entry) {
+        entries.push(entry);
+        log?.add(result, seats[0], entry, ids);
+      }
       for (const seat of seats)
         for (const reward of earnedRewards(result, seat)) unlocked.add(reward);
     }
-    return { ...buildHistory(entries, limit), unlocked: [...unlocked] };
+    const links = log && this.mongo && log.opponentIds.size
+      ? await this.users!.find({ id: { $in: [...log.opponentIds] }, mergedInto: { $exists: true } })
+          .sort({ createdAt: 1, id: 1 })
+          .select('id mergedInto')
+          .lean()
+      : [];
+    // Annotate entries with the awards for each match before taking the recent slice.
+    const competition = log?.build(ids, links);
+    return {
+      ...buildHistory(entries, limit),
+      unlocked: [...unlocked],
+      ...(competition && { competition }),
+    };
   }
   async canEquip(playerId: string, skin: Skin) {
     if (!(skin in REWARDS)) return true;
