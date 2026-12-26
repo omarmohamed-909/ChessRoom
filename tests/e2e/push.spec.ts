@@ -89,15 +89,17 @@ test('Push Arena with two guests settles the same knockout on both screens', asy
       expect(guest.locator('[data-event=ko]')).toContainText(/شرارة.*طرد.*برق/, { timeout: 5000 }),
     ]);
     await expect(guest.locator('[data-push-replay]')).toHaveCount(0);
-    await host.waitForTimeout(480);
-    await host.screenshot({ path: info.outputPath('push-replay.png') });
-    for (const page of [host, guest]) {
-      await expect(page.locator('.round-overlay [data-first=true]')).toContainText('شرارة');
-      await expect(page.locator('.round-overlay [data-first=true] [data-ko]')).toHaveAttribute(
-        'data-ko',
-        '1',
-      );
-    }
+    // The round overlay expires on both clients while a slow runner captures the replay.
+    await Promise.all([
+      host.waitForTimeout(480).then(() => host.screenshot({ path: info.outputPath('push-replay.png') })),
+      ...[host, guest].flatMap((page) => {
+        const winner = page.locator('.round-overlay [data-first=true]');
+        return [
+          expect(winner).toContainText('شرارة'),
+          expect(winner.locator('[data-ko]')).toHaveAttribute('data-ko', '1'),
+        ];
+      }),
+    ]);
     await expect(host.locator('html')).toHaveAttribute('data-pulses', '18,');
     await host.screenshot({ path: info.outputPath('push-score.png') });
     await expect(host.locator('.results-page [data-first=true] [data-match-ko]')).toContainText(

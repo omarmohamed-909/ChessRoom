@@ -61,16 +61,16 @@ test('mobile reconnect keeps the round, releases held input and accepts new stee
 test('repairs stale snapshots before reconnecting and restores the same lobby on a long stall', async ({
   page,
 }) => {
-  let connections = 0;
-  let requests = 0;
+  const connections: { requests: number }[] = [];
   let stall: 'none' | 'short' | 'long' = 'none';
   await page.routeWebSocket(/\/socket\.io\//, (client) => {
     const upstream = client.connectToServer();
-    connections++;
+    const connection = { requests: 0 };
+    connections.push(connection);
     if (stall === 'long') stall = 'none';
     client.onMessage((message) => {
       if (String(message).startsWith('42["resync"')) {
-        requests++;
+        connection.requests++;
         if (stall === 'short') stall = 'none';
       }
       upstream.send(message);
@@ -81,27 +81,34 @@ test('repairs stale snapshots before reconnecting and restores the same lobby on
     });
   });
   await page.goto('/');
+  // The language toggle is visible in the initial HTML before React handles clicks.
+  await expect(page.locator('.status-online')).toBeVisible();
   await page.getByRole('button', { name: 'Switch language' }).click();
+  await expect(page.getByRole('button', { name: 'Server connected' })).toBeVisible();
   await page.getByRole('button', { name: 'Create a room', exact: true }).click();
   await page.getByLabel('Your nickname').fill('Rana');
   await page.getByRole('button', { name: 'Let’s go' }).click();
   await expect(page).toHaveURL(/\/room\/[A-Z2-9]{6}/);
   const url = page.url();
   await expect(page.locator('.ready-summary')).toContainText('0/1');
-  await expect.poll(() => connections).toBeGreaterThan(0);
-  const initial = connections;
+  await expect.poll(() => connections.length).toBeGreaterThan(0);
+  const initial = connections.length;
+  // Both injected stalls target this socket. The replacement can request its
+  // own update if its first lobby heartbeat takes longer than two seconds.
+  const original = connections[initial - 1];
   stall = 'short';
   await page.getByRole('button', { name: 'I’m ready', exact: true }).click();
-  await expect.poll(() => requests).toBe(1);
+  await expect.poll(() => original.requests).toBe(1);
   await expect(page.locator('.ready-summary')).toContainText('1/1');
-  expect(connections).toBe(initial);
+  expect(connections).toHaveLength(initial);
   stall = 'long';
-  await expect.poll(() => connections).toBeGreaterThan(initial);
+  await expect.poll(() => connections.length).toBeGreaterThan(initial);
   await expect(page.getByText(/Connection lost/)).toHaveCount(0);
   await expect(page).toHaveURL(url);
   await expect(page.locator('.crew-slot.occupied')).toHaveCount(1);
   await expect(page.locator('.ready-summary')).toContainText('1/1');
   await page.getByRole('button', { name: 'Not ready', exact: true }).click();
   await expect(page.locator('.ready-summary')).toContainText('0/1');
-  expect(requests).toBe(2);
+  expect(original.requests).toBe(2);
+  expect(connections).toHaveLength(initial + 1);
 });
