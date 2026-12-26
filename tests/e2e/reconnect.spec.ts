@@ -1,5 +1,63 @@
 import { expect, test } from '@playwright/test';
 
+test('mobile reconnect keeps the round, releases held input and accepts new steering', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const inputs: number[] = [];
+  let frames = 0;
+  const matches = new Set<string>();
+  page.on('websocket', (socket) => {
+    socket.on('framesent', ({ payload }) => {
+      if (typeof payload === 'string' && payload.startsWith('42["input",'))
+        inputs.push(JSON.parse(payload.slice(2))[1].x);
+    });
+    socket.on('framereceived', ({ payload }) => {
+      if (typeof payload !== 'string' || !payload.startsWith('42["frame",')) return;
+      const state = JSON.parse(payload.slice(2))[1];
+      if (state.phase === 'playing') {
+        frames++;
+        matches.add(state.matchId);
+      }
+    });
+  });
+  try {
+    await page.goto('/');
+    await page.locator('.status-online').waitFor();
+    await page
+      .getByRole('button', { name: /^جرّب لوحدك —/ })
+      .nth(1)
+      .tap();
+    const arena = page.locator('main[data-arena=batteries]');
+    await expect(arena).toHaveAttribute('data-match-phase', 'playing', { timeout: 30000 });
+    await expect.poll(() => frames).toBeGreaterThan(2);
+    const room = page.url();
+    await page.keyboard.down('ArrowRight');
+    await expect.poll(() => inputs.at(-1)).toBe(1);
+    await page.context().setOffline(true);
+    await expect(page.locator('.room-network')).toBeVisible();
+    const last = frames;
+    await page.context().setOffline(false);
+    await expect(page.locator('.room-network')).toHaveCount(0, { timeout: 8000 });
+    const sent = inputs.length;
+    await expect.poll(() => frames).toBeGreaterThan(last + 6);
+    expect(inputs.slice(sent)).not.toContain(1);
+    expect(matches.size).toBe(1);
+    await expect(page).toHaveURL(room);
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.down('ArrowLeft');
+    await expect.poll(() => inputs.at(-1)).toBe(-1);
+    await page.keyboard.up('ArrowLeft');
+    await expect.poll(() => inputs.at(-1)).toBe(0);
+  } finally {
+    await page.close();
+  }
+});
+
 test('repairs stale snapshots before reconnecting and restores the same lobby on a long stall', async ({
   page,
 }) => {

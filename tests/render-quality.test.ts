@@ -4,7 +4,21 @@ import {
   frameBudget,
   frameGate,
   limitedPhone,
+  mobileFramePacer,
 } from '../apps/web/src/components/renderQuality';
+
+it.each([60, 90, 120, 144])(
+  'caps rendering on a %i Hz phone without slowing input or accumulating work',
+  (hz) => {
+    const due = mobileFramePacer();
+    const frames = (lite: boolean, start: number) =>
+      Array.from({ length: hz }, (_, i) => due(start + (i * 1000) / hz, lite)).filter(Boolean)
+        .length;
+    expect(frames(true, 0)).toBe(30);
+    expect(frames(false, 1000)).toBe(60);
+    expect(frames(true, 60000)).toBe(30);
+  },
+);
 import type { WebGLRenderer } from 'three';
 
 it('limits only touch devices with a positive low memory or CPU hint', () => {

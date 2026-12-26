@@ -337,9 +337,68 @@ export const inputSchema = z.object({
   matchId: z.string().nullable(),
   round: z.number().int().min(0).max(CONFIG.maxRounds - 1),
 });
+// Version 1 of the opt-in compact frame format. Keep every frame independent:
+// losing a volatile update must never invalidate the next one.
+function playerRow(p: PublicPlayer) {
+  return [
+    p.id, p.name, p.color, p.skin, p.ready, p.connected, p.eligible, p.playing, p.alive,
+    p.x, p.y, p.score, p.roundValue, p.rank, p.bonus, p.dashUntil, p.dashReadyAt,
+    p.dashX, p.dashY, p.faceX, p.faceY, p.lastSeq, p.eliminatedAt, p.carried,
+    p.doorStage, p.doorStageAt, p.finishedAt, p.trapUntil, p.feedback, p.emoji, p.emojiUntil,
+    p.bot ?? null, p.botDifficulty ?? null, p.rematchRequested ?? null,
+    p.push ?? null, p.outsideZoneSince ?? null, p.reconnectTimer ?? null,
+  ] as const;
+}
+
+function readPlayer(row: ReturnType<typeof playerRow>): PublicPlayer {
+  const [
+    id, name, color, skin, ready, connected, eligible, playing, alive,
+    x, y, score, roundValue, rank, bonus, dashUntil, dashReadyAt,
+    dashX, dashY, faceX, faceY, lastSeq, eliminatedAt, carried,
+    doorStage, doorStageAt, finishedAt, trapUntil, feedback, emoji, emojiUntil,
+    bot, botDifficulty, rematchRequested, push, outsideZoneSince, reconnectTimer,
+  ] = row;
+  const p: PublicPlayer = {
+    id, name, color, skin, ready, connected, eligible, playing, alive,
+    x, y, score, roundValue, rank, bonus, dashUntil, dashReadyAt,
+    dashX, dashY, faceX, faceY, lastSeq, eliminatedAt, carried,
+    doorStage, doorStageAt, finishedAt, trapUntil, feedback, emoji, emojiUntil,
+  };
+  if (bot !== null) p.bot = bot;
+  if (botDifficulty !== null) p.botDifficulty = botDifficulty;
+  if (rematchRequested !== null) p.rematchRequested = rematchRequested;
+  if (push !== null) p.push = push;
+  if (outsideZoneSince !== null) p.outsideZoneSince = outsideZoneSince;
+  if (reconnectTimer !== null) p.reconnectTimer = reconnectTimer;
+  return p;
+}
+
+export function compactFrame({ players, tiles, ...state }: Snapshot) {
+  const cells = new Array<number>(tiles.length * 2);
+  for (let i = 0; i < tiles.length; i++) {
+    const tile = tiles[i];
+    cells[i * 2] = tile.y * CONFIG.cols + tile.x;
+    cells[i * 2 + 1] = tile.fallsAt - state.phaseStartedAt;
+  }
+  return { ...state, players: players.map(playerRow), cells };
+}
+
+export function expandFrame({ players, cells, ...state }: ReturnType<typeof compactFrame>): Snapshot {
+  const tiles: Tile[] = [];
+  for (let i = 0; i < cells.length; i += 2) {
+    tiles.push({
+      x: cells[i] % CONFIG.cols,
+      y: Math.floor(cells[i] / CONFIG.cols),
+      fallsAt: state.phaseStartedAt + cells[i + 1],
+    });
+  }
+  return { ...state, players: players.map(readPlayer), tiles };
+}
+
 export type ServerEvents = {
   testInstance: (tag: string) => void;
   snapshot: (state: Snapshot) => void;
+  frame: (state: ReturnType<typeof compactFrame>) => void;
   notice: (notice: { message: string }) => void;
 };
 export type ClientEvents = {

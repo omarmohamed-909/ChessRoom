@@ -8,10 +8,12 @@ import { Server, type Socket } from 'socket.io';
 import { z } from 'zod';
 import {
   CONFIG,
+  GAMES,
   PROTOCOL,
   REWARDS,
   SKINS,
   commandSchema,
+  compactFrame,
   inputSchema,
   makePlayer,
   snapshot,
@@ -32,6 +34,7 @@ import {
 import { Store, type StoreOptions } from './store.js';
 import { ResultQueue } from './results.js';
 import { configurationIssues } from './config.js';
+import { broadcastSchedule } from './broadcast.js';
 
 type Session = { id: string };
 type Data = { playerId: string; room?: string };
@@ -363,10 +366,13 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     // Replaying old positions after a network stall only delays the current frame.
     pingInterval: 8000,
     pingTimeout: 12000,
-    perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 1 }, serverNoContextTakeover: true },
+    // Two-player frames can now fit under 1 KiB. Keep compressing these while
+    // leaving small acknowledgments and control messages alone.
+    perMessageDeflate: { threshold: 512, zlibDeflateOptions: { level: 1 }, serverNoContextTakeover: true },
     allowRequest: (req, callback) =>
       callback(null, !req.headers.origin || req.headers.origin === origin),
   });
+  const schedule = broadcastSchedule<Room>(CONFIG.snapshotRate);
   const rooms = new Map<string, Room>(),
     members = new Map<string, string>(),
     sockets = new Map<string, GameSocket>(),
@@ -437,21 +443,35 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
   }
   function publish(room: Room, replaceable = false) {
     const now = Date.now();
+    const live = replaceable && (room.phase === 'playing' || room.phase === 'vote');
     // Reuse one encoded packet unless the current game contains viewer-specific hints.
     if (room.game !== 'doors' || room.phase !== 'playing') {
       const channel = io.to(room.code);
-      (replaceable ? channel.volatile : channel).emit('snapshot', snapshot(room, now));
+      const state = snapshot(room, now);
+      if (live && room.players.every(p =>
+        p.bot || !p.connected || sockets.get(p.id)?.handshake.auth?.compact === 1
+      )) channel.volatile.emit('frame', compactFrame(state));
+      else (replaceable ? channel.volatile : channel).emit('snapshot', state);
       return;
     }
     for (const player of room.players) {
       if (!player.connected || player.bot || members.get(player.id) !== room.code) continue;
       const target = sockets.get(player.id);
-      if (target) (replaceable ? target.volatile : target).emit('snapshot', snapshot(room, now, player.id));
+      if (!target) continue;
+      const state = snapshot(room, now, player.id);
+      if (live && target.handshake.auth?.compact === 1)
+        target.volatile.emit('frame', compactFrame(state));
+      else (replaceable ? target.volatile : target).emit('snapshot', state);
     }
   }
   function removeRoom(room: Room) {
+    schedule.remove(room);
     rooms.delete(room.code);
-    for (const [id, code] of members) if (code === room.code) members.delete(id);
+    for (const p of room.players) if (members.get(p.id) === room.code) members.delete(p.id);
+  }
+  function hasHumanSeat(room: Room, now: number) {
+    return room.players.some(p => !p.bot && (p.connected ||
+      (p.disconnectedAt !== null && now - p.disconnectedAt < CONFIG.reconnectMs)));
   }
   function leave(socket: GameSocket, explicit: boolean) {
     const room = roomFor(socket.data.playerId);
@@ -474,14 +494,8 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       members.delete(p.id);
       socket.leave(room.code);
       socket.data.room = undefined;
-      const anyHumanRemaining = room.players.some(
-        (x) =>
-          !x.bot &&
-          (x.connected ||
-            (x.disconnectedAt !== null && Date.now() - x.disconnectedAt < CONFIG.reconnectMs)),
-      );
       // An explicit exit frees capacity immediately. Keep disconnected players' reconnect window.
-      if (!anyHumanRemaining) {
+      if (!hasHumanSeat(room, Date.now())) {
         removeRoom(room);
         return;
       }
@@ -522,7 +536,10 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         if (draining) throw new Error('MAINTENANCE');
         if (!canSave()) throw new Error('SERVICE_UNAVAILABLE');
         if (rooms.size >= Number(process.env.MAX_ROOMS || 10)) throw new Error('SERVER_FULL');
-        if (limited(`create:${id}`, 5, 60000)) throw new Error('RATE_LIMITED');
+        // Let one guest try the entire carousel without spending their multiplayer quota.
+        const practice = c.type === 'create' && c.training;
+        if (limited(`${practice ? 'practice' : 'create'}:${id}`, practice ? GAMES.length : 5, 60000))
+          throw new Error('RATE_LIMITED');
         let code = '';
         do {
           code = Array.from(
@@ -538,6 +555,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         }
         if (c.type === 'quickMatch') room.publicRoom = true;
         rooms.set(code, room);
+        schedule.add(room);
         metrics.created++;
       } else {
         if (room.training && room.hostId !== id) throw new Error('ROOM_FULL');
@@ -743,6 +761,11 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     if (rooms.size) metrics.maxTickGapMs = Math.max(metrics.maxTickGapMs, now - lastTick);
     lastTick = now;
     for (const room of rooms.values()) {
+      // No human can resume this room. A bot must not keep its simulation alive.
+      if (!hasHumanSeat(room, now)) {
+        removeRoom(room);
+        continue;
+      }
       const before = room.phase;
       step(room, now, dt);
       if (before !== room.phase) publish(room);
@@ -751,27 +774,18 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
         results.enqueue(snapshot(room, now));
       }
       if (before !== 'cancelled' && room.phase === 'cancelled') metrics.cancelled++;
-      // Practice has a single human seat. Once its reconnect
-      // window expires, a closed tab shouldn't reserve a room for ten minutes.
-      const idleTimeout = room.training ? CONFIG.reconnectMs : 600000;
-      if (now - room.updatedAt >= idleTimeout && !room.players.some((p) => p.connected && !p.bot)) {
-        removeRoom(room);
-      }
     }
     results.flush(now);
   }, 1000 / CONFIG.tickRate);
-  let frame = 0, lastBroadcast = Date.now();
   const broadcast = setInterval(() => {
-    const now = Date.now();
-    if (rooms.size) metrics.maxBroadcastGapMs = Math.max(metrics.maxBroadcastGapMs, now - lastBroadcast);
-    lastBroadcast = now;
-    frame = (frame + 1) % CONFIG.snapshotRate;
-    for (const room of rooms.values()) {
+    const { group, heartbeat, gapMs } = schedule.next();
+    if (group.size) metrics.maxBroadcastGapMs = Math.max(metrics.maxBroadcastGapMs, gapMs);
+    for (const room of group) {
       // Commands, phase changes and saves are reliable. Idle rooms need only a heartbeat.
-      if (frame && room.phase !== 'playing' && room.phase !== 'vote') continue;
+      if (!heartbeat && room.phase !== 'playing' && room.phase !== 'vote') continue;
       if (room.players.some((p) => p.connected && !p.bot)) publish(room, true);
     }
-  }, 1000 / CONFIG.snapshotRate);
+  }, schedule.intervalMs);
   const cleanup = setInterval(() => {
     const now = Date.now();
     for (const [k, v] of limits) if (v.until < now) limits.delete(k);
@@ -842,8 +856,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       while (Date.now() < deadline) {
         const active = [...rooms.values()].some(
           (room) =>
-            room.players.some((player) => !player.bot && (player.connected ||
-              (player.disconnectedAt !== null && Date.now() - player.disconnectedAt < CONFIG.reconnectMs))) &&
+            hasHumanSeat(room, Date.now()) &&
             !['lobby', 'finished', 'cancelled'].includes(room.phase),
         );
         if (!active && results.size === 0) return true;

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { CONFIG } from '@chaos/shared';
+import { CONFIG, expandFrame } from '@chaos/shared';
 import type { Ack, Command, Snapshot, ClientEvents, ServerEvents } from '@chaos/shared';
 export function serverUrl() {
   if (process.env.NEXT_PUBLIC_VERCEL_TRIAL === '1' && typeof window !== 'undefined')
@@ -47,6 +47,29 @@ export function useConnection() {
     let retry: ReturnType<typeof setTimeout>;
     let monitor: ReturnType<typeof setInterval>;
     let lastFrame = 0, interruptedAt = 0, requestedFrame = false;
+    let waitingForNetwork = false;
+    function offline() {
+      const s = socket.current;
+      if (!s?.active) return;
+      waitingForNetwork = true;
+      // Do not wait for the heartbeat timeout or queue input on a dead transport.
+      s.disconnect();
+      setConnection('offline');
+    }
+    function wake() {
+      const s = socket.current;
+      if (disposed || !s || document.hidden || !navigator.onLine) return;
+      if (waitingForNetwork) {
+        waitingForNetwork = false;
+        s.connect();
+      } else if (s.connected && room.current && !requestedFrame) {
+        // A suspended mobile tab may have missed several seconds of updates.
+        // Give the existing socket a chance to catch up before replacing it.
+        requestedFrame = true;
+        lastFrame = performance.now() - 2000;
+        s.emit('resync');
+      }
+    }
     async function connect() {
       try {
         const response = await fetch(`${serverUrl()}/api/session`, {
@@ -70,7 +93,7 @@ export function useConnection() {
             transports: ['websocket'],
           }),
           withCredentials: true,
-          auth: (done) => done({ resume: room.current }),
+          auth: (done) => done({ resume: room.current, compact: 1 }),
           timeout: 8000,
           autoConnect: false,
           reconnectionDelay: 500,
@@ -78,6 +101,7 @@ export function useConnection() {
         });
         socket.current = s;
         s.on('connect', () => {
+          waitingForNetwork = false;
           clearTimeout(retry);
           lastFrame = performance.now();
           requestedFrame = false;
@@ -90,7 +114,7 @@ export function useConnection() {
         });
         // Request one reliable update before replacing a potentially healthy transport.
         monitor = setInterval(() => {
-          if (!s.connected || !room.current) return;
+          if (!s.connected || !room.current || document.hidden) return;
           const age = performance.now() - lastFrame;
           if (age > 5000) s.disconnect().connect();
           else if (age > 2000 && !requestedFrame) {
@@ -131,13 +155,17 @@ export function useConnection() {
             setAttempt((n) => n + 1);
           }
         });
-        s.on('snapshot', (next) => {
+        function receive(next: Snapshot) {
           if (disposed || (room.current && room.current !== next.code)) return;
           lastFrame = performance.now();
           requestedFrame = false;
           interruptedAt = 0;
           setState(next);
           setConnection('online');
+        }
+        s.on('snapshot', receive);
+        s.on('frame', (frame) => {
+          if (!document.hidden) receive(expandFrame(frame));
         });
         s.on('notice', (n) => {
           setNotice(n.message);
@@ -154,12 +182,18 @@ export function useConnection() {
         }
       }
     }
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', wake);
+    document.addEventListener('visibilitychange', wake);
     connect();
     return () => {
       disposed = true;
       controller.abort();
       clearTimeout(retry);
       clearInterval(monitor);
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', wake);
+      document.removeEventListener('visibilitychange', wake);
       socket.current?.disconnect();
       socket.current = null;
     };

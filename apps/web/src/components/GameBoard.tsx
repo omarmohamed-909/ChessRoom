@@ -30,7 +30,7 @@ import { Bomb, Zap, ChevronUp } from 'lucide-react';
 import arenaStyles from './arena3d.module.css';
 import { FALL_MS, playbackAt, pushFall, type RoundClip } from './pushPlayback';
 import { blastFlight, fuseTicker, PLUME_MS, samplePlume } from './bombEffects';
-import type { Graphics } from './renderQuality';
+import { mobileFramePacer, type Graphics } from './renderQuality';
 export { tone };
 export type Settings = { sound: boolean; crowd: boolean; music: boolean; motion: boolean; haptics: boolean; mute: boolean; graphics: Graphics; meter: boolean };
 type Props = {
@@ -121,6 +121,13 @@ export default function GameBoard(props: Props) {
   const dashAction = useRef(triggerDash);
   dashAction.current = triggerDash;
   const measuring = props.settings.meter && ['vote', 'playing'].includes(props.state.phase);
+  const resetInput = useRef<() => void>(() => {});
+  useEffect(() => {
+    const socket = props.socket;
+    const disconnect = () => resetInput.current();
+    socket?.on('disconnect', disconnect);
+    return () => { socket?.off('disconnect', disconnect); };
+  }, [props.socket]);
   useEffect(() => {
     if (!measuring) return;
     const socket = props.socket;
@@ -148,10 +155,12 @@ export default function GameBoard(props: Props) {
     }, 1000);
     document.addEventListener('visibilitychange', reset);
     socket?.on('snapshot', snapshot);
+    socket?.on('frame', snapshot);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', reset);
       socket?.off('snapshot', snapshot);
+      socket?.off('frame', snapshot);
     };
   }, [measuring, props.socket, props.state.phase]);
   useEffect(() => {
@@ -220,6 +229,8 @@ export default function GameBoard(props: Props) {
     class InputLoop {
       seq = 0;
       lastSent = -Infinity;
+      lastX = 0;
+      lastY = 0;
       wasMoving = false;
       seen = 0;
       phase = '';
@@ -270,10 +281,15 @@ export default function GameBoard(props: Props) {
         const moving = !!(dir.x || dir.y);
         // A held direction needs refreshing before inputTtl. A reliable stop does not.
         if (!reliable && !moving && !this.wasMoving) return;
-        if (!reliable && moving && this.wasMoving && now - this.lastSent < 16) return;
+        // Refresh unchanged holds around 10 Hz. Two refreshes fit inside the
+        // server TTL. Turns, starts, stops and dash aim remain immediate.
+        const unchanged = this.lastX === dir.x && this.lastY === dir.y;
+        if (!reliable && moving && this.wasMoving && now - this.lastSent < (unchanged ? 90 : 16)) return;
         const transition = moving !== this.wasMoving;
         this.wasMoving = moving;
         this.lastSent = now;
+        this.lastX = dir.x;
+        this.lastY = dir.y;
         this.seq = Math.max(this.seq, p.lastSeq) + 1;
         const channel = reliable || transition ? socket : socket.volatile;
         channel.emit('input', {
@@ -366,7 +382,7 @@ export default function GameBoard(props: Props) {
           this.dashDirection = { x: heading.x / length, y: heading.y / length };
         }
         const dashing = serverNow < Math.max(p.dashUntil, this.localDash);
-        if (active) {
+        if (active && serverNow - state.serverTime <= CONFIG.inputTtl) {
           const dt = Math.max(0, Math.min(delta / 1000, dashing ? 0.05 : 0.1));
           const move = dashing
             ? serverNow < this.localDash
@@ -378,15 +394,12 @@ export default function GameBoard(props: Props) {
             applyCorrection(this.predicted, this.correction, dt);
             if (this.boosting && !dashing) this.glide = { x: 0, y: 0 };
             this.boosting = dashing;
-            // Stop extrapolating after the input timeout if snapshots stall.
-            if (serverNow - state.serverTime <= CONFIG.inputTtl) {
-              this.glide = pushDrive(this.glide, move, dt,
-                state.game === 'push' && state.vote?.selected === 1, dashing,
-                state.bomb?.holder === p.color);
-              this.predicted.x += this.glide.x * dt;
-              this.predicted.y += this.glide.y * dt;
-              if (state.game === 'bomb') confineBomb(this.predicted, this.glide);
-            }
+            this.glide = pushDrive(this.glide, move, dt,
+              state.game === 'push' && state.vote?.selected === 1, dashing,
+              state.bomb?.holder === p.color);
+            this.predicted.x += this.glide.x * dt;
+            this.predicted.y += this.glide.y * dt;
+            if (state.game === 'bomb') confineBomb(this.predicted, this.glide);
           } else {
             applyCorrection(this.predicted, this.correction, dt, dashing ? undefined : move);
             this.predicted = advancePosition(this.predicted, move, dt, dashing);
@@ -413,14 +426,28 @@ export default function GameBoard(props: Props) {
       }
     }
     const input = new InputLoop();
+    resetInput.current = () => {
+      blur();
+      input.pending.length = 0;
+      input.phase = '';
+      input.wasMoving = false;
+      input.localDash = 0;
+      setPendingDash(null);
+    };
     // Send transitions immediately and refresh held inputs independently of GPU frame rate.
     sendDirection.current = (reliable) => input.send(reliable);
     const heartbeat = window.setInterval(sendDirection.current, 50);
     const board = mount.current?.parentElement;
     if (board) board.dataset.inputReady = 'true';
     let previous = performance.now();
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const due = mobileFramePacer();
     function tick(time: number) {
       if (disposed || fallbackStarted) return;
+      if (document.hidden || (touch && !due(time, document.documentElement.dataset.graphics === 'lite'))) {
+        frameId = requestAnimationFrame(tick);
+        return;
+      }
       const delta = time - previous;
       previous = time;
       const frame = input.update(delta);
@@ -1012,13 +1039,14 @@ export default function GameBoard(props: Props) {
           scene: Arena,
           scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
           render: { antialias: true },
-          fps: { target: 60 },
+          fps: { target: 60, limit: touch && document.documentElement.dataset.graphics === 'lite' ? 30 : 60 },
         });
       });
     }
     return () => {
       disposed = true;
       window.clearInterval(heartbeat);
+      resetInput.current = () => undefined;
       sendDirection.current = () => undefined;
       if (board) delete board.dataset.inputReady;
       cancelAnimationFrame(frameId);

@@ -2,6 +2,20 @@ import type { WebGLRenderer } from 'three';
 
 export type Graphics = 'auto' | 'lite' | 'full';
 
+// Carry the remainder across displays such as 90 Hz so 60 fps doesn't become
+// 45 fps. After a long pause submit just one frame and reset the deadline.
+export function mobileFramePacer() {
+  let next = 0, period = 0;
+  return (time: number, lite: boolean) => {
+    const step = 1000 / (lite ? 30 : 60);
+    if (period !== step || time - next > step) next = time;
+    period = step;
+    if (time + 0.5 < next) return false;
+    next += step;
+    return true;
+  };
+}
+
 export function limitedPhone(touch: boolean, cores: number, memory?: number) {
   return (
     touch && ((cores > 0 && cores <= 4) || (memory !== undefined && memory > 0 && memory <= 4))

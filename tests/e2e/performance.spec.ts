@@ -38,6 +38,11 @@ test('low-end phone uses lite graphics and stops idle traffic under CPU throttli
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await page.keyboard.down('ArrowRight');
   await expect.poll(() => inputs.filter((x) => x > 0).length).toBeGreaterThan(2);
+  const moving = inputs.length;
+  await page.waitForTimeout(1000);
+  const held = inputs.length - moving;
+  expect(held).toBeGreaterThan(2);
+  expect(held).toBeLessThanOrEqual(13);
   await page.keyboard.up('ArrowRight');
   await expect.poll(() => inputs.at(-1)).toBe(0);
   const count = inputs.length;

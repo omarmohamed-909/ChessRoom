@@ -1,0 +1,212 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { deflateRawSync } from 'node:zlib';
+import { io, type Socket } from 'socket.io-client';
+import { afterEach, expect, it } from 'vitest';
+import { makeServer } from '../apps/server/src/app';
+import { beginRound, closeVote, createRoom, startMatch } from '../apps/server/src/engine';
+import {
+  CONFIG,
+  GAMES,
+  compactFrame,
+  expandFrame,
+  makePlayer,
+  snapshot,
+  type Snapshot,
+} from '../packages/shared/src/index';
+
+it.each(GAMES)('round-trips six-player %s frames through the wire with less data', (game) => {
+  const now = 1700000000000;
+  const room = createRoom('TESTAB', randomUUID(), 'نور', 'sprout', now);
+  room.playlist = [game];
+  for (let n = 1; n < 6; n++)
+    room.players.push(makePlayer(randomUUID(), 'Player ' + n, n, 'classic', now));
+  for (const p of room.players) p.ready = true;
+  startMatch(room, now);
+  closeVote(room, now + 8000);
+  beginRound(room, now + 10000);
+  Object.assign(room.players[3], { bot: true, botDifficulty: 'hard', rematchRequested: false });
+  Object.assign(room.players[2], {
+    connected: false,
+    disconnectedAt: now + 10300,
+    outsideZoneSince: now + 10200,
+  });
+  Object.assign(room.players[1], {
+    doorStage: 1,
+    feedback: { kind: 'correctDoor', at: now + 10400, value: 1 },
+  });
+  const state = snapshot(room, now + 10500, room.players[1].id);
+  const normal = JSON.stringify(state);
+  const packed = JSON.stringify(compactFrame(state));
+  expect(expandFrame(JSON.parse(packed))).toStrictEqual(JSON.parse(normal));
+  expect(packed.length).toBeLessThan(normal.length * 0.7);
+  const size = (s: string) => deflateRawSync(s, { level: 1 }).length;
+  expect(size(packed)).toBeLessThan(size(normal));
+});
+
+let server: Awaited<ReturnType<typeof makeServer>>;
+const clients: Socket[] = [];
+let closeServer: (() => Promise<void>) | undefined;
+async function openServer() {
+  const dataDir = await mkdtemp(join(tmpdir(), 'chaos-net-'));
+  server = await makeServer({ store: { uri: '', production: false, dataDir } });
+  closeServer = () => server.close();
+  await new Promise<void>((resolve) => server.http.listen(0, '127.0.0.1', resolve));
+}
+afterEach(async () => {
+  for (const s of clients.splice(0)) s.disconnect();
+  await closeServer?.();
+  closeServer = undefined;
+});
+async function guest(compact = true) {
+  const url = 'http://127.0.0.1:' + (server.http.address() as { port: number }).port;
+  const session = await fetch(url + '/api/session', { method: 'POST' });
+  const cookie = session.headers.getSetCookie()[0].split(';')[0];
+  const s = io(url, {
+    transports: ['websocket'],
+    autoConnect: false,
+    reconnection: false,
+    extraHeaders: { Cookie: cookie },
+    auth: compact ? { compact: 1 } : {},
+  });
+  clients.push(s);
+  await new Promise<void>((resolve, reject) =>
+    s.once('connect', resolve).once('connect_error', reject).connect(),
+  );
+  return s;
+}
+async function send(s: Socket, type: string, other: Record<string, unknown> = {}) {
+  return s.timeout(3000).emitWithAck('command', { id: randomUUID(), type, ...other });
+}
+const profile = { name: 'Tester', skin: 'classic' };
+
+it('accepts all six practice cards, then still allows a multiplayer room while limiting repeats', async () => {
+  await openServer();
+  const s = await guest();
+  for (const practiceGame of GAMES) {
+    const c = await send(s, 'create', { ...profile, training: true, practiceGame });
+    expect(c.ok).toBe(true);
+    expect((await send(s, 'start')).ok).toBe(true);
+    expect(server.rooms.get(c.code)?.game).toBe(practiceGame);
+    expect((await send(s, 'leave')).ok).toBe(true);
+  }
+  expect((await send(s, 'create', { ...profile, training: true })).error).toBe('RATE_LIMITED');
+  expect((await send(s, 'create', profile)).ok).toBe(true);
+});
+
+it('releases capacity after the last human reservation expires even with bots', async () => {
+  await openServer();
+  const [host, peer, next] = await Promise.all([guest(), guest(), guest()]);
+  const { code } = await send(host, 'create', profile);
+  await send(peer, 'join', { ...profile, code });
+  expect((await send(host, 'addBot', { lang: 'en' })).ok).toBe(true);
+  const room = server.rooms.get(code)!;
+  host.disconnect();
+  peer.disconnect();
+  await expect.poll(() => room.players.filter((p) => !p.connected).length).toBe(2);
+  const old = process.env.MAX_ROOMS;
+  try {
+    process.env.MAX_ROOMS = '1';
+    room.players[0].disconnectedAt = Date.now() - CONFIG.reconnectMs;
+    expect((await send(next, 'quickMatch', profile)).error).toBe('SERVER_FULL');
+    expect(server.rooms.has(code)).toBe(true);
+    room.players[1].disconnectedAt = Date.now() - CONFIG.reconnectMs;
+    await expect.poll(() => server.rooms.size).toBe(0);
+    expect((await send(next, 'quickMatch', profile)).ok).toBe(true);
+  } finally {
+    if (old === undefined) delete process.env.MAX_ROOMS;
+    else process.env.MAX_ROOMS = old;
+  }
+});
+
+it('keeps legacy snapshots for mixed clients and sends only each viewer’s own door clues', async () => {
+  await openServer();
+  const [host, legacy] = await Promise.all([guest(), guest(false)]);
+  const { code } = await send(host, 'create', profile);
+  await send(legacy, 'join', { ...profile, code });
+  await send(host, 'playlist', { playlist: ['doors'] });
+  for (const s of [host, legacy]) await send(s, 'ready', { ready: true });
+  await send(host, 'start');
+  const room = server.rooms.get(code)!;
+  const lobby = new Promise<Snapshot>((resolve) => legacy.once('snapshot', resolve));
+  expect((await lobby).phase).toBe('vote');
+  closeVote(room, Date.now());
+  beginRound(room, Date.now());
+  room.players[1].doorStage = 1;
+  const [mine, theirs] = await Promise.all([
+    new Promise<Snapshot>((resolve) => host.once('frame', (f) => resolve(expandFrame(f)))),
+    new Promise<Snapshot>((resolve) => legacy.once('snapshot', resolve)),
+  ]);
+  expect(mine.doors.map((d) => d.clue)).toEqual([room.doors[0].target, null, null]);
+  expect(theirs.doors.map((d) => d.clue)).toEqual([null, room.doors[1].target, null]);
+});
+
+it('keeps six independent guests in sync through a disconnect, resume and fresh input', async () => {
+  await openServer();
+  const peers = await Promise.all(Array.from({ length: 6 }, () => guest()));
+  const [host, ...others] = peers;
+  const { code } = await send(host, 'quickMatch', profile);
+  for (const [i, s] of others.entries()) {
+    expect(await send(s, 'quickMatch', { ...profile, name: 'Guest ' + i })).toMatchObject({
+      ok: true,
+      code,
+    });
+  }
+  await send(host, 'playlist', { playlist: ['push'] });
+  for (const s of peers) await send(s, 'ready', { ready: true });
+  expect((await send(host, 'start')).ok).toBe(true);
+  const room = server.rooms.get(code)!;
+  const { matchId, round } = room;
+  closeVote(room, Date.now());
+  beginRound(room, Date.now());
+  const states: (Snapshot | undefined)[] = [];
+  const counts = peers.map(() => 0);
+  peers.forEach((s, i) => {
+    s.on('frame', (f) => {
+      states[i] = expandFrame(f);
+      counts[i]++;
+    });
+    s.emit('input', { x: 0, y: 0.15, seq: 1, matchId, round });
+  });
+  await expect.poll(() => Math.min(...counts)).toBeGreaterThanOrEqual(5);
+  const ids = room.players.map((p) => p.id);
+  for (const state of states) {
+    expect(state).toMatchObject({ phase: 'playing', game: 'push', matchId });
+    expect(state!.players.map((p) => p.id)).toEqual(ids);
+    expect(state!.players.every((p) => p.lastSeq === 1)).toBe(true);
+  }
+  const lost = peers[4];
+  lost.disconnect();
+  await expect.poll(() => states[0]?.players[4].connected).toBe(false);
+  expect(states[0]?.players[4].reconnectTimer?.remainingMs).toBeGreaterThan(0);
+  const fresh = new Promise<Snapshot>((resolve) => lost.once('snapshot', resolve));
+  lost.auth = { resume: code, compact: 1 };
+  lost.connect();
+  const restored = await fresh;
+  expect(restored.players[4]).toMatchObject({
+    id: ids[4],
+    connected: true,
+    eligible: true,
+    lastSeq: -1,
+  });
+  expect(restored.matchId).toBe(matchId);
+  expect(restored.players).toHaveLength(6);
+  lost.emit('input', { x: 0, y: -1, seq: 2, matchId, round });
+  await expect.poll(() => states.every((state) => state?.players[4].lastSeq === 2)).toBe(true);
+  const results = peers.map(
+    (s) =>
+      new Promise<Snapshot>((resolve) => {
+        s.on('snapshot', (state: Snapshot) => {
+          if (state.phase === 'finished') resolve(state);
+        });
+      }),
+  );
+  room.endsAt = Date.now();
+  await expect.poll(() => room.phase).toBe('roundResults');
+  room.endsAt = Date.now();
+  const scores = (await Promise.all(results)).map((s) => s.finalists?.map((p) => [p.id, p.score]));
+  expect(scores[0]).toHaveLength(6);
+  expect(scores.every((s) => JSON.stringify(s) === JSON.stringify(scores[0]))).toBe(true);
+});

@@ -12,15 +12,19 @@ After a match finishes, a guest can send `{type: 'requestRematch', id, matchId, 
 
 `resync()` requests a reliable snapshot for the requesting viewer only. After two seconds without a room frame, the browser sends one request. The server limits requests to one per second per player. After five seconds without a frame the client reconnects. Disconnected seats expose only the remaining reservation time in `reconnectTimer.remainingMs`.
 
-For single-game practice, send `create` with `training: true` and a `practiceGame` of `tiles`, `batteries`, `doors` or `zone`, then send `start`. Omitting the game keeps the full training playlist. Multiplayer rooms ignore this field.
+For single-game practice, send `create` with `training: true` and a `practiceGame` of `tiles`, `batteries`, `doors`, `zone`, `push` or `bomb`, then send `start`. Omitting the game keeps the default training playlist. A guest can start six practice rooms per minute. The five multiplayer creations per minute use a separate counter. Both share the server's room capacity.
 
 `command(payload, ack)`: discriminated Zod union. All commands include a UUID `id`. Commands: `create`, `join`, `ready`, `appearance`, `start`, `dash`, `emoji`, `rematch`, `leave`, `kick`. Create/join include a validated nickname and allowed skin. Join includes a six-character room code. Appearance selects a free preview skin without changing collision or room color. No command can write score, rule selection, position or ownership.
 
 Acknowledgment: `{ ok, error?, code? }`. Results are deduplicated by `(playerId, commandId)` for two minutes. Clients retry acknowledgments up to three attempts with the **same** ID. Dash also includes `matchId`, `round` and `phase`; delayed commands from a previous stage are rejected. This is bounded retry/idempotency, not a promise of exactly-once network delivery.
 
-`input({ x, y, seq, matchId, round })`: volatile, 20 Hz client sampling. Direction components must be finite in [-1, 1]. Server rejects wrong match/round and non-increasing sequence. Input expires after 250 ms. Client never buffers movement for replay across a disconnect.
+`input({ x, y, seq, matchId, round })` sends starts, stops and dash aim immediately. The client samples held movement every 50 ms and refreshes unchanged directions at about 10 Hz with volatile packets. Idle controls send no heartbeat. Direction components must be finite in [-1, 1]. The server rejects stale match, round and sequence values. Input expires after 250 ms. Disconnecting clears held controls and pending prediction.
 
 ## Server events
+
+Clients advertising `auth.compact: 1` accept `frame` during voting and play. This is an independent, replaceable snapshot. The shared codec packs public players into ordered arrays and encodes each tile as a cell index and time offset from the phase start. No previous frame is needed to decode it. Door hints are filtered per viewer before packing. Rooms with older clients keep shared `snapshot` broadcasts. Reliable updates for membership, phase changes, commands and resynchronization always use `snapshot`.
+
+On return to the foreground the browser requests a fresh state. When connectivity returns after an offline event it reconnects using the signed guest session. A disconnected player's seat stays reserved for 20 seconds. Once the last human reservation expires the server releases the room, including any bots. Explicit departure by the last human with no outstanding reservations frees it immediately.
 
 In a finished room, `finalists` captures each participant's ID, name, color, skin, bot flag and score at the finish. Use it for the podium and downloaded result card even if someone leaves or a new host takes over. The live `players` list continues to reflect membership. Older snapshots fall back to playing members.
 
@@ -46,3 +50,9 @@ Phase changes and vote/round/final outcomes are in every complete snapshot, so a
 - `POST /api/admin/close`: `{ code }` cancels a room's current match.
 
 Rate limits are in-memory per process, suitable for the single-node release. Do not horizontally scale without replacing the limiter, session coordination, and authoritative room ownership/routing together.
+
+## Repeating a local network check
+
+Leave `LOAD_URL` unset to start an isolated server with temporary storage. Run `npm run test:load` with `LOAD_ROOMS=10`, `LOAD_PLAYERS=6`, `LOAD_GAME=push` and `LOAD_SECONDS=50` for the short Push Arena check. Set `LOAD_COMPACT=0` for a comparison with legacy snapshots. The default client requests compact frames and reports how many it received. Omit `LOAD_GAME` for the default playlist.
+
+Use the playing gap percentiles for update cadence. The overall maximum gap includes the slower lobby and results heartbeats. The local load client and server share a process, so these measurements include client work and exclude real mobile network latency.
