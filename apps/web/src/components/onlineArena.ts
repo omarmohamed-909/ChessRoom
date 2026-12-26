@@ -1,4 +1,5 @@
 import { characterRig } from './characterRig';
+import { trailColors } from './characters';
 import { arenaRatio, frameBudget, frameGate, preferLite, softwareRendering, type Graphics } from './renderQuality';
 import * as T from 'three';
 import { loadModel, takeArena } from '../lib/models';
@@ -7,6 +8,7 @@ import {
   COLORS,
   CONFIG,
   pushRadius,
+  trailFor,
   type Point,
   type Snapshot,
   type GameKind,
@@ -198,7 +200,11 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
       seat.surprise.visible = !p.alive;
       seat.face.matrix.copy(seat.helmet.matrixWorld);
       seat.face.matrixWorldNeedsUpdate = true;
-      if (dash && !reduced) fx.trail(model.position, serverNow, slot);
+      const trail = dash ? trailFor(p.flair) : 'classic';
+      if (dash && !reduced) {
+        const predictedDash = local && serverNow >= p.dashUntil;
+        fx.trail(model.position, serverNow, slot, trail, predictedDash ? p.faceX : p.dashX, predictedDash ? p.faceY : p.dashY);
+      }
       if (seat.kit) {
         seat.kit.visible = true;
         seat.kit.matrix.copy(creature ? model.matrixWorld : seat.helmet.matrixWorld);
@@ -221,7 +227,7 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
         (state.game === 'zone' && p.outsideZoneSince !== undefined) ||
         (state.game === 'push' && Math.hypot(x,z) > pushRadius(serverNow-state.phaseStartedAt)-0.6)
       );
-      ring.material.color.set(exposed ? '#ff354b' : COLORS[slot]);
+      ring.material.color.set(exposed ? '#ff354b' : trail === 'classic' ? COLORS[slot] : trailColors[trail][0]);
       shadow.visible = p.alive;
       shadow.position.set(model.position.x, 0.026, model.position.z);
       ring.position.set(model.position.x, 0.035, model.position.z);

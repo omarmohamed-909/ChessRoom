@@ -1,4 +1,4 @@
-import { REWARDS, type RewardSkin, type Skin } from '@chaos/shared';
+import { isHelmet, REWARDS, type RewardSkin, type Skin } from '@chaos/shared';
 export default function Avatar({
   color = '#b9ff66',
   skin = 'classic',
@@ -20,11 +20,12 @@ export default function Avatar({
       viewBox="0 0 100 110"
       fill="none"
       aria-hidden="true"
+      data-skin={skin}
     >
       <ellipse cx="50" cy="99" rx="30" ry="7" fill="#000" opacity=".22" />
-      {skin === 'classic' || skin in REWARDS ? (
+      {skin === 'classic' || skin in REWARDS || isHelmet(skin) ? (
         <>
-          <path d="M37 24L30 6M63 24L70 6" stroke={color} strokeWidth="7" strokeLinecap="round" />
+          {!isHelmet(skin) && <path d="M37 24L30 6M63 24L70 6" stroke={color} strokeWidth="7" strokeLinecap="round" />}
           <rect x="26" y="49" width="48" height="41" rx="18" fill="#eeeaff" />
           <rect x="37" y="70" width="26" height="11" rx="4" fill="#1a1636" />
           <path d="M44 73V78M50 73V78M56 73V78" stroke="white" strokeWidth="3" />
@@ -165,7 +166,35 @@ export default function Avatar({
           ))}
         </g>
       )}
-      {skin in REWARDS && (
+      {skin === 'orbit' && (
+        <g stroke="#36257c" strokeWidth="2">
+          <path d="M13 31V49M87 31V49" stroke="#6851eb" strokeWidth="13" strokeLinecap="round"/>
+          <path d="M10 32V46M90 32V46" stroke="#69ffff" strokeWidth="5" strokeLinecap="round"/>
+          <circle cx="50" cy="14" r="12" fill="#855bff"/>
+          <ellipse cx="50" cy="14" rx="24" ry="5" transform="rotate(-14 50 14)" stroke="#ffcb43" strokeWidth="4"/>
+          <circle cx="75" cy="7" r="5" fill="#69ffff"/>
+        </g>
+      )}
+      {skin === 'ember' && (
+        <g strokeLinejoin="round">
+          <path d="M17 30L8 5L34 19L37 9L44 17L51 1L60 18L69 9L68 19L92 5L83 30L68 22H32Z" fill="#ff5026" stroke="#b7341d" strokeWidth="2"/>
+          <path d="M21 26L15 13L29 22M40 21L51 9L60 21L50 30M79 26L85 13L71 22" fill="#ffdf53"/>
+        </g>
+      )}
+      {skin === 'frost' && (
+        <g stroke="#219dec" strokeWidth="2" strokeLinejoin="round" fill="#71eeff">
+          <path d="M17 27L10 8L32 17L35 6L50 18L65 6L68 17L90 8L83 27L67 21H33Z"/>
+          <path d="M50 1L61 19L50 31L39 19Z" fill="#e5ffff"/>
+          <path d="M50 2V29L40 19Z" fill="#8cefff" stroke="none"/>
+        </g>
+      )}
+      {skin === 'volt' && (
+        <g fill="#ffdf3c" stroke="#6643c6" strokeWidth="3" strokeLinejoin="round">
+          <path d="M15 22L2 10L8 29L2 26L17 47L14 31L21 34ZM85 22L98 10L92 29L98 26L83 47L86 31L79 34Z"/>
+          <path d="M22 20H78M50 5L61 19L50 30L39 19Z"/>
+        </g>
+      )}
+      {(skin === 'champion' || skin === 'eclipse') && (
         <g fill={REWARDS[skin as RewardSkin].color} stroke="#242138" strokeWidth="3">
           {skin === 'champion' ? (
             <path d="M29 29L25 13L39 17L50 3L61 17L75 13L71 29Z" />

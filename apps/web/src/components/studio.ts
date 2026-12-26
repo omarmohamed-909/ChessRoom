@@ -2,7 +2,7 @@ import { characterRig } from './characterRig';
 import { frameGate, softwareRendering } from './renderQuality';
 import * as T from 'three';
 import { loadModel } from '../lib/models';
-import { COLORS, type Skin } from '@chaos/shared';
+import { COLORS, danceFor, type Skin } from '@chaos/shared';
 import { batchScenery } from '../app/playground/skyfall';
 import { expression } from './arenaEffects';
 import { detachPedestal } from './podium';
@@ -11,6 +11,7 @@ export type StageKind = 'home' | 'lobby' | 'wardrobe' | 'podium';
 export type Actor = {
   id: string;
   skin: Skin;
+  flair?: number;
   color: number;
   ready?: boolean;
   rank?: number;
@@ -54,6 +55,8 @@ function dancer(source: T.Group, looks: T.Group) {
   model.add(shadow);
   let prev = '',
     since = 0,
+    moveSince = 0,
+    previousMove = '',
     readyAt = -100,
     ready = false;
   return {
@@ -73,23 +76,52 @@ function dancer(source: T.Group, looks: T.Group) {
       if (actor.ready && !ready) readyAt = t;
       ready = !!actor.ready;
       const wave = t * 2.6 + slot * 1.38;
-      const landing = reduced || kind === 'home'
+      const landing = reduced || kind === 'home' || kind === 'wardrobe'
         ? 1
         : Math.min(1, Math.max(0, (t - since - slot * 0.044) / 0.56));
       const pop = 1 - (1 - landing) ** 3;
       const cheer = kind === 'podium' && actor.rank === 1;
-      happy.visible = kind === 'podium';
+      const dance = cheer || kind === 'wardrobe' || (kind === 'lobby' && ready && actor.connected !== false)
+        ? danceFor(actor.flair) : 'auto';
+      if (previousMove !== dance) {
+        moveSince = t;
+        previousMove = dance;
+      }
+      const performing = dance !== 'auto';
+      happy.visible = kind === 'podium' || performing;
       eyes.forEach((eye) => (eye.visible = !happy.visible));
       const hello = kind === 'home' && slot === 0;
       const pulse = reduced ? 0 : Math.sin(wave);
-      const jump = reduced
-        ? 0
-        : cheer
-          ? actor.celebration === 'hop'
-            ? 0.31 * Math.max(0, Math.sin(t * 6.6 + slot)) ** 2
-            : 0.18 * Math.max(0, Math.sin(t * 4)) ** 2
-          : 0.31 * Math.max(0, Math.sin(Math.min(1, (t - readyAt) / 0.53) * Math.PI));
-      const creature = rig.pose(actor.skin, COLORS[actor.color], t + slot, cheer, reduced, jump, kind === 'podium' ? 'happy' : 'idle');
+      const time = Math.max(0, t - moveSince);
+      const beat = performing ? (reduced ? 0.75 : Math.sin(time * 6.2)) : 0;
+      let step = 0, lean = 0, turn = 0, jump = 0, armLift = 0;
+      if (dance === 'shuffle') {
+        step = turn = 0.19 * beat;
+        lean = -0.18 * beat;
+        jump = 0.08 * beat ** 2;
+        armLift = 1.42;
+      } else if (dance === 'twirl') {
+        const spin = Math.min(1, (time % 2.5) / 1.2);
+        turn = reduced ? 0.4 : 2 * Math.PI * spin * spin * (3 - 2 * spin);
+        lean = -0.1;
+        jump = 0.19 * Math.sin(Math.PI * spin);
+        armLift = 1.57;
+      } else if (dance === 'bounce') {
+        lean = 0.16 * beat;
+        jump = 0.33 * Math.abs(beat);
+        armLift = 1.65 + Math.abs(beat);
+      } else if (cheer) {
+        jump = actor.celebration === 'hop'
+          ? 0.31 * Math.max(0, Math.sin(t * 6.6 + slot)) ** 2
+          : 0.18 * Math.max(0, Math.sin(t * 4)) ** 2;
+      } else if (t - readyAt < 0.53) {
+        jump = 0.31 * Math.max(0, Math.sin(((t - readyAt) / 0.53) * Math.PI));
+      }
+      if (reduced) jump = 0;
+      const creature = rig.pose(
+        actor.skin, COLORS[actor.color], t + slot, cheer || performing, reduced,
+        jump, happy.visible ? 'happy' : 'idle',
+      );
       robot.visible = !creature;
       const parent = creature ? model : head;
       if (rig.group.parent !== parent) parent.add(rig.group);
@@ -100,20 +132,20 @@ function dancer(source: T.Group, looks: T.Group) {
         0.049 * pulse,
       );
       shoulders.forEach((arm, j) => {
-        arm.rotation.z =
-          (j ? 1 : -1) *
-          (cheer
-            ? 2.34 + pulse * 0.27
-            : hello && j
-              ? 1.87 + 0.42 * pulse
-              : ready
-                ? 0.64
-                : 0.18 + 0.073 * pulse);
+        const side = j ? 1 : -1;
+        if (performing) {
+          arm.rotation.z = side * armLift + (dance === 'shuffle' ? beat : 0);
+          arm.rotation.x = -0.45 + beat * 0.35;
+          return;
+        }
+        arm.rotation.z = side * (cheer
+          ? 2.34 + pulse * 0.27
+          : hello && j ? 1.87 + 0.42 * pulse : ready ? 0.64 : 0.18 + 0.073 * pulse);
         arm.rotation.x = cheer ? -0.4 : 0.075 * pulse;
       });
       eyes.forEach((eye) => (eye.scale.y = !reduced && (t + slot * 0.52) % 4.3 < 0.096 ? 0.09 : 1));
       shadow.scale.setScalar(1 - jump);
-      return { pop, pulse };
+      return { pop, pulse, step, lean, turn, performing };
     },
   };
 }
@@ -292,7 +324,7 @@ export async function mountStudio(
     }
     const reduced = lite || media.matches || document.documentElement.dataset.motion === 'reduced';
     if (reduced) {
-      const stamp = data.actors.map(a => [a.id, a.skin, a.color, a.rank, a.ready, a.connected].join(':')).join('|') + data.yaw;
+      const stamp = data.actors.map(a => [a.id, a.skin, a.flair, a.color, a.rank, a.ready, a.connected].join(':')).join('|') + data.yaw;
       if (still && !dirty && stamp === old) return;
       old = stamp;
     }
@@ -317,7 +349,7 @@ export async function mountStudio(
         mark?.(1, 0, 0);
         return;
       }
-      const { pop, pulse } = pose(actor, t, reduced, kind, i);
+      const { pop, pulse, step, lean, turn: danceTurn, performing } = pose(actor, t, reduced, kind, i);
       let x = 0,
         y = 0.012,
         z = 0,
@@ -350,16 +382,16 @@ export async function mountStudio(
         scale = rank === 1 ? 1.1 : 0.94;
         yaw = -x * 0.05 + 0.082 * pulse;
       }
-      model.position.set(x, y, z);
-      const winner = kind === 'podium' && actor.rank === 1;
+      model.position.set(x + step, y, z);
+      const winner = kind === 'podium' && actor.rank === 1 && !performing;
       const poseTime = Math.min(1, Math.max(0, (t - 0.75 - i * 0.05) / 1.1));
       const flourish = reduced || !winner ? 0 : Math.sin(Math.PI * poseTime) ** 2;
       if (winner && !reduced && actor.celebration === 'spin')
         yaw += Math.PI * 2 * poseTime ** 2 * (3 - 2 * poseTime);
       model.rotation.x = actor.celebration === 'bow' ? 0.54 * flourish : 0;
-      model.rotation.z = actor.celebration === 'hop' ? flourish * pulse * 0.23 : 0;
+      model.rotation.z = performing ? lean : actor.celebration === 'hop' ? flourish * pulse * 0.23 : 0;
       model.scale.setScalar(scale * Math.max(0.001, pop));
-      model.rotation.y = yaw - (1 - pop) * 1.6;
+      model.rotation.y = yaw + danceTurn - (1 - pop) * 1.6;
     });
     renderer.render(scene, camera);
     gate?.submitted();

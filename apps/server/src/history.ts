@@ -7,13 +7,24 @@ export function rankedMatch(result: Snapshot) {
 }
 
 export function earnedRewards(result: Snapshot, playerId: string): RewardSkin[] {
-  if (!rankedMatch(result).some((p) => p.id === playerId)) return [];
-  const entry = summarize(result, playerId);
-  if (entry?.rank !== 1) return [];
-  return entry.games.length >= 3 && result.history.every(({ standings }) => {
-    const winners = standings.filter((p) => p.rank === 1);
-    return winners.length === 1 && winners[0].id === playerId;
-  }) ? ['champion', 'eclipse'] : ['champion'];
+  const players = rankedMatch(result);
+  const me = players.find((p) => p.id === playerId);
+  if (!me || !result.matchId) return [];
+  const rewards: RewardSkin[] = [];
+  if (!players.some((p) => p.score > me.score)) {
+    rewards.push('champion');
+    if (result.history.length >= 3 && result.history.every(({ standings }) => {
+      const winners = standings.filter((p) => p.rank === 1);
+      return winners.length === 1 && winners[0].id === playerId;
+    })) rewards.push('eclipse');
+  }
+  if (result.history.some(r => r.game === 'push' && r.standings.some(
+    p => p.id === playerId && (p.knockouts ?? 0) > 0,
+  ))) rewards.push('frost');
+  if (result.history.some(r => r.game === 'bomb' && r.standings.some(
+    p => p.id === playerId && (p.passes ?? 0) > 0,
+  ))) rewards.push('volt');
+  return rewards;
 }
 
 export type HistoryEntry = {

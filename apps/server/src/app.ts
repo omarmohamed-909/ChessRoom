@@ -13,6 +13,7 @@ import {
   REWARDS,
   SKINS,
   commandSchema,
+  flairSchema,
   compactFrame,
   inputSchema,
   makePlayer,
@@ -190,7 +191,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     const user = await store.user(s.id);
     res.json({
       id: s.id,
-      user: user?.googleSub ? { name: user.name, skin: user.skin, owned: user.owned } : null,
+      user: user?.googleSub ? { name: user.name, skin: user.skin, flair: user.flair, owned: user.owned } : null,
       googleEnabled: !!(
         store.mongo &&
         process.env.GOOGLE_CLIENT_ID &&
@@ -245,7 +246,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
   });
   app.post('/api/skin', async (req, res) => {
     const s = await session(req.headers.cookie),
-      v = z.enum(SKINS).safeParse(req.body?.skin);
+      v = z.object({ skin: z.enum(SKINS), flair: flairSchema.optional() }).safeParse(req.body);
     if (!s) {
       res.sendStatus(401);
       return;
@@ -255,7 +256,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       return;
     }
     try {
-      const user = await store.skin(s.id, v.data);
+      const user = await store.skin(s.id, v.data.skin, v.data.flair);
       res.status(user ? 200 : 403).json({ ok: !!user });
     } catch {
       res.status(503).json({ error: 'SERVICE_UNAVAILABLE' });
@@ -548,6 +549,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
           ).join('');
         } while (rooms.has(code));
         room = createRoom(code, id, c.name, c.skin, now, c.type === 'create' && c.training);
+        if (c.flair) room.players[0].flair = c.flair;
         if (smoke) room.smokeTest = true;
         if (c.type === 'create' && c.training && c.practiceGame) {
           room.playlist = [c.practiceGame];
@@ -575,6 +577,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
           p.name = c.name;
           p.skin = c.skin;
         }
+        if (c.flair !== undefined) p.flair = c.flair || undefined;
       }
       members.set(id, room.code);
       socket.join(room.code);
@@ -589,7 +592,10 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       if (!['lobby', 'finished', 'cancelled'].includes(room.phase)) throw new Error('MATCH_ACTIVE');
       p.ready = c.ready;
     }
-    if (c.type === 'appearance') p.skin = c.skin;
+    if (c.type === 'appearance') {
+      p.skin = c.skin;
+      if (c.flair !== undefined) p.flair = c.flair || undefined;
+    }
     if (c.type === 'requestRematch') {
       if (room.phase !== 'finished' || c.matchId !== room.matchId) throw new Error('STALE_COMMAND');
       if (room.hostId === id || room.training) throw new Error('INVALID_COMMAND');

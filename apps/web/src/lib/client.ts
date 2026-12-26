@@ -23,7 +23,7 @@ function commandId() {
 }
 export type Identity = {
   id: string;
-  user: { name: string; skin: string; owned: string[] } | null;
+  user: { name: string; skin: string; flair?: number; owned: string[] } | null;
   googleEnabled: boolean;
   storage: string;
 };

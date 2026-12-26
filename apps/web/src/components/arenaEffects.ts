@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { COLORS, type Snapshot } from '@chaos/shared';
+import { COLORS, type Snapshot, type Trail } from '@chaos/shared';
+import { trailColors } from './characters';
 import { arenaPulses } from './arenaPulses';
 
 export function expression(kind: 'happy' | 'fall' | 'dash') {
@@ -57,13 +58,15 @@ export function particles(scene: T.Scene) {
     cursor = 0;
   const matrix = new T.Matrix4();
   const colors = COLORS.map((c) => new T.Color(c));
+  const pair = (palette: readonly string[]) => palette.map((c) => new T.Color(c));
+  const trails = { comet: pair(trailColors.comet), polar: pair(trailColors.polar), pulse: pair(trailColors.pulse) };
   const gold = new T.Color(0xffc331),
     green = new T.Color(0xbfff5f);
   sparks.instanceMatrix.setUsage(T.DynamicDrawUsage);
   sparks.setColorAt(0, green);
   sparks.instanceColor!.setUsage(T.DynamicDrawUsage);
   const position = new T.Vector3();
-  function emit(origin: T.Vector3, now: number, color: T.Color, amount: number, life: number) {
+  function emit(origin: T.Vector3, now: number, color: T.Color, amount: number, life: number, lift?: number) {
     particlesUntil = Math.max(particlesUntil, now + life);
     for (let i = 0; i < amount; i++) {
       const a = (2 * Math.PI * i) / amount + now * 0.01;
@@ -79,20 +82,35 @@ export function particles(scene: T.Scene) {
       part.start = now;
       part.life = life;
       part.color = color;
-      part.velocity.set(Math.cos(a) * speed, 1 + Math.random() * 2, Math.sin(a) * speed);
+      if (lift !== undefined) part.velocity.set(0, lift, 0);
+      else part.velocity.set(Math.cos(a) * speed, 1 + Math.random() * 2, Math.sin(a) * speed);
       active = Math.max(active, cursor + 1);
       cursor = (cursor + 1) % sparks.instanceMatrix.count;
     }
   }
   return {
-    trail(origin: T.Vector3, time: number, color: number) {
+    trail(origin: T.Vector3, time: number, color: number, style: Trail = 'classic', dx = 0, dz = 1) {
       const gap = time - trailAt[color];
       if (gap < 30) return;
-      if (gap > 180) pulses.emit(origin.x, origin.z, time, colors[color], 1.58, 285);
+      const palette = style === 'classic' ? null : trails[style];
+      if (gap > 180) pulses.emit(origin.x, origin.z, time, palette?.[0] ?? colors[color], 1.58, 285);
       trailAt[color] = time;
       position.copy(origin);
       position.y += 0.19;
-      emit(position, time, colors[color], 2, 205);
+      if (!palette) {
+        emit(position, time, colors[color], 2, 205);
+        return;
+      }
+      // The same two sparks as the base trail, arranged in local dash space.
+      const spread = style === 'pulse' ? Math.sin(time * 0.036) * 0.28 : style === 'polar' ? 0.23 : 0.045;
+      const wave = style === 'pulse' ? Math.cos(time * 0.036) : 0;
+      for (let i = 0; i < 2; i++) {
+        const offset = i ? spread : -spread;
+        const tail = style === 'comet' && !i ? 0.36 : 0;
+        position.set(origin.x - dz * offset - dx * tail, origin.y + 0.19, origin.z + dx * offset - dz * tail);
+        const lift = style === 'polar' ? 0.94 : style === 'pulse' ? 1.6 + (i ? wave : -wave) : undefined;
+        emit(position, time, palette[i], 1, 205, lift);
+      }
     },
     draw(state: Snapshot, now: number, me: string, reduced: boolean) {
       if (

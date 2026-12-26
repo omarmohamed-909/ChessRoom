@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { matchMVPs, type Highlight } from '../../lib/matchHighlights';
 import extras from './Highlights.module.css';
 import { Check, Crown, Download, LoaderCircle, LogOut, Play, RotateCcw, Trophy } from 'lucide-react';
-import { COLORS } from '@chaos/shared';
+import { COLORS, danceFor } from '@chaos/shared';
 import { errorText } from '../../lib/i18n';
 import { downloadResultCard } from '../../lib/resultCard';
 import { matchMoment, podiumPlayers } from '../../lib/matchMoment';
@@ -17,6 +17,7 @@ import { num, type RoomProps } from './types';
 
 const HighlightDialog = dynamic(() => import('./HighlightDialog'), { ssr: false });
 const celebrations = ['spin', 'bow', 'hop'] as const;
+const danceCrown = { twirl: 'spin', shuffle: 'bow', bounce: 'hop' } as const;
 
 export default function ResultsScreen({
   lang,
@@ -42,10 +43,10 @@ export default function ResultsScreen({
   const topScore = Math.max(0, ...playing.map((p) => p.score));
   const mvps = matchMVPs(state);
   const seed = state.matchId?.charCodeAt(0) || 0;
-  const lineup = podiumOrder(playing).map((p, i) => ({
-    ...p,
-    celebration: celebrations[(seed + i) % celebrations.length],
-  }));
+  const lineup = podiumOrder(playing).map((p, i) => {
+    const dance = danceFor(p.flair);
+    return { ...p, celebration: dance === 'auto' ? celebrations[(seed + i) % celebrations.length] : danceCrown[dance] };
+  });
   const pushRounds = state.history.filter((r) => r.game === 'push');
   const tied = playing.filter((p) => p.score === topScore).length > 1;
   const finished = state.phase === 'finished';

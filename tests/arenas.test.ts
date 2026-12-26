@@ -225,14 +225,14 @@ it('keeps a door pulse at the gate after teleport and expires it without replay'
   expect(batch.visible).toBe(false);
 });
 
-it('limits dash sparks at high refresh rates and clears the batch between rounds', async () => {
+it.each(['classic','comet','polar','pulse'] as const)('limits %s dash sparks at high refresh rates and clears the batch between rounds', async (trail) => {
   const { state } = await arena('tiles');
   const scene = new Scene();
   const fx = particles(scene);
   const sparks = scene.children.find((node) => node instanceof InstancedMesh) as InstancedMesh;
   const origin = new Vector3();
   fx.draw(state, 0, 'a', false);
-  for (let t = 0; t < 150; t += 5) fx.trail(origin, t, 0);
+  for (let t = 0; t < 150; t += 5) fx.trail(origin, t, 0, trail, 1, 0);
   fx.draw(state, 150, 'a', false);
   expect(sparks.count).toBe(10);
   fx.draw({ ...state, round: state.round + 1 }, 155, 'a', false);

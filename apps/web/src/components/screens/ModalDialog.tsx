@@ -52,7 +52,9 @@ export type ModalProps = {
   setCode: (v: string) => void;
   skin: Skin;
   color: number;
-  saveSkin: (value: Skin) => Promise<void>;
+  inRoom: boolean;
+  flair: number;
+  saveSkin: (value: Skin, flair: number) => Promise<boolean>;
   settings: Settings;
   setSettings: Dispatch<SetStateAction<Settings>>;
   identity: Identity | null;
@@ -80,7 +82,9 @@ export default function ModalDialog({
   setCode,
   skin,
   color,
+  inRoom,
   saveSkin,
+  flair,
   settings,
   setSettings,
   identity,
@@ -351,7 +355,7 @@ export default function ModalDialog({
       {profile && (
         <PlayerPanel
           wardrobe={modal === 'wardrobe'}
-          {...{ lang, t, skin, color, identity, name, saveSkin, setModal }}
+          {...{ lang, t, skin, flair, color, inRoom, identity, name, saveSkin, setModal }}
         />
       )}
 

@@ -330,7 +330,7 @@ export function step(room: Room, now: number, dt: number) {
       room.phase = 'finished';
       room.finalists = room.players
         .filter((p) => p.playing)
-        .map(({ id, name, skin, color, bot, score }) => ({ id, name, skin, color, bot, score }));
+        .map(({ id, name, skin, flair, color, bot, score }) => ({ id, name, skin, flair, color, bot, score }));
       room.endsAt = 0;
       room.saved = 'pending';
     } else {

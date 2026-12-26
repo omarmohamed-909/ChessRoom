@@ -3,7 +3,9 @@ import { unpack } from '../apps/web/src/lib/models';
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SKINS } from '../packages/shared/src/index';
+import { HELMET_SKINS, isHelmet, SKINS } from '../packages/shared/src/index';
+import { Group } from 'three';
+import { helmetLook } from '../apps/web/src/components/helmetLooks';
 import { detachPedestal, podiumOrder } from '../apps/web/src/components/podium';
 
 it('centers joint champions and preserves competitive ranks', () => {
@@ -20,7 +22,7 @@ it.each([
   ['wardrobe', ['Turntable', 'Caliper']],
   ['lobby', Array.from({ length: 6 }, (_, i) => 'Seat' + i)],
   ['podium', ['Column']],
-  ['looks', SKINS.filter((s) => s !== 'classic')],
+  ['looks', SKINS.filter((s) => s !== 'classic' && !isHelmet(s))],
 ] as const)('loads the Blender nodes for %s', async (stage, names) => {
   const data = await readFile('apps/web/public/models/' + stage + '.glb.gz');
   const gltf = await new GLTFLoader()
@@ -46,4 +48,18 @@ it.each([
     }
   }
   if (stage === 'home' || stage === 'wardrobe') expect(gltf.animations[0].duration).toBeCloseTo(4);
+});
+
+it.each(HELMET_SKINS)('%s shares a single low-poly helmet mesh across players', (skin) => {
+  const source = new Group();
+  const a = helmetLook(source, skin);
+  const b = helmetLook(source, skin);
+  expect(a).not.toBe(b);
+  expect(a.geometry).toBe(b.geometry);
+  expect(a.material).toBe(b.material);
+  expect(a.geometry.groups).toHaveLength(0);
+  expect(a.geometry.attributes.position.count / 3).toBeLessThan(750);
+  a.geometry.computeBoundingBox();
+  expect(a.geometry.boundingBox!.max.y).toBeGreaterThan(0.4);
+  expect(a.geometry.boundingBox!.max.y).toBeLessThan(0.85);
 });

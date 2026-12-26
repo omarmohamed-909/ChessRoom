@@ -10,6 +10,12 @@ import { beginRound, closeVote, createRoom, startMatch } from '../apps/server/sr
 import {
   CONFIG,
   GAMES,
+  DANCES,
+  TRAILS,
+  danceFor,
+  trailFor,
+  flairId,
+  flairSchema,
   compactFrame,
   expandFrame,
   makePlayer,
@@ -17,6 +23,22 @@ import {
   type Snapshot,
 } from '../packages/shared/src/index';
 
+it('keeps the default frame unchanged and adds at most three JSON bytes per custom player', () => {
+  const room = createRoom('TESTAB', randomUUID(), 'Guest', 'orbit', 0);
+  const state = snapshot(room, 0);
+  const base = JSON.stringify(compactFrame(state));
+  for (const dance of DANCES) for (const trail of TRAILS) {
+    const flair = flairId(dance, trail);
+    state.players[0].flair = flair;
+    const frame = JSON.stringify(compactFrame(state));
+    if (flair === 0) expect(frame).toBe(base);
+    expect(frame.length - base.length).toBeLessThanOrEqual(3);
+    const unpacked = expandFrame(JSON.parse(frame)).players[0];
+    expect(danceFor(unpacked.flair)).toBe(dance);
+    expect(trailFor(unpacked.flair)).toBe(trail);
+  }
+  for (const invalid of [-1, 16, 3.5, '3', null]) expect(flairSchema.safeParse(invalid).success).toBe(false);
+});
 it.each(GAMES)('round-trips six-player %s frames through the wire with less data', (game) => {
   const now = 1700000000000;
   const room = createRoom('TESTAB', randomUUID(), 'نور', 'sprout', now);
@@ -34,6 +56,7 @@ it.each(GAMES)('round-trips six-player %s frames through the wire with less data
     outsideZoneSince: now + 10200,
   });
   Object.assign(room.players[1], {
+    flair: 12,
     doorStage: 1,
     feedback: { kind: 'correctDoor', at: now + 10400, value: 1 },
   });

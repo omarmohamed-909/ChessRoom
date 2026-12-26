@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Globe2, LoaderCircle, Music, Shirt, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
 import { previewColor } from './characters';
-import { COLORS, SKINS, type GameKind, type Skin } from '@chaos/shared';
+import { COLORS, SKINS, flairSchema, type GameKind, type Skin } from '@chaos/shared';
 import { playCrowd, playSfx, setAudioMix, startArcadeMusic, unlockAudio } from '../lib/audio';
 import { useMatchHighlights } from './useMatchHighlights';
 import { useConnection, serverUrl } from '../lib/client';
@@ -26,6 +26,7 @@ export default function App() {
   const [lang, setLang] = useState<Lang>('ar'),
     [name, setName] = useState(''),
     [skin, setSkin] = useState<Skin>('sprout'),
+    [flair, setFlair] = useState(0),
     [modal, setModal] = useState<Modal>(null),
     [code, setCode] = useState(''),
     [busy, setBusy] = useState(false),
@@ -108,6 +109,8 @@ export default function App() {
       setName(localStorage.getItem('chaos.name') || '');
       const savedSkin = localStorage.getItem('chaos.skin');
       if (SKINS.includes(savedSkin as Skin)) setSkin(savedSkin as Skin);
+      const savedFlair = flairSchema.safeParse(Number(localStorage.getItem('chaos.flair')));
+      if (savedFlair.success) setFlair(savedFlair.data);
       const saved = { ...defaults, ...JSON.parse(localStorage.getItem('chaos.settings') || '{}') };
       if (!['auto', 'lite', 'full'].includes(saved.graphics)) saved.graphics = 'auto';
       setSettings(saved);
@@ -135,19 +138,22 @@ export default function App() {
   }, [lang, loaded]);
 
   useEffect(() => {
-    if (identity?.user && SKINS.includes(identity.user.skin as Skin))
+    if (identity?.user && SKINS.includes(identity.user.skin as Skin)) {
       setSkin(identity.user.skin as Skin);
-  }, [identity?.id, identity?.user?.skin]);
+      setFlair(identity.user.flair ?? 0);
+    }
+  }, [identity?.id, identity?.user?.skin, identity?.user?.flair]);
 
   useEffect(() => {
     if (loaded) {
       localStorage.setItem('chaos.name', name);
       localStorage.setItem('chaos.skin', skin);
+      localStorage.setItem('chaos.flair', String(flair));
       localStorage.setItem('chaos.settings', JSON.stringify(settings));
       document.documentElement.dataset.motion = settings.motion ? 'reduced' : 'full';
       document.documentElement.dataset.graphics = preferLite(settings.graphics) ? 'lite' : 'full';
     }
-  }, [name, skin, settings, loaded]);
+  }, [name, skin, flair, settings, loaded]);
 
   useEffect(() => {
     if (state) {
@@ -233,7 +239,7 @@ export default function App() {
     setBusy(true);
     setError('');
     try {
-      const player = { name: name.trim() || (lang === 'ar' ? 'لاعب' : 'Player'), skin };
+      const player = { name: name.trim() || (lang === 'ar' ? 'لاعب' : 'Player'), skin, flair };
       const ack = await command({
         type,
         ...player,
@@ -300,26 +306,29 @@ export default function App() {
     }
   }
 
-  async function saveSkin(value: Skin) {
-    if (state && !(await command({ type: 'appearance', skin: value })).ok) return;
+  async function saveSkin(value: Skin, nextFlair: number) {
+    const appearance = { skin: value, flair: nextFlair };
+    if (state && !(await command({ type: 'appearance', ...appearance })).ok) return false;
     setSkin(value);
+    setFlair(nextFlair);
     if (identity?.storage === 'mongo') {
       try {
         const response = await fetch(`${serverUrl()}/api/skin`, {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ skin: value }),
+          body: JSON.stringify(appearance),
         });
         if (!response.ok) throw new Error();
       } catch {
         setError(
           lang === 'ar'
-            ? 'اتحفظت على الجهاز؛ تعذر الحفظ في الحساب'
-            : 'Saved on this device; account sync failed',
+            ? 'اتحفظت على الجهاز بس. تعذر الحفظ في الحساب'
+            : 'Saved on this device. Account sync failed.',
         );
       }
     }
+    return true;
   }
 
   async function report() {
@@ -650,6 +659,7 @@ export default function App() {
 
       {modal && (
         <ModalDialog
+          inRoom={!!state}
           color={state?.players.find(p=>p.id===identity?.id)?.color??previewColor(skin)}
           dialog={dialog}
           modal={modal}
@@ -669,6 +679,7 @@ export default function App() {
           code={code}
           setCode={setCode}
           skin={skin}
+          flair={flair}
           saveSkin={saveSkin}
           settings={settings}
           setSettings={setSettings}

@@ -392,8 +392,7 @@
   }
 }
 @media (max-height: 710px) and (max-width: 720px) {
-  .caption span,
-  .tools:has(.roster) .hint {
+  .caption span {
     display: none;
   }
   .showroom [data-stage] {
@@ -408,6 +407,238 @@
   }
 }
 
+.wardrobe .tools {
+  gap: 12px;
+}
+.wardrobe .tabs {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 15px;
+  background: #0d0c19;
+  border: 1px solid #dfd7ff19;
+}
+.tabs button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
+  color: #c8bfdf;
+  font-size: 13px;
+  font-weight: 750;
+  border-radius: 11px;
+}
+.tabs button[aria-current='true'] {
+  color: #faf7ff;
+  background: linear-gradient(145deg, #6148b3, #483687);
+  box-shadow:
+    inset 0 1px 1px #ffffff26,
+    0 2px 6px #07061466;
+}
+.wardrobe .roster {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  height: clamp(248px, 39dvh, 326px);
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+.wardrobe .roster:not([data-section='skins']) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.wardrobe .roster button {
+  padding: 5px 2px;
+  gap: 3px;
+}
+.wardrobe .roster strong {
+  line-height: 1.4;
+  font-size: 12px;
+}
+.wardrobe .roster img,
+.wardrobe .roster button > svg {
+  min-height: 0;
+  height: 74%;
+  max-width: 90%;
+}
+.wardrobe .roster[data-section='dance'] button > svg {
+  color: var(--accent);
+  height: 40%;
+  width: auto;
+}
+.wardrobe .roster[data-section='dash'] button > svg {
+  height: 54%;
+}
+.wardrobe .roster button[data-locked='true'] > svg {
+  opacity: 0.65;
+}
+.wardrobe .roster button[data-locked='true'] i {
+  color: #ffe6a7;
+  background: #302437;
+  border: 1px solid #ffe6a760;
+}
+.wardrobe .roster button[data-locked='true'][aria-pressed='true'] {
+  box-shadow: inset 0 0 24px #ffd27b1a;
+  border-color: #ffe6a7;
+}
+.wardrobe .hint {
+  display: flex;
+  min-height: 3em;
+  line-height: 1.45;
+}
+.wardrobe .hint svg {
+  flex: none;
+}
+.wardrobe button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.streak {
+  position: absolute;
+  width: 46%;
+  top: 49%;
+  right: 48%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  filter: drop-shadow(0 3px 9px #9c79fb77);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html[data-motion='full'][data-graphics='full']) .streak svg {
+    animation: streak 1.25s ease-out infinite;
+  }
+}
+@keyframes streak {
+  from {
+    transform: translateX(13%);
+    opacity: 0;
+  }
+  28%,
+  68% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(-10%);
+    opacity: 0;
+  }
+}
+@media (max-width: 720px), (max-height: 650px) {
+  .wardrobe .tools {
+    gap: 8px;
+  }
+  .wardrobe .tabs {
+    padding: 3px;
+  }
+  .wardrobe .tabs button {
+    gap: 3px;
+    font-size: 12px;
+    min-height: 36px;
+  }
+  .wardrobe .tabs svg {
+    width: 14px;
+  }
+  .wardrobe .roster {
+    gap: 6px;
+    height: clamp(195px, 32dvh, 285px);
+  }
+  .wardrobe .roster button {
+    padding: 3px 1px;
+    gap: 1px;
+  }
+  .wardrobe .roster strong,
+  .wardrobe .hint {
+    font-size: 11px;
+  }
+  .wardrobe .roster button i {
+    width: 16px;
+    height: 16px;
+    top: 3px;
+    inset-inline-end: 3px;
+  }
+  .wardrobe .caption {
+    padding-bottom: 6px;
+  }
+  .wardrobe .showroom [data-stage] {
+    height: clamp(100px, 21dvh, 207px);
+  }
+  .wardrobe .caption strong {
+    font-size: 19px;
+  }
+}
+@media (max-height: 650px) and (min-width: 721px) {
+  .wardrobe .showroom [data-stage] {
+    height: 40dvh;
+  }
+}
+@media (max-height: 710px) and (max-width: 720px) {
+  .shell:has(.wardrobe) .header {
+    padding-block: 6px;
+  }
+  .wardrobe .showroom [data-stage] {
+    height: clamp(85px, calc(100dvh - 525px), 138px);
+  }
+}
+@media (max-height: 609px) and (max-width: 519px) {
+  .shell:has(.wardrobe) {
+    max-height: calc(100dvh - 10px);
+  }
+  .wardrobe {
+    padding: 6px 9px 10px;
+    gap: 6px;
+  }
+  .wardrobe .tools {
+    gap: 6px;
+  }
+  .wardrobe .roster {
+    height: 183px;
+  }
+  .wardrobe .tabs button {
+    font-size: 11px;
+  }
+  .wardrobe .tools :global(.btn) {
+    min-height: 40px;
+    padding-block: 6px;
+  }
+}
+@media (max-height: 510px) and (min-width: 520px) {
+  .shell:has(.wardrobe) {
+    width: min(790px, 97vw);
+    max-height: 98dvh;
+  }
+  .shell:has(.wardrobe) .header {
+    padding: 3px 14px;
+  }
+  .shell:has(.wardrobe) h2 {
+    font-size: 18px;
+  }
+  .wardrobe {
+    grid-template-columns: minmax(0, 0.8fr) minmax(310px, 1.2fr);
+    gap: 10px;
+    padding: 5px 12px 10px;
+  }
+  .wardrobe .tools {
+    gap: 5px;
+  }
+  .wardrobe .tools :global(.btn) {
+    min-height: 36px;
+    padding: 5px;
+  }
+  .wardrobe .roster {
+    height: clamp(152px, calc(100dvh - 204px), 244px);
+  }
+  .wardrobe .tabs button {
+    min-height: 31px;
+  }
+  .wardrobe .showroom [data-stage] {
+    height: 51dvh;
+  }
+  .wardrobe .showroom [data-stage] button {
+    width: 34px;
+    height: 34px;
+  }
+  .wardrobe .caption span {
+    display: none;
+  }
+}
 .entryForm {
   gap: 20px;
 }

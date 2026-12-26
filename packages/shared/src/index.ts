@@ -32,14 +32,31 @@ export type LobbyMessage = (typeof LOBBY_MESSAGES)[number];
 export type LobbyChatEntry = { id: string; name: string; message: LobbyMessage };
 export const FREE_SKINS = [
   'classic', 'sprout', 'crown', 'headphones', 'ninja',
-  'bunny',
+  'bunny', 'orbit', 'ember',
 ] as const;
 export const REWARDS = {
   champion: { color: '#ffb34d', achievement: 'firstWin' },
   eclipse: { color: '#f18bff', achievement: 'sweep' },
+  frost: { color: '#6eecff', achievement: 'knockout' },
+  volt: { color: '#ffe769', achievement: 'bombPass' },
 } as const;
-export const SKINS = [...FREE_SKINS, 'champion', 'eclipse'] as const;
+export const SKINS = [...FREE_SKINS, 'champion', 'eclipse', 'frost', 'volt'] as const;
 export type Skin = (typeof SKINS)[number];
+export const HELMET_SKINS = ['orbit', 'ember', 'frost', 'volt'] as const;
+export type HelmetSkin = (typeof HELMET_SKINS)[number];
+export function isHelmet(skin: Skin): skin is HelmetSkin {
+  return HELMET_SKINS.includes(skin as HelmetSkin);
+}
+
+// Stable wire and saved IDs. Low two bits select the trail, high two the dance.
+export const DANCES = ['auto', 'shuffle', 'twirl', 'bounce'] as const;
+export const TRAILS = ['classic', 'comet', 'polar', 'pulse'] as const;
+export type Dance = (typeof DANCES)[number];
+export type Trail = (typeof TRAILS)[number];
+export const flairSchema = z.number().int().min(0).max(15);
+export const flairId = (dance: Dance, trail: Trail) => DANCES.indexOf(dance) * 4 + TRAILS.indexOf(trail);
+export const danceFor = (id = 0) => DANCES[(id >> 2) & 3];
+export const trailFor = (id = 0) => TRAILS[id & 3];
 export type RewardSkin = keyof typeof REWARDS;
 export type LeaderboardEntry = { name: string; skin: Skin; wins: number; points: number; matches: number; you: boolean };
 export const DEFAULT_GAMES = ['tiles', 'batteries', 'doors', 'zone'] as const;
@@ -107,6 +124,7 @@ export type Player = Point & {
   name: string;
   color: number;
   skin: Skin;
+  flair?: number;
   bot?: boolean;
   botDifficulty?: BotDifficulty;
   ready: boolean;
@@ -238,7 +256,7 @@ export type Room = {
   doors: DoorStage[];
   history: RoundRecord[];
   /** Completed match only. The room roster can change independently. */
-  finalists?: Pick<Player, 'id' | 'name' | 'skin' | 'color' | 'bot' | 'score'>[];
+  finalists?: Pick<Player, 'id' | 'name' | 'skin' | 'flair' | 'color' | 'bot' | 'score'>[];
   saved: 'none' | 'pending' | 'saved' | 'local';
   reason?: string;
 };
@@ -270,6 +288,7 @@ export const commandSchema = z.discriminatedUnion('type', [
     id: z.string().uuid(),
     name: nameSchema,
     skin: z.enum(SKINS),
+    flair: flairSchema.optional(),
     training: z.boolean().default(false),
     practiceGame: z.enum(GAMES).optional(),
   }),
@@ -279,16 +298,18 @@ export const commandSchema = z.discriminatedUnion('type', [
     code: z.string().regex(/^[A-Z2-9]{6}$/),
     name: nameSchema,
     skin: z.enum(SKINS),
+    flair: flairSchema.optional(),
   }),
   z.object({
     type: z.literal('quickMatch'),
     id: z.string().uuid(),
     name: nameSchema,
     skin: z.enum(SKINS),
+    flair: flairSchema.optional(),
   }),
   z.object({ type: z.literal('ready'), id: z.string().uuid(), ready: z.boolean() }),
   z.object({ type: z.literal('lobbyChat'), id: z.string().uuid(), message: z.enum(LOBBY_MESSAGES) }),
-  z.object({ type: z.literal('appearance'), id: z.string().uuid(), skin: z.enum(SKINS) }),
+  z.object({ type: z.literal('appearance'), id: z.string().uuid(), skin: z.enum(SKINS), flair: flairSchema.optional() }),
   z.object({ type: z.literal('start'), id: z.string().uuid() }),
   z.object({
     type: z.literal('dash'),
@@ -347,6 +368,7 @@ function playerRow(p: PublicPlayer) {
     p.doorStage, p.doorStageAt, p.finishedAt, p.trapUntil, p.feedback, p.emoji, p.emojiUntil,
     p.bot ?? null, p.botDifficulty ?? null, p.rematchRequested ?? null,
     p.push ?? null, p.outsideZoneSince ?? null, p.reconnectTimer ?? null,
+    ...(p.flair ? [p.flair] : []),
   ] as const;
 }
 
@@ -356,7 +378,7 @@ function readPlayer(row: ReturnType<typeof playerRow>): PublicPlayer {
     x, y, score, roundValue, rank, bonus, dashUntil, dashReadyAt,
     dashX, dashY, faceX, faceY, lastSeq, eliminatedAt, carried,
     doorStage, doorStageAt, finishedAt, trapUntil, feedback, emoji, emojiUntil,
-    bot, botDifficulty, rematchRequested, push, outsideZoneSince, reconnectTimer,
+    bot, botDifficulty, rematchRequested, push, outsideZoneSince, reconnectTimer, flair,
   ] = row;
   const p: PublicPlayer = {
     id, name, color, skin, ready, connected, eligible, playing, alive,
@@ -370,6 +392,7 @@ function readPlayer(row: ReturnType<typeof playerRow>): PublicPlayer {
   if (push !== null) p.push = push;
   if (outsideZoneSince !== null) p.outsideZoneSince = outsideZoneSince;
   if (reconnectTimer !== null) p.reconnectTimer = reconnectTimer;
+  if (flair) p.flair = flair;
   return p;
 }
 

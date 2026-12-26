@@ -1,4 +1,5 @@
 'use client';
+import { trailColors } from './characters';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   BATTERY_TRAPS,
@@ -8,6 +9,8 @@ import {
   confineBomb,
   type GameKind,
   REWARDS,
+  isHelmet,
+  trailFor,
   type RewardSkin,
   safeZone,
   ZONE_GRACE,
@@ -889,20 +892,26 @@ export default function GameBoard(props: Props) {
                   person.id === playerId && serverNow < input.localDash
                     ? input.dashDirection
                     : { x: person.dashX, y: person.dashY };
-                g.lineStyle(reduceMotion ? 3 : 5, color, 0.75);
-                for (const offset of [-7, 7]) {
+                const trail = trailFor(person.flair);
+                const width = reduceMotion ? 7 : trail === 'comet' ? 3 : trail === 'polar' ? 11
+                  : trail === 'pulse' ? 10 * Math.sin(time * .036) : 7;
+                for (let i = 0; i < 2; i++) {
+                  const offset = i ? width : -width;
+                  const tint = trail === 'classic' ? color : parseInt(trailColors[trail][i].slice(1), 16);
+                  g.lineStyle(reduceMotion ? 3 : 5, tint, 0.75);
+                  const length = reduceMotion ? 25 : trail === 'comet' && i ? 37 : 53;
                   const ax = px - vector.y * offset,
                     ay = py - 8 + vector.x * offset;
                   g.lineBetween(
                     ax - vector.x * 16,
                     ay - vector.y * 16,
-                    ax - vector.x * (reduceMotion ? 25 : 53),
-                    ay - vector.y * (reduceMotion ? 25 : 53),
+                    ax - vector.x * length,
+                    ay - vector.y * length,
                   );
                 }
               }
               g.fillStyle(color);
-              if (person.skin === 'classic' || person.skin in REWARDS) {
+              if (person.skin === 'classic' || person.skin in REWARDS || isHelmet(person.skin)) {
                 const ink = 0x242138;
                 const bodyWidth = inDash && !reduceMotion ? 40 : 36;
                 const bodyTop = py - 30 + bob;
@@ -999,7 +1008,30 @@ export default function GameBoard(props: Props) {
                 g.lineStyle(2, 0xff987a);
                 g.strokeCircle(px, py - 8, 26);
               }
-              if (person.skin in REWARDS) {
+              if (isHelmet(person.skin)) {
+                const y = py - 28 + bob;
+                if (person.skin === 'orbit') {
+                  g.fillStyle(0x7953ff);
+                  g.fillCircle(px, y - 7, 8);
+                  g.lineStyle(3, 0xffca38);
+                  g.strokeEllipse(px, y - 7, 28, 7);
+                  g.fillStyle(0x7bffff);
+                  g.fillCircle(px + 14, y - 9, 3);
+                } else if (person.skin === 'volt') {
+                  g.fillStyle(0xffe635);
+                  for (const d of [-1, 1]) {
+                    g.fillTriangle(px+d*11,y+3,px+d*26,y-8,px+d*18,y+9);
+                    g.fillTriangle(px+d*14,y+6,px+d*24,y+3,px+d*16,y+15);
+                  }
+                } else {
+                  const ice = person.skin === 'frost';
+                  g.fillStyle(ice ? 0x31deff : 0xff5831);
+                  for (const d of [-1, 1])
+                    g.fillTriangle(px+d*3,y,px+d*18,y-13,px+d*15,y+4);
+                  g.fillStyle(ice ? 0xc4ffff : 0xffda47);
+                  g.fillTriangle(px-7,y,px,y-17,px+7,y);
+                }
+              } else if (person.skin in REWARDS) {
                 const accent = Number.parseInt(
                   REWARDS[person.skin as RewardSkin].color.slice(1),
                   16,

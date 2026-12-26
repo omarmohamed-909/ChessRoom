@@ -359,10 +359,14 @@ export const gameText: Record<
 export const achievementText = {
   ar: {
     champion: { title: 'أول فوز', skin: 'البطل الذهبي', goal: 'اكسب ماتش ضد لاعبين حقيقيين.' },
+    frost: { title: 'برّه الحلبة', skin: 'صقيع', goal: 'طلّع منافس برّه الحلبة في Push Arena وكمّل الماتش من غير بوتات.' },
+    volt: { title: 'في آخر لحظة', skin: 'فولت', goal: 'مرّر القنبلة في Bomb Rush وكمّل الماتش من غير بوتات.' },
     eclipse: { title: 'فوز من غير خسارة', skin: 'الكسوف', goal: 'اتصدّر لوحدك في كل جولة من ماتش فيه ٣ جولات على الأقل.' },
   },
   en: {
     champion: { title: 'First win', skin: 'Gold champion', goal: 'Win a match against real players.' },
+    frost: { title: 'Ring out', skin: 'Frost', goal: 'Knock out a rival in Push Arena and finish the match without bots.' },
+    volt: { title: 'Hot potato', skin: 'Volt', goal: 'Pass the bomb in Bomb Rush and finish the match without bots.' },
     eclipse: { title: 'Clean sweep', skin: 'Eclipse', goal: 'Finish alone in first in every round of a match with at least 3 rounds.' },
   },
 } as const;

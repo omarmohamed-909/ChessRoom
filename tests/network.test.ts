@@ -445,10 +445,45 @@ describe('real Socket.IO sessions', () => {
     expect(data.leaderboard.find((row: { name: string }) => row.name === 'Rival')?.skin).toBe('classic');
     await command(winner.socket, { type: 'leave' });
   });
+  it('validates cosmetics, grants knockout and pass skins independently of wins and rejects bot results', async () => {
+    const [host, rival] = await Promise.all([guest(), guest()]);
+    const create = { type: 'create', name: 'Host', skin: 'orbit', flair: 6 };
+    const code = (await command(host.socket, create)).code!;
+    const room = server.rooms.get(code)!;
+    expect(room.players[0]).toMatchObject({ skin: 'orbit', flair: 6 });
+    await command(rival.socket, { type: 'join', code, name: 'Rival', skin: 'ember', flair: 15 });
+    const change = (skin: string, flair: number) => command(rival.socket, { type: 'appearance', skin, flair });
+    expect((await change('frost', 3)).error).toBe('SKIN_LOCKED');
+    expect((await change('orbit', 16)).error).toBe('INVALID_COMMAND');
+    expect(room.players[1]).toMatchObject({ skin: 'ember', flair: 15 });
+    const result = snapshot(room, Date.now());
+    result.matchId = randomUUID();
+    result.phase = 'finished';
+    result.players.forEach((p, i) => Object.assign(p, { playing: true, score: i ? 3 : 7 }));
+    result.history = (['push', 'bomb'] as const).map(game => ({
+      game, rule: 0, vote: { counts: [2,0], selected: 0, minority: [], tied: false },
+      standings: result.players.map(({id, name}, i) => ({
+        id, name, rank: i + 1, points: 5 - i, value: 10 - i,
+        ...(game === 'push' ? { knockouts: i } : { passes: i }),
+      })),
+    }));
+    await server.store.save({ ...result, matchId: randomUUID(), training: true });
+    await server.store.save({ ...result, matchId: randomUUID(), smokeTest: true });
+    await server.store.save({ ...result, matchId: randomUUID(), players: [{...result.players[0], bot: true}, result.players[1]] });
+    expect((await server.store.history(rival.id)).unlocked).toEqual([]);
+    await server.store.save(result);
+    expect((await server.store.history(rival.id)).unlocked).toEqual(['frost', 'volt']);
+    expect((await server.store.history(host.id)).unlocked).toEqual(['champion']);
+    expect((await change('frost', 9)).ok).toBe(true);
+    expect(room.players[1]).toMatchObject({ skin: 'frost', flair: 9 });
+    expect((await change('volt', 0)).ok).toBe(true);
+    expect(room.players[1].flair).toBeUndefined();
+    for (const client of [rival, host]) await command(client.socket, { type: 'leave' });
+  });
   it('keeps the podium after a departure and scopes rematch requests to one match', async () => {
     const host = await guest(), friend = await guest(), third = await guest();
     const code = (await command(host.socket, {
-      type: 'create', name: 'First', skin: 'classic', training: false,
+      type: 'create', name: 'First', skin: 'classic', flair: 11, training: false,
     })).code!;
     const room = server.rooms.get(code)!;
     for (const player of [friend, third]) {
@@ -479,6 +514,7 @@ describe('real Socket.IO sessions', () => {
     await command(host.socket, { type: 'leave' });
     expect(room.hostId).toBe(friend.id);
     expect(room.players).toHaveLength(2);
+    expect(room.finalists?.find(p => p.id === host.id)?.flair).toBe(11);
     expect(resultCardSvg(snapshot(room, Date.now()), 'en')).toEqual(card);
     expect((await command(friend.socket, { type: 'rematch' })).ok).toBe(true);
     expect(room.finalists).toBeUndefined();

@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { REWARDS, type Skin } from '@chaos/shared';
+import { isHelmet, REWARDS, type Skin } from '@chaos/shared';
+import { helmetLook } from './helmetLooks';
 
-// Creature roots stand on the floor. Earned accessories use Bolt's helmet space.
+// Creature roots stand on the floor. Accessories use Bolt's helmet space.
 export function characterRig(source: T.Group) {
   const group = new T.Group();
   const tint = new T.MeshStandardMaterial({ metalness: 0.08, roughness: 0.29 });
@@ -23,6 +24,11 @@ export function characterRig(source: T.Group) {
         current = skin;
         group.clear();
         joints.length = 0;
+        if (isHelmet(skin)) {
+          body = undefined;
+          group.add(helmetLook(source, skin));
+          return false;
+        }
         body = source.children.find((child) => child.name === skin)?.clone();
         if (body) {
           group.add(body);

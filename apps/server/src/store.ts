@@ -36,6 +36,7 @@ const userSchema = new mongoose.Schema(
     email: String,
     name: String,
     skin: { type: String, default: 'classic' },
+    flair: { type: Number, default: 0 },
     owned: { type: [String], default: () => [...FREE_SKINS] },
   },
   { timestamps: true },
@@ -332,16 +333,17 @@ export class Store {
       (await this.canEquip(existing.id, guest.skin as Skin))
     ) {
       existing.skin = guest.skin;
+      existing.flair = guest.flair;
       await existing.save();
     }
     return existing;
   }
-  async skin(id: string, skin: Skin) {
+  async skin(id: string, skin: Skin, flair?: number) {
     if (!this.mongo) throw new Error('ACCOUNT_UNAVAILABLE');
     if (!(await this.canEquip(id, skin))) return null;
     return this.users!.findOneAndUpdate(
       { id },
-      { $set: { skin }, $setOnInsert: { id } },
+      { $set: { skin, ...(flair !== undefined && { flair }) }, $setOnInsert: { id } },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
   }

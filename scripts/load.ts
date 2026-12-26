@@ -13,6 +13,12 @@ const roomCount = Number(process.env.LOAD_ROOMS || 10),
 const game = process.env.LOAD_GAME;
 if (game && !GAMES.some(kind => kind === game)) throw new Error('Invalid LOAD_GAME');
 const compact = process.env.LOAD_COMPACT !== '0';
+const cosmetics = process.env.LOAD_COSMETICS === '1';
+// Exercise both new free skins and every non-default dance/trail combination.
+const look = (seat: number, room: number) => ({
+  skin: seat % 2 ? 'orbit' : 'ember',
+  flair: 1 + ((room * playerCount + seat) % 15),
+});
 if (
   !Number.isInteger(roomCount) ||
   roomCount < 1 ||
@@ -30,6 +36,7 @@ const clients: Socket[] = [],
   latencies: number[] = [];
 let snapshots = 0,
   liveFrames = 0,
+  cosmeticChecks = 0,
   errors = 0,
   disconnects = 0,
   completed = 0;
@@ -108,6 +115,13 @@ try {
       const isolated = () => state?.smokeTest === true;
       const receive = (value: Snapshot) => {
         const now = performance.now();
+        if (cosmetics && value.phase === 'playing') {
+          for (const player of value.players) {
+            const expected = look(player.color, r);
+            cosmeticChecks++;
+            if (player.flair !== expected.flair || player.skin !== expected.skin) errors++;
+          }
+        }
         if (state) {
           const gap = now - last;
           maxGap = Math.max(gap, maxGap);
@@ -155,11 +169,14 @@ try {
           await command(socket, {
             type: 'create',
             name: `Host ${r}`,
-            skin: 'classic',
+            ...(cosmetics ? look(p, r) : { skin: 'classic' }),
             training: false,
           })
         ).code;
-      else await command(socket, { type: 'join', code, name: `Player ${p}`, skin: 'sprout' });
+      else await command(socket, {
+        type: 'join', code, name: `Player ${p}`,
+        ...(cosmetics ? look(p, r) : { skin: 'sprout' }),
+      });
       await command(socket, { type: 'ready', ready: true });
       if (!isolated()) throw new Error('Deploy unranked test rooms before running load tests');
       const inputTimer = setInterval(() => {
@@ -233,6 +250,7 @@ try {
     seconds,
     game: game || 'default',
     compactFrames: liveFrames,
+    ...(cosmetics && { cosmeticChecks }),
     snapshots,
     completed,
     completedRooms: completedRooms.size,
@@ -256,6 +274,7 @@ try {
   console.log(JSON.stringify(summary, null, 2));
   if (
     errors ||
+    (cosmetics && !cosmeticChecks) ||
     disconnects ||
     stalls ||
     summary.connected !== clients.length ||

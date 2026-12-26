@@ -44,6 +44,8 @@ test('Push Arena with two guests settles the same knockout on both screens', asy
     host.on('request', (request) => assets.push(new URL(request.url()).pathname));
     await host.addInitScript(() => {
       localStorage.setItem('chaos.settings', JSON.stringify({ graphics: 'full' }));
+      localStorage.setItem('chaos.skin', 'ember');
+      localStorage.setItem('chaos.flair', '11');
       Object.defineProperty(navigator, 'vibrate', {
         value: (ms: number) => {
           const root = document.documentElement;
@@ -81,11 +83,14 @@ test('Push Arena with two guests settles the same knockout on both screens', asy
     await host.keyboard.press('Space');
     await host.keyboard.up('ArrowRight');
     const replay = host.locator('[data-push-replay]');
-    await expect(replay).toContainText('شرارة', { timeout: 5000 });
+    // Both cues are short-lived. Observe them together before capturing the replay.
+    await Promise.all([
+      expect(replay).toContainText('شرارة', { timeout: 5000 }),
+      expect(guest.locator('[data-event=ko]')).toContainText(/شرارة.*طرد.*برق/, { timeout: 5000 }),
+    ]);
+    await expect(guest.locator('[data-push-replay]')).toHaveCount(0);
     await host.waitForTimeout(480);
     await host.screenshot({ path: info.outputPath('push-replay.png') });
-    await expect(guest.locator('[data-push-replay]')).toHaveCount(0);
-    await expect(guest.locator('[data-event=ko]')).toContainText(/شرارة.*طرد.*برق/);
     for (const page of [host, guest]) {
       await expect(page.locator('.round-overlay [data-first=true]')).toContainText('شرارة');
       await expect(page.locator('.round-overlay [data-first=true] [data-ko]')).toHaveAttribute(
@@ -100,6 +105,7 @@ test('Push Arena with two guests settles the same knockout on both screens', asy
     );
     for (const page of [host, guest]) {
       await expect(page.locator('[data-mvp]')).toContainText(/شرارة.*طرد [١1]/);
+      await expect(page.locator('[data-mvp]')).toHaveAttribute('data-celebration', 'spin');
       await expect(page.locator('[data-watch-clip]')).toBeVisible();
     }
     await host.locator('[data-watch-clip]').click();
@@ -113,6 +119,9 @@ test('Push Arena with two guests settles the same knockout on both screens', asy
     await host.keyboard.press('Escape');
     await expect(viewer).toHaveCount(0);
     await host.screenshot({ path: info.outputPath('mvp.png'), fullPage: true });
+    await expect(host.locator('.save-status')).toContainText(/محفوظة|اتحفظت/);
+    await host.locator('.results-page').getByRole('button', { name: 'إحصائياتك', exact: true }).click();
+    await expect(host.getByRole('article').filter({ hasText: 'صقيع' })).toHaveAttribute('data-earned', 'true');
   } finally {
     await Promise.all([host.close(), guest.close()]);
   }
@@ -120,6 +129,8 @@ test('Push Arena with two guests settles the same knockout on both screens', asy
 
 test('Push Arena works on Canvas without WebGL', async ({ page }, info) => {
   await page.addInitScript(() => {
+    localStorage.setItem('chaos.skin', 'orbit');
+    localStorage.setItem('chaos.flair', '6');
     const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = new Proxy(get, {
       apply(target, canvas, args) {

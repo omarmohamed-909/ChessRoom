@@ -236,17 +236,18 @@ describe('real MongoDB persistence', () => {
     const db = await store(),
       guest = randomUUID(),
       googleSub = randomUUID();
-    await db.skin(guest, 'crown');
+    await db.skin(guest, 'crown', 11);
     const linked = await db.link(guest, googleSub, 'test@example.invalid', 'Test');
     expect(linked?.id).toBe(guest);
     await db.close();
     const restarted = await store();
-    expect((await restarted.user(guest))?.skin).toBe('crown');
+    expect(await restarted.user(guest)).toMatchObject({ skin: 'crown', flair: 11 });
     const other = randomUUID();
-    await restarted.skin(other, 'ninja');
+    await restarted.skin(other, 'ninja', 6);
     const merged = await restarted.link(other, googleSub, 'test@example.invalid', 'Test');
     expect(merged?.id).toBe(guest);
     expect(merged?.skin).toBe('ninja');
+    expect(merged?.flair).toBe(6);
     await expect(
       restarted.link(guest, 'another-google-id', 'test2@example.invalid', 'Other'),
     ).rejects.toThrow('ACCOUNT_ALREADY_LINKED');

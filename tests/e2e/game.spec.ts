@@ -12,9 +12,11 @@ test('a new guest sees the leaderboard and locked rewards', async ({ page }) => 
     .getByRole('button', { name: /Your character/ })
     .first()
     .click();
-  await expect(page.getByRole('button', { name: /Eclipse/ })).toHaveCount(0);
-  await expect(page.getByRole('dialog').locator('button[aria-pressed]')).toHaveCount(6);
-  for (const name of ['Bolt', 'Prickle', 'Roary', 'DJ Sting', 'Batzo', 'Boing']) {
+  await page.getByRole('button', { name: /Eclipse locked/ }).click();
+  await expect(page.getByRole('button', { name: 'Locked', exact: true })).toBeDisabled();
+  await expect(page.getByText(/Finish alone in first/)).toBeVisible();
+  await expect(page.getByRole('dialog').locator('button[data-locked="false"]')).toHaveCount(8);
+  for (const name of ['Bolt', 'Prickle', 'Roary', 'DJ Sting', 'Batzo', 'Boing', 'Orbit', 'Ember']) {
     const character = page.getByRole('dialog').getByRole('button', { name: new RegExp(name) });
     await character.click();
     await expect(character).toHaveAttribute('aria-pressed', 'true');
