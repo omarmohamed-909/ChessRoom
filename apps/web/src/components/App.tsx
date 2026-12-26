@@ -53,7 +53,9 @@ export default function App() {
     if (screen !== 'home') window.scrollTo(0, 0);
   }, [screen]);
   const [audioActive, setAudioActive] = useState(false);
-  const highlights = useMatchHighlights(state, audioActive && settings.sound && settings.crowd);
+  const highlights = useMatchHighlights(
+    state, audioActive && settings.sound && settings.crowd, connection.onSnapshot,
+  );
   const previousSound = useRef(settings.sound);
   const online = connection.connection === 'online';
   const checking = process.env.NEXT_PUBLIC_BETA_GATE === '1' && !identity && !connection.locked;

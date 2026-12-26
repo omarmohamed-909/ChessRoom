@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
 import type { Snapshot } from '@chaos/shared';
+import type { SnapshotObserver } from '../lib/client';
 import { HighlightRecorder, type ArenaEvent, type Highlight } from '../lib/matchHighlights';
 import { playCrowd, prepareCrowd, stopCrowd } from '../lib/audio';
 
 type View = { id: string | null; round: number; feed: ArenaEvent[]; clip: Highlight | null };
 const empty: View = { id: null, round: -1, feed: [], clip: null };
-export function useMatchHighlights(state: Snapshot | null, sound: boolean) {
+export function useMatchHighlights(
+  state: Snapshot | null,
+  sound: boolean,
+  onSnapshot: RefObject<SnapshotObserver | null>,
+) {
   const [recorder] = useState(() => new HighlightRecorder());
   const [view, setView] = useState<View>(empty);
   const id = state?.matchId;
@@ -21,18 +26,19 @@ export function useMatchHighlights(state: Snapshot | null, sound: boolean) {
       document.removeEventListener('visibilitychange', quiet);
     };
   }, [id, sound]);
-  useEffect(() => {
-    const events = recorder.observe(state, document.hidden);
-    if (!state?.matchId || state.phase === 'cancelled' || state.phase === 'lobby') {
+  const observe = useCallback<SnapshotObserver>((next) => {
+    const events = recorder.observe(next, document.hidden);
+    if (!next?.matchId || next.phase === 'cancelled' || next.phase === 'lobby') {
       setView(empty);
       return;
     }
-    const { matchId, round } = state;
-    if (state.phase === 'finished') {
+    const { matchId, round } = next;
+    if (next.phase === 'finished') {
+      const clip = recorder.best;
       setView((old) =>
-        old.id === matchId && old.clip === recorder.best
+        old.id === matchId && old.clip === clip
           ? old
-          : { id: matchId, round, feed: [], clip: recorder.best },
+          : { id: matchId, round, feed: [], clip },
       );
       return;
     }
@@ -56,6 +62,12 @@ export function useMatchHighlights(state: Snapshot | null, sound: boolean) {
           2,
         ),
       }));
-  }, [state, recorder, sound]);
+  }, [recorder, sound]);
+  useEffect(() => {
+    onSnapshot.current = observe;
+    return () => {
+      onSnapshot.current = null;
+    };
+  }, [onSnapshot, observe]);
   return view.id === id && state?.round === view.round ? view : empty;
 }

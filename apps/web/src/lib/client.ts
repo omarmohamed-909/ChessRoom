@@ -28,8 +28,10 @@ export type Identity = {
   storage: string;
 };
 export type GameSocket = Socket<ServerEvents, ClientEvents>;
+export type SnapshotObserver = (snapshot: Snapshot | null) => void;
 export function useConnection() {
   const socket = useRef<GameSocket | null>(null),
+    onSnapshot = useRef<SnapshotObserver | null>(null),
     [identity, setIdentity] = useState<Identity | null>(null),
     [state, updateState] = useState<Snapshot | null>(null),
     room = useRef(''),
@@ -40,6 +42,9 @@ export function useConnection() {
   function setState(value: Snapshot | null) {
     room.current = value?.code ?? '';
     updateState(value);
+    // A render can skip intermediate frames when a burst arrives together.
+    // Highlights need each accepted frame in delivery order, even on lite mode.
+    onSnapshot.current?.(value);
   }
   useEffect(() => {
     let disposed = false;
@@ -242,6 +247,7 @@ export function useConnection() {
   return {
     locked,
     socket,
+    onSnapshot,
     identity,
     state,
     setState,
