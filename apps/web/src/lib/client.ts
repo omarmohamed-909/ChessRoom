@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { CONFIG, expandFrame } from '@chaos/shared';
 import type { Ack, Command, Snapshot, ClientEvents, ServerEvents } from '@chaos/shared';
@@ -165,7 +165,12 @@ export function useConnection() {
         }
         s.on('snapshot', receive);
         s.on('frame', (frame) => {
-          if (!document.hidden) receive(expandFrame(frame));
+          if (document.hidden) return;
+          // Only in-play frames are replaceable. Let input interrupt slow HUD
+          // renders on limited phones. Phase changes and results stay immediate.
+          if (document.documentElement.dataset.graphics === 'lite')
+            startTransition(() => receive(expandFrame(frame)));
+          else receive(expandFrame(frame));
         });
         s.on('notice', (n) => {
           setNotice(n.message);

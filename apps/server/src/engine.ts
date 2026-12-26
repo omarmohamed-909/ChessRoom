@@ -26,6 +26,7 @@ import { stepPush } from './push.js';
 import { spawnCircle } from './contactPhysics.js';
 import { startBomb, stepBomb } from './bomb.js';
 import { finalStandings } from './competition.js';
+import { beginLeg, finishLeg, withdraw } from './tournament.js';
 export { addBotToRoom };
 
 export function createRoom(
@@ -66,6 +67,8 @@ function stop(p: Player) {
   p.dashUntil = 0;
 }
 export function restorePlayer(room: Room, player: Player, now: number) {
+  if (player.disconnectedAt !== null && now - player.disconnectedAt >= CONFIG.reconnectMs)
+    withdraw(room, player.id);
   if (
     player.disconnectedAt !== null &&
     now - player.disconnectedAt >= CONFIG.reconnectMs &&
@@ -88,8 +91,10 @@ export function startMatch(room: Room, now: number): void {
     while (room.players.length < seats) addBotToRoom(room, now);
   }
   const connected = room.players.filter((p) => p.connected);
-  if (connected.length < (room.training ? 1 : 2)) throw new Error('NEED_PLAYERS');
+  if (connected.length < (room.training ? 1 : 2))
+    throw new Error(room.tournament?.standings.length ? 'TOURNAMENT_WAIT' : 'NEED_PLAYERS');
   if (!room.training && connected.some((p) => !p.ready)) throw new Error('NOT_READY');
+  beginLeg(room);
   room.matchId = randomUUID();
   delete room.finalists;
   room.seed = randomInt(1, 2147483647);
@@ -101,8 +106,9 @@ export function startMatch(room: Room, now: number): void {
   for (const p of room.players) {
     delete p.rematchRequested;
     p.score = 0;
-    p.playing = p.connected;
-    p.eligible = p.connected;
+    p.playing = p.connected && (!room.tournament ||
+      room.tournament.standings.some(row => row.id === p.id && !row.withdrawn));
+    p.eligible = p.playing;
   }
   beginVote(room, now);
 }
@@ -297,6 +303,7 @@ export function step(room: Room, now: number, dt: number) {
       (connected.length < 2 && !recentHuman) ||
       (connectedHumans.length === 0 && !recentHuman)
     ) {
+      if (room.tournament) room.tournament = { ...room.tournament, cancelled: true };
       room.phase = 'cancelled';
       room.reason = 'NOT_ENOUGH_CONNECTED';
       room.endsAt = 0;
@@ -305,6 +312,7 @@ export function step(room: Room, now: number, dt: number) {
   }
   for (const p of room.players) {
     if (!p.connected && p.disconnectedAt !== null && now - p.disconnectedAt >= CONFIG.reconnectMs) {
+      if (room.tournament && p.eligible) withdraw(room, p.id);
       p.eligible = false;
       p.alive = false;
       if (p.eliminatedAt === null) p.eliminatedAt = now;
@@ -329,6 +337,7 @@ export function step(room: Room, now: number, dt: number) {
     const total = room.playlist?.length || DEFAULT_GAMES.length;
     if (room.round >= total - 1) {
       room.phase = 'finished';
+      finishLeg(room);
       room.finalists = finalStandings(room);
       room.endsAt = 0;
       room.saved = 'pending';

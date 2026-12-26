@@ -70,7 +70,7 @@ function advance(daily: Challenge[], games: Set<GameKind>, entry: HistoryEntry) 
 }
 
 type Opponent = Pick<PublicPlayer, 'id' | 'name' | 'score' | 'skin'>;
-type Match = { entry: HistoryEntry; opponents: Opponent[] };
+type Match = { entry: HistoryEntry; opponents: Opponent[]; tournament?: number };
 type Link = { id: string; mergedInto?: string | null };
 
 export function standing(xp: number) {
@@ -90,7 +90,11 @@ export class CompetitionLog {
     const players = finishers(result);
     if (!players.some((p) => p.id === seat) || !players.some((p) => !ids.includes(p.id))) return;
     const opponents: Opponent[] = [];
-    this.matches.push({ entry, opponents });
+    const cup = result.tournament;
+    const tournament = cup && !result.publicRoom && !cup.cancelled && cup.completed === cup.total
+      ? cup.standings.find(row => row.id === seat)?.award
+      : undefined;
+    this.matches.push({ entry, opponents, tournament });
     if (result.publicRoom) return;
     for (const { id, name, score, skin } of players) {
       if (ids.includes(id)) continue;
@@ -113,7 +117,7 @@ export class CompetitionLog {
     this.matches.sort(
       (a, b) => a.entry.at - b.entry.at || a.entry.matchId.localeCompare(b.entry.matchId),
     );
-    for (const { entry, opponents } of this.matches) {
+    for (const { entry, opponents, tournament } of this.matches) {
       const seats = new Map<string, Opponent>();
       for (const opponent of opponents) {
         const link = owners.get(opponent.id);
@@ -150,8 +154,8 @@ export class CompetitionLog {
       }
       const match = matchXP(entry.roundWins, entry.rank === 1);
       const bonus = advance(daily, games, entry);
-      entry.xp = { match, bonus };
-      xp += match + bonus;
+      entry.xp = { match, bonus, ...(tournament && { tournament }) };
+      xp += match + bonus + (tournament ?? 0);
       matches++;
     }
     const today = dayOf(now);

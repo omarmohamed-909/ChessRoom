@@ -16,6 +16,7 @@ import s from './Match.module.css';
 import { num, type RoomProps } from './types';
 
 const HighlightDialog = dynamic(() => import('./HighlightDialog'), { ssr: false });
+const TournamentTable = dynamic(() => import('./TournamentTable'));
 const celebrations = ['spin', 'bow', 'hop'] as const;
 const danceCrown = { twirl: 'spin', shuffle: 'bow', bounce: 'hop' } as const;
 
@@ -57,7 +58,7 @@ export default function ResultsScreen({
         <Image src="/characters/trophy.webp" width={62} height={62} unoptimized alt="" />
         <div>
           <h1>
-            {finished ? t.finished : t.cancelled}
+            {finished ? state.tournament ? ar ? 'نتيجة الماتش' : 'Match result' : t.finished : t.cancelled}
             <span>.</span>
           </h1>
           {finished && (
@@ -77,6 +78,9 @@ export default function ResultsScreen({
           </small>
         )}
       </header>
+      {state.tournament && (
+        <TournamentTable state={state} identity={identity} lang={lang} isHost={isHost} command={command} />
+      )}
       {finished ? (
         <>
           <div className={s.finale}>
@@ -90,7 +94,7 @@ export default function ResultsScreen({
             <section className={s.ranks}>
               <h2>
                 <Crown size={19} />
-                {tied
+                {state.tournament ? ar ? 'ترتيب الماتش' : 'Match standings' : tied
                   ? ar
                     ? 'صدارة مشتركة'
                     : 'Joint champions'
@@ -163,7 +167,7 @@ export default function ResultsScreen({
           {replaying && clip && (
             <HighlightDialog ar={ar} clip={clip} title={games[clip.frames[0].game].title} onClose={() => setReplaying(false)} />
           )}
-          {(!isHost || alone || requests.length > 0) && (
+          {!state.tournament && (!isHost || alone || requests.length > 0) && (
             <p className={s.rematchHint} role="status">
               <RotateCcw size={16} aria-hidden="true" />
               {isHost ? (
@@ -198,7 +202,7 @@ export default function ResultsScreen({
             </p>
           )}
           <div className={s.actions}>
-            {isHost && alone ? (
+            {state.tournament ? null : isHost && alone ? (
               <button className="btn btn-lg btn-primary" onClick={() => void invite()}>
                 {copied ? t.copied : t.invite}
               </button>
@@ -297,7 +301,7 @@ export default function ResultsScreen({
             {errorText(state.reason || '', lang)}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 mt-7">
-            {isHost && (
+            {isHost && !state.tournament && (
               <button className="btn btn-primary" onClick={() => void command({ type: 'rematch' })}>
                 {t.rematch}
               </button>

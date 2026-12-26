@@ -537,6 +537,50 @@ describe('real Socket.IO sessions', () => {
     expect(room.players.some((p) => p.rematchRequested)).toBe(false);
     expect(room.matchId).not.toBe(request.matchId);
   });
+  it('locks cup entry, transfers the host, rejects duplicate legs and reopens the same room', async () => {
+    const [host, peer, third, late] = await Promise.all([guest(), guest(), guest(), guest()]);
+    const profile = { name: 'Player', skin: 'classic' };
+    const code = (await command(host.socket, { type: 'create', ...profile })).code!;
+    const room = server.rooms.get(code)!;
+    const join = { type: 'join', code, ...profile };
+    for (const p of [peer, third]) expect((await command(p.socket, join)).ok).toBe(true);
+    const cup = { type: 'tournament', total: 2 };
+    expect((await command(peer.socket, cup)).error).toBe('HOST_ONLY');
+    expect((await command(host.socket, cup)).ok).toBe(true);
+    expect((await command(host.socket, { type: 'addBot' })).error).toBe('TOURNAMENT_HUMANS');
+    await command(host.socket, { type: 'playlist', playlist: ['batteries'] });
+    for (const p of [host,peer,third]) await command(p.socket, { type:'ready', ready:true });
+    expect((await command(host.socket, { type: 'start' })).ok).toBe(true);
+    expect((await command(late.socket, join)).error).toBe('TOURNAMENT_LOCKED');
+    expect((await command(host.socket, cup)).ok).toBe(false);
+    async function finish() {
+      closeVote(room, Date.now());
+      beginRound(room, Date.now());
+      room.players.find(p => p.id === peer.id)!.roundValue = 10;
+      finishRound(room, Date.now());
+      room.endsAt = Date.now();
+      await expect.poll(() => room.saved).toBe('local');
+    }
+    await finish();
+    expect((await command(host.socket, { type: 'leave' })).ok).toBe(true);
+    expect(room.hostId).toBe(peer.id);
+    expect((await command(peer.socket, { type: 'start' })).error).toBe('STALE_COMMAND');
+    const next = { type:'rematch', matchId:room.matchId, id:randomUUID() };
+    expect((await command(peer.socket, next)).ok).toBe(true);
+    const second = room.matchId;
+    expect((await command(peer.socket, next)).ok).toBe(true);
+    expect(room.matchId).toBe(second);
+    await finish();
+    expect(room.tournament?.standings[0]).toMatchObject({ id:peer.id, points:10, award:50 });
+    expect((await command(peer.socket, {...next, id:randomUUID()})).error).toBe('STALE_COMMAND');
+    expect((await command(peer.socket, {type:'rematch', matchId:second})).error).toBe('TOURNAMENT_OVER');
+    const reset = { type:'tournamentLobby', matchId:second };
+    expect((await command(third.socket, reset)).error).toBe('HOST_ONLY');
+    expect((await command(peer.socket, reset)).ok).toBe(true);
+    expect(room.phase).toBe('lobby');
+    expect((await command(late.socket, join)).ok).toBe(true);
+    for (const p of [peer,third,late]) await command(p.socket, {type:'leave'});
+  });
   it('drains active games before shutdown and rejects new admission', async () => {
     const actor = await guest();
     let drained = false;

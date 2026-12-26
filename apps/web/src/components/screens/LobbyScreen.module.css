@@ -147,6 +147,54 @@
   background: radial-gradient(ellipse at 50% 96%, #436db4, #41297c 52%, #13102b 90%);
   border-block: 1px solid #cbbfff22;
 }
+.cup {
+  background: linear-gradient(105deg, #ffc8530c, #ffb95306);
+  border: 1px solid #ffd28b38;
+  padding: 8px 12px;
+  margin-bottom: 13px;
+  border-radius: 15px;
+  font-size: 13px;
+}
+.cup > div, .cup strong, .cup [role='group'] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.cup > div {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.cup strong, .cup bdi {
+  color: #ffda91;
+  font-weight: 800;
+}
+.cup [role='group'] {
+  background: #100f1d;
+  border-radius: 12px;
+  gap: 2px;
+  padding: 3px;
+}
+.cup button {
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 9px;
+  padding: 0 10px;
+  min-width: 40px;
+  min-height: 40px;
+}
+.cup button[aria-pressed='true'] { background: #ffdb8b; color: #301828; }
+.cup button:first-child[aria-pressed='true'] { background: #493c64; color: white; }
+.cup button:disabled { opacity: .38; }
+.cup p {
+  margin: 6px 0 2px;
+  font-size: 12px;
+  color: #dad4e8;
+  line-height: 1.75;
+}
+@media (max-width: 440px) {
+  .cup [role='group'] { flex: 1 0 100%; }
+  .cup button { flex: 1; white-space: nowrap; padding: 0 6px; }
+}
 .ready {
   font-size: 12px;
   color: #d4cde6;

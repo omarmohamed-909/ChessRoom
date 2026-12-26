@@ -28,7 +28,7 @@ export function earnedRewards(result: Snapshot, playerId: string): RewardSkin[] 
 }
 
 export type HistoryEntry = {
-  xp?: { match: number; bonus: number };
+  xp?: { match: number; bonus: number; tournament?: number };
   matchId: string;
   at: number;
   code: string;

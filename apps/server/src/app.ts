@@ -36,6 +36,7 @@ import { Store, type StoreOptions } from './store.js';
 import { ResultQueue } from './results.js';
 import { configurationIssues } from './config.js';
 import { broadcastSchedule } from './broadcast.js';
+import { configureTournament, returnToLobby, withdraw } from './tournament.js';
 
 type Session = { id: string };
 type Data = { playerId: string; room?: string };
@@ -490,6 +491,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       }
     }
     if (explicit) {
+      withdraw(room, p.id);
       p.eligible = false;
       p.alive = false;
       members.delete(p.id);
@@ -562,6 +564,8 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
       } else {
         if (room.training && room.hostId !== id) throw new Error('ROOM_FULL');
         let p = room.players.find((p) => p.id === id);
+        if (room.tournament?.standings.length && (!p || members.get(id) !== room.code))
+          throw new Error('TOURNAMENT_LOCKED');
         if (!p) {
           releaseExpiredSeats(room, now);
           if (room.players.length >= CONFIG.maxPlayers) throw new Error('ROOM_FULL');
@@ -588,6 +592,15 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     }
     if (!room) throw new Error('ROOM_NOT_FOUND');
     const p = room.players.find((p) => p.id === id)!;
+    if (c.type === 'tournament' || c.type === 'tournamentLobby') {
+      if (room.hostId !== id) throw new Error('HOST_ONLY');
+      if (c.type === 'tournament') configureTournament(room, c.total);
+      else {
+        if (c.matchId !== room.matchId) throw new Error('STALE_COMMAND');
+        returnToLobby(room);
+        releaseExpiredSeats(room, now);
+      }
+    }
     if (c.type === 'ready') {
       if (!['lobby', 'finished', 'cancelled'].includes(room.phase)) throw new Error('MATCH_ACTIVE');
       p.ready = c.ready;
@@ -598,11 +611,17 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     }
     if (c.type === 'requestRematch') {
       if (room.phase !== 'finished' || c.matchId !== room.matchId) throw new Error('STALE_COMMAND');
+      if (room.tournament && (room.tournament.cancelled || room.tournament.completed === room.tournament.total))
+        throw new Error('TOURNAMENT_OVER');
+      if (room.tournament && !room.tournament.standings.some(row => row.id === id && !row.withdrawn))
+        throw new Error('TOURNAMENT_LOCKED');
       if (room.hostId === id || room.training) throw new Error('INVALID_COMMAND');
       p.rematchRequested = c.requested;
     }
     if (c.type === 'start' || c.type === 'rematch') {
       if (room.hostId !== id) throw new Error('HOST_ONLY');
+      if (room.tournament && (c.type === 'start' ? room.phase !== 'lobby' : c.matchId !== room.matchId))
+        throw new Error('STALE_COMMAND');
       if (draining) throw new Error('MAINTENANCE');
       if (!canSave()) throw new Error('SERVICE_UNAVAILABLE');
       if (c.type === 'rematch') {
@@ -642,6 +661,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     }
     if (c.type === 'addBot') {
       if (room.hostId !== id) throw new Error('HOST_ONLY');
+      if (room.tournament) throw new Error('TOURNAMENT_HUMANS');
       if (room.phase !== 'lobby' || room.training) throw new Error('MATCH_ACTIVE');
       releaseExpiredSeats(room, now);
       addBotToRoom(room, now, c.lang, c.difficulty);

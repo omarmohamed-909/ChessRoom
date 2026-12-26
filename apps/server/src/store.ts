@@ -36,6 +36,8 @@ const historyFields = [
   'players.id', 'players.name', 'players.skin', 'players.playing', 'players.eligible',
   'players.bot', 'players.score', 'history.game', 'history.standings.id',
   'history.standings.rank', 'history.standings.knockouts', 'history.standings.passes',
+  'tournament.completed', 'tournament.total', 'tournament.cancelled',
+  'tournament.standings.id', 'tournament.standings.award',
 ].map((field) => 'result.' + field).join(' ');
 const userSchema = new mongoose.Schema(
   {

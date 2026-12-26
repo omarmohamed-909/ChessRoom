@@ -63,6 +63,20 @@ export const DEFAULT_GAMES = ['tiles', 'batteries', 'doors', 'zone'] as const;
 export const GAMES = [...DEFAULT_GAMES, 'push', 'bomb'] as const;
 export type GameKind = (typeof GAMES)[number];
 export const XP = { match: 20, roundWin: 5, win: 15, perLevel: 100 } as const;
+export const TOURNAMENT_LENGTHS = [2, 3, 5] as const;
+export const TOURNAMENT_XP = { champion: 50, finisher: 15 } as const;
+export type Tournament = {
+  total: (typeof TOURNAMENT_LENGTHS)[number];
+  completed: number;
+  cancelled?: true;
+  standings: {
+    id: string;
+    name: string;
+    points: number;
+    withdrawn?: true;
+    award?: number;
+  }[];
+};
 export const TIERS = [
   { id: 'bronze', level: 1 },
   { id: 'silver', level: 3 },
@@ -275,6 +289,7 @@ export type Room = {
   seed: number;
   training: boolean;
   publicRoom?: boolean;
+  tournament?: Tournament;
   /** Private automated playtest. Persist its results but never award ranks or cosmetics. */
   smokeTest?: boolean;
   lobbyChat?: LobbyChatEntry[];
@@ -300,6 +315,8 @@ export type PublicPlayer = Omit<
   reconnectTimer?: { remainingMs: number };
 };
 export type Snapshot = Omit<Room, 'seed' | 'doors' | 'players' | 'createdAt' | 'updatedAt'> & {
+  /** Active matches only. Full standings travel between matches. */
+  leg?: [number, number];
   protocol: number;
   serverTime: number;
   players: PublicPlayer[];
@@ -351,7 +368,13 @@ export const commandSchema = z.discriminatedUnion('type', [
     round: z.number().int().min(0).max(CONFIG.maxRounds - 1),
     phase: z.enum(['vote', 'playing']),
   }),
-  z.object({ type: z.literal('rematch'), id: z.string().uuid() }),
+  z.object({
+    type: z.literal('tournament'),
+    id: z.string().uuid(),
+    total: z.literal([0, ...TOURNAMENT_LENGTHS] as const),
+  }),
+  z.object({ type: z.literal('tournamentLobby'), id: z.string().uuid(), matchId: z.string().uuid() }),
+  z.object({ type: z.literal('rematch'), id: z.string().uuid(), matchId: z.string().uuid().optional() }),
   z.object({
     type: z.literal('requestRematch'),
     id: z.string().uuid(),
@@ -570,11 +593,14 @@ export function makePlayer(
   };
 }
 export function snapshot(room: Room, now: number, viewerId = room.hostId): Snapshot {
-  const { seed, createdAt, updatedAt, players, doors, ...state } = room;
+  const { seed, createdAt, updatedAt, players, doors, tournament, ...state } = room;
   const viewer = players.find((p) => p.id === viewerId);
   return {
     ...state,
     protocol: PROTOCOL,
+    ...(tournament && (state.phase === 'lobby' || state.phase === 'finished' || state.phase === 'cancelled'
+      ? { tournament }
+      : { leg: [tournament.completed + 1, tournament.total] as [number, number] })),
     ...(state.bomb && { bomb: { ...state.bomb } }),
     serverTime: now,
     players: players.map(

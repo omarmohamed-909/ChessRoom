@@ -22,6 +22,7 @@ import {
   Shuffle,
   Share2,
   Sparkles,
+  Trophy,
   X,
   Zap,
 } from 'lucide-react';
@@ -32,13 +33,15 @@ import {
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAMES,
   GAMES,
+  TOURNAMENT_LENGTHS,
+  TOURNAMENT_XP,
   roundDuration,
   type BotDifficulty,
   type GameKind,
 } from '@chaos/shared';
 import Avatar from '../Avatar';
 import LobbyChat from './LobbyChat';
-import type { RoomProps } from './types';
+import { num, type RoomProps } from './types';
 
 export default function LobbyScreen({
   lang,
@@ -80,6 +83,14 @@ export default function LobbyScreen({
       .catch(() => {});
   }, [first]);
   const canEditPlaylist = isHost && !state.training;
+  const cup = state.tournament;
+  const bots = state.players.some(p => p.bot);
+  const matchCount = (total: number) => ar
+    ? total === 2 ? 'ماتشين' : num(total, lang) + ' ماتشات'
+    : total + ' matches';
+  const roundsPerMatch = ar
+    ? playlist.length === 1 ? 'جولة واحدة' : playlist.length === 2 ? 'جولتين' : num(playlist.length, lang) + ' جولات'
+    : playlist.length === 1 ? '1 round' : playlist.length + ' rounds';
 
   function setPlaylist(next: GameKind[]) {
     if (!canEditPlaylist || next.length < 1 || next.length > CONFIG.maxRounds) return;
@@ -122,8 +133,8 @@ export default function LobbyScreen({
         ? t.publicWaiting
         : isHost
           ? ar
-            ? 'ابعت الدعوة لصاحبك أو ضيف بوت عشان تبدأوا.'
-            : 'Invite a friend or add a bot to start.'
+            ? cup ? 'ابعت الدعوة لصاحبك عشان تبدأوا البطولة.' : 'ابعت الدعوة لصاحبك أو ضيف بوت عشان تبدأوا.'
+            : cup ? 'Invite a friend to start the cup.' : 'Invite a friend or add a bot to start.'
           : ar
             ? 'ابعت الدعوة لصاحبك عشان تبدأوا.'
             : 'Invite a friend to start.'
@@ -186,6 +197,33 @@ export default function LobbyScreen({
               ))}
             </Showcase>
             <div className={s.controls}>
+              {!state.training && !state.publicRoom && !state.smokeTest && (isHost || cup) && (
+                <div className={s.cup} data-cup-size={cup?.total ?? 0}>
+                  <div>
+                    <strong><Trophy size={17} />{ar ? 'بطولة الشلة' : 'Friends Cup'}</strong>
+                    {isHost && (
+                      <div role="group" aria-label={ar ? 'عدد ماتشات البطولة' : 'Cup match count'}>
+                        {[0, ...TOURNAMENT_LENGTHS].map(total => (
+                          <button key={total} disabled={!!total && bots}
+                            aria-pressed={total === (cup?.total ?? 0)}
+                            aria-label={total ? (ar ? 'بطولة من ' : '') + matchCount(total) : undefined}
+                            onClick={() => void command({ type: 'tournament', total })}>
+                            {total ? num(total, lang) : ar ? 'ماتش واحد' : 'Single'}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {cup ? (
+                    <p>
+                      {matchCount(cup.total)} × {roundsPerMatch}.{' '}
+                      {ar ? 'أعلى مجموع يكسب، والتعادل يخلّي الكأس مشتركة.' : 'Highest total wins. Tied leaders share the cup.'}
+                      {' '}{ar ? 'البطل' : 'Champion'} <bdi dir="ltr">+{num(TOURNAMENT_XP.champion, lang)} XP</bdi>
+                      {' · '}{ar ? 'باقي اللي كمّلوا' : 'Other finishers'} <bdi dir="ltr">+{num(TOURNAMENT_XP.finisher, lang)} XP</bdi>
+                    </p>
+                  ) : bots ? <p>{ar ? 'شيل البوتات عشان تقدر تختار بطولة.' : 'Remove bots to enable a cup.'}</p> : null}
+                </div>
+              )}
               <div className={`ready-summary ${s.ready}`} role="status" data-ready={allReady && connected >= 2}>
                 <b dir="ltr">
                   {allReady && connected >= 2 ? <Check size={15} /> : <Users size={15} />}
@@ -213,7 +251,7 @@ export default function LobbyScreen({
                     onClick={() => void command({ type: 'start' })}
                   >
                     <Play size={16} fill="currentColor" />
-                    {t.start}
+                    {cup ? ar ? 'ابدأ البطولة' : 'Start cup' : t.start}
                   </button>
                 )}
               </div>
@@ -228,7 +266,7 @@ export default function LobbyScreen({
                   {connected}/{CONFIG.maxPlayers}
                 </small>
               </h2>
-              {isHost && !state.training && state.players.length < CONFIG.maxPlayers && (
+              {isHost && !state.training && !cup && state.players.length < CONFIG.maxPlayers && (
                 <div className={s.add}>
                   <div role="group" aria-label={t.newBotDifficulty}>
                     {BOT_DIFFICULTIES.map((level) => (

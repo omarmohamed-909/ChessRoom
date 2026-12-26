@@ -137,7 +137,11 @@ export default function MatchScreen({
             <span className="section-kicker font-mono text-[9px] sm:text-[10px] font-semibold tracking-wider text-[var(--arena-accent)]">
               {t.round} <bdi dir="ltr">0{state.round + 1} / 0{totalRounds}</bdi>
             </span>
-            <span className="inline-flex gap-1" aria-hidden="true">
+            {state.leg ? (
+              <span data-cup-leg={state.leg[0]} className="text-[11px] text-[#ffdc89] font-bold">
+                {ar ? 'ماتش' : 'Match'} <bdi dir="ltr">{state.leg.join('/')}</bdi>
+              </span>
+            ) : <span className="inline-flex gap-1" aria-hidden="true">
               {Array.from({ length: totalRounds }, (_, i) => (
                 <i
                   key={i}
@@ -150,7 +154,7 @@ export default function MatchScreen({
                   }`}
                 />
               ))}
-            </span>
+            </span>}
           </div>
           <h1 className="mt-1.5 text-[20px] sm:text-[28px] font-extrabold tracking-tight">
             {games[state.game].title}

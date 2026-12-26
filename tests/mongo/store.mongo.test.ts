@@ -6,7 +6,8 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { Store } from '../../apps/server/src/store';
 import { makeServer } from '../../apps/server/src/app';
-import { beginRound, closeVote, createRoom, finishRound, startMatch } from '../../apps/server/src/engine';
+import { beginRound, closeVote, createRoom, finishRound, startMatch, step } from '../../apps/server/src/engine';
+import { configureTournament } from '../../apps/server/src/tournament';
 import { makePlayer, snapshot } from '../../packages/shared/src/index';
 import { SignJWT } from 'jose';
 import { mongoFixture, mongoProxy } from '../helpers/mongo';
@@ -30,6 +31,36 @@ afterAll(async () => {
   await fixture?.stop();
 });
 describe('real MongoDB persistence', () => {
+  it('keeps the cup bonus once across duplicate writes, restarts and history pagination', async () => {
+    const db = await store();
+    const host = randomUUID(), peer = randomUUID();
+    const now = Date.now() - 60000;
+    const room = createRoom('CUP234', host, 'Host', 'classic', now);
+    room.players.push(makePlayer(peer, 'Peer', 1, 'classic', now));
+    room.playlist = ['batteries'];
+    configureTournament(room, 2);
+    for (const p of room.players) p.ready = true;
+    for (const at of [now, now + 20000]) {
+      startMatch(room, at);
+      closeVote(room, at + 8000);
+      beginRound(room, at + 10000);
+      room.players[0].roundValue = 10;
+      finishRound(room, at + 11000);
+      step(room, room.endsAt, 0.03);
+      const result = snapshot(room, at + 16000);
+      await Promise.all([db.save(result), db.save(result)]);
+      room.saved = 'saved';
+    }
+    const fresh = await store();
+    for (const [id, award, base] of [[host, 50, 80], [peer, 15, 40]] as const) {
+      const data = await fresh.history(id, 10, true);
+      expect(data.recent.map(e => e.xp?.tournament)).toEqual([award, undefined]);
+      const daily = data.recent.reduce((sum, e) => sum + e.xp!.bonus, 0);
+      expect(data.competition!.xp).toBe(base + daily + award);
+      expect((await fresh.history(id, 1, true)).competition!.xp).toBe(data.competition!.xp);
+      expect(data.competition!.matches).toBe(2);
+    }
+  });
   it.each(['outage', 'lost acknowledgement'])(
     'recovers one pending result after shutdown and %s',
     async (fault) => {

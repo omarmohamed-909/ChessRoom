@@ -31,7 +31,7 @@ import { achievementText, gameText, type Lang } from '../../lib/i18n';
 import { num, type Words } from './types';
 
 type HistoryEntry = {
-  xp?: { match: number; bonus: number };
+  xp?: { match: number; bonus: number; tournament?: number };
   matchId: string;
   at: number;
   code: string;
@@ -308,7 +308,10 @@ export default function StatsView({
                 <p>{m.games.map((g) => games[g].title).join(' · ')}</p>
                 {m.xp && (
                   <p className={s.matchXp}>
-                    <bdi dir="ltr">+{n(m.xp.match + m.xp.bonus)} XP</bdi>
+                    <bdi dir="ltr">+{n(m.xp.match + m.xp.bonus + (m.xp.tournament ?? 0))} XP</bdi>
+                    {m.xp.tournament && (
+                      <span>{' · '}{ar ? 'البطولة' : 'Cup'} <bdi dir="ltr">+{n(m.xp.tournament)} XP</bdi></span>
+                    )}
                     {m.xp.bonus > 0 && (
                       <span>
                         {' · '}{ar ? 'منهم' : 'includes'} <bdi dir="ltr">{n(m.xp.bonus)} XP</bdi>{' '}

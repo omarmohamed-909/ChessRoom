@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { Globe2, LoaderCircle, Music, Shirt, Volume2, VolumeX, WifiOff, X } from 'lucide-react';
 import { previewColor } from './characters';
 import { COLORS, SKINS, flairSchema, type GameKind, type Skin } from '@chaos/shared';
@@ -186,7 +186,7 @@ export default function App() {
     // Fresh snapshots already drive the clock. Interpolate only between slow updates.
     const timer = setInterval(() => {
       const time = Date.now();
-      if (time - received.current.local >= 120) setNow(time);
+      if (time - received.current.local >= 120) startTransition(() => setNow(time));
     }, 100);
     return () => clearInterval(timer);
   }, [state?.phase]);
