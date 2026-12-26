@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   BATTERY_TRAPS,
-  COIN_SLOTS, RACE_GATES, BRIDGE_HALF_WIDTH, raceBridge, raceSaw, icePad, laserField, meteorField,
+  isArcade,
   CONFIG,
   DEFAULT_BOT_DIFFICULTY,
   FREE_SKINS,
@@ -19,6 +19,7 @@ import {
   type Point,
   type Room,
 } from '../../../packages/shared/src/index.js';
+import { planArcadeMove } from './arcadeBots.js';
 
 const BOT_NAMES = {
   ar: ['آلي شرارة', 'بوت زعتر', 'كابتن فلفل', 'نينجا خردة', 'دي جي برق'],
@@ -121,6 +122,11 @@ export function stepBots(
     if (now < bot.dashUntil) continue;
     const difficulty = bot.botDifficulty ?? DEFAULT_BOT_DIFFICULTY;
     const level = LEVELS[difficulty];
+    if (room.phase === 'playing' && isArcade(room.game)) {
+      const dir = planArcadeMove(room, bot, now, level, tryDash);
+      if (dir) move(bot, dir, now);
+      continue;
+    }
     if (bot.inputAt >= room.phaseStartedAt && now - bot.inputAt < level.thinkMs)
       continue;
 
@@ -135,64 +141,6 @@ export function stepBots(
     }
 
     if (elapsed < level.reactionMs) continue;
-    if (room.game === 'laser') {
-      const beam = laserField(elapsed, room.vote!.selected).at(-1);
-      if (beam) steerTo(bot, beam.vertical ? { x: 5 + bot.color * 0.42, y: beam.gap } :
-        { x: beam.gap, y: 3 + bot.color * 0.39 }, now);
-      continue;
-    }
-    if (room.game === 'meteors') {
-      const rocks = meteorField(elapsed, room.vote!.selected, room.stormSeed!);
-      let best = -Infinity, goal: Point = bot;
-      for (let i = 0; i <= 8; i++) {
-        const angle = i * Math.PI / 4 + bot.color;
-        const x = bot.x + (i ? 1.85 * Math.cos(angle) : 0);
-        const y = bot.y + (i ? 1.85 * Math.sin(angle) : 0);
-        if (x < 0.28 || x > 11.72 || y < 0.28 || y > 7.72) continue;
-        let clearance = 1;
-        for (const m of rocks) clearance = Math.min(clearance, Math.hypot(m.x - x, m.y - y) - m.radius);
-        const score = clearance + (i ? 0 : 0.34);
-        if (score > best) { best = score; goal = { x, y }; }
-      }
-      steerTo(bot, goal, now);
-      continue;
-    }
-    if (room.game === 'ice') {
-      const target = icePad(elapsed + level.awareness * 390, room.vote!.selected);
-      steerTo(bot, { x: target.x - (bot.push?.x ?? 0) * 0.36,
-        y: target.y - (bot.push?.y ?? 0) * 0.36 }, now);
-      continue;
-    }
-    if (room.game === 'racing') {
-      if (bot.trapUntil > now) continue;
-      const stage = bot.roundValue % 3;
-      const x = RACE_GATES[stage] ?? 11.65;
-      const crossing = bot.x >= x - BRIDGE_HALF_WIDTH - 0.12;
-      const bridge = raceBridge(elapsed + (crossing ? 0 : 210), room.vote!.selected, stage);
-      const align = stage !== 2 && !crossing && Math.abs(bot.y - bridge.y) > bridge.half * 0.7;
-      const y = stage === 2 || crossing ? bot.y : bridge.y;
-      const avoid = stage === 1 && bot.x < 6 && Math.abs(raceSaw(elapsed + 190) - bot.y) < 0.76;
-      steerTo(bot, { x: align ? x - 1.3 : x + 1.5,
-        y: avoid ? bot.y + (bot.y < 4 ? 1.25 : -1.25) : y }, now, 0.08);
-      continue;
-    }
-    if (room.game === 'coins') {
-      let goal: Point | undefined, best = Infinity;
-      for (const [i, slot] of COIN_SLOTS.entries()) {
-        if (!(room.coins! & (1 << i))) continue;
-        const d = Math.hypot(bot.x - slot.x, bot.y - slot.y);
-        if (d < best) { goal = slot; best = d; }
-      }
-      const target = room.players.find(q => q !== bot && q.eligible && q.playing && q.roundValue &&
-        now >= q.trapUntil && Math.hypot(q.x - bot.x, q.y - bot.y) < 1.95);
-      if (target && now >= bot.dashReadyAt && now >= bot.trapUntil && level.awareness > 0.2) {
-        bot.faceX = target.x - bot.x;
-        bot.faceY = target.y - bot.y;
-        tryDash(room, bot, now);
-      }
-      steerTo(bot, goal ?? target ?? {x: 6, y: 4}, now);
-      continue;
-    }
     if (room.game === 'bomb' && room.bomb) {
       const carrying = room.bomb.holder === bot.color;
       let target: Player | undefined, distance = Infinity;
