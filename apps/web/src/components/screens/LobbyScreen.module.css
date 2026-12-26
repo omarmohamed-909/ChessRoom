@@ -368,6 +368,11 @@
   align-items: center;
   gap: 6px;
 }
+.presets .newGames {
+  color: var(--color-lime);
+  background: #c8ff4614;
+  border-color: #c8ff4655;
+}
 .round {
   padding: 10px 0;
   gap: 7px;

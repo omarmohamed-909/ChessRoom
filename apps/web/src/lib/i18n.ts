@@ -34,6 +34,8 @@ const ar = {
   wrongDoor: 'باب غلط — جرّب رمز تاني',
   correctDoor: 'باب صح!',
   gapCleared: 'عدّيت الفجوة!',
+  coin: 'عملة +١', steal: 'سرقت عملات!', robbed: 'اتسرقت!', checkpoint: 'عدّيت الحاجز!',
+  lava: 'ارجع لآخر نقطة!', frozen: 'بتكسب وقت!', scorched: 'خرجت من الجولة!',
   firstJump: 'اضغط اندفاع أو Space عشان تعدّي الفجوة ناحية اليمين',
   fellThrough: 'البلاطة وقعت تحتك',
   doorsMoving: 'الأبواب هتبدّل',
@@ -163,6 +165,8 @@ const en: typeof ar = {
   wrongDoor: 'Wrong door — try another symbol',
   correctDoor: 'Door cleared!',
   gapCleared: 'Gap cleared!',
+  coin: '+1 coin', steal: 'Coins stolen!', robbed: 'You got robbed!', checkpoint: 'Checkpoint!',
+  lava: 'Back to checkpoint!', frozen: 'Scoring time!', scorched: 'Knocked out!',
   firstJump: 'Tap Dash or press Space to cross the gap to your right',
   fellThrough: 'The tile fell beneath you',
   doorsMoving: 'Doors about to swap',
@@ -268,6 +272,26 @@ export const gameText: Record<
   >
 > = {
   ar: {
+    laser: {
+      title: 'الهروب من الليزر', tag: 'نجاة', desc: 'اقرأ اتجاه الشعاع وعدّي من الفتحة الخضرا.',
+      rules: ['مسح من الجانبين', 'أشعة متقاطعة'], goal: 'عدّي من الفتحة الخضرا أو اندفع خلال الليزر!',
+    },
+    racing: {
+      title: 'سباق الفوضى', tag: 'سباق', desc: 'اركب الكباري المتحركة وفوّت المنشار قبل خط النهاية.',
+      rules: ['كباري أضيق', 'كباري أسرع'], goal: 'اتحرك يمين فوق الكباري. خلّص ٣ لفات قبل صحابك!',
+    },
+    coins: {
+      title: 'سرقة العملات', tag: 'مطاردة', desc: 'لمّ الدهب واندفع في منافسك عشان تسرقه.',
+      rules: ['عملات بتظهر أسرع', 'اسرق عملتين بالاندفاع'], goal: 'لمّ الدهب واندفع في خصمك عشان تسرقه!',
+    },
+    ice: {
+      title: 'حلبة التلج', tag: 'سيطرة', desc: 'اتزحلق واثبت جوّه الدايرة المنوّرة أطول وقت.',
+      rules: ['مدار بيضاوي', 'مسار على شكل ٨'], goal: 'خليك جوّه الدايرة. وجّه عكس الزحلقة عشان تفرمل!',
+    },
+    meteors: {
+      title: 'مطر النيازك', tag: 'نجاة', desc: 'راقب الدواير قبل ما النيازك تخبط الأرض.',
+      rules: ['نيازك أكبر', 'وابل أسرع'], goal: 'اهرب من الدواير قبل ما تحمرّ. الاندفاع مش درع!',
+    },
     bomb: {
       title: 'القنبلة الموقوتة',
       desc: 'المس لاعب تاني ومرّر القنبلة قبل ما الوقت يخلص!',
@@ -312,6 +336,26 @@ export const gameText: Record<
     },
   },
   en: {
+    laser: {
+      title: 'Laser Escape', tag: 'Survival', desc: 'Read the sweep and line up with the green opening.',
+      rules: ['Side sweeps', 'Crossed beams'], goal: 'Slip through the green gap or dash through the laser!',
+    },
+    racing: {
+      title: 'Racing Chaos', tag: 'Race', desc: 'Ride shifting bridges over lava and dodge the saw.',
+      rules: ['Narrow bridges', 'Faster bridges'], goal: 'Race right across the bridges. Finish three laps first!',
+    },
+    coins: {
+      title: 'Coin Heist', tag: 'Chase', desc: 'Grab the gold or swipe it from another player.',
+      rules: ['Faster coin refills', 'Steal two per dash'], goal: 'Collect gold and dash into rivals to steal their coins!',
+    },
+    ice: {
+      title: 'Ice Arena', tag: 'Control', desc: 'Skate after the moving ring and hold your ground.',
+      rules: ['Oval track', 'Figure eight'], goal: 'Hold the glowing ring. Steer against your slide to brake!',
+    },
+    meteors: {
+      title: 'Meteor Rain', tag: 'Survival', desc: 'Read the impact circles before the rocks land.',
+      rules: ['Bigger impacts', 'Faster showers'], goal: 'Leave the circles before they turn red. Dashing won’t shield you!',
+    },
     bomb: {
       title: 'Bomb Rush',
       desc: 'Tag a rival to pass the bomb before time runs out!',

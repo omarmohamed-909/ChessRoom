@@ -18,6 +18,8 @@ import {
   advancePosition,
   normalize,
   pushDrive,
+  skate,
+  isArcade,
   pushRadius,
   trapPhase,
   voteZone,
@@ -27,6 +29,7 @@ import { beginStick, steerStick } from '../lib/thumbstick';
 import { applyCorrection, heldSeconds, reconcileMotion } from '../lib/motion';
 import type { GameSocket } from '../lib/client';
 import { arenaPalette, paintArena } from './arenaScenery';
+import { drawArcadeCanvas } from './arcadeCanvas';
 import { playSfx, tone } from '../lib/audio';
 import { words, type Lang } from '../lib/i18n';
 import { Bomb, Zap, ChevronUp } from 'lucide-react';
@@ -261,6 +264,7 @@ export default function GameBoard(props: Props) {
           p.playing &&
           p.eligible &&
           p.finishedAt === null &&
+          !(state.game === 'racing' && state.serverTime < p.trapUntil) &&
           !!socket?.connected;
         const dir = active
           ? normalize(
@@ -395,14 +399,14 @@ export default function GameBoard(props: Props) {
           if (p.push && state.phase === 'playing') {
             // Apply server contact impulses even when the stick points the other way.
             applyCorrection(this.predicted, this.correction, dt);
-            if (this.boosting && !dashing) this.glide = { x: 0, y: 0 };
+            if (this.boosting && !dashing && state.game !== 'ice') this.glide = { x: 0, y: 0 };
             this.boosting = dashing;
-            this.glide = pushDrive(this.glide, move, dt,
+            this.glide = state.game === 'ice' ? skate(this.glide, move, dt, dashing) : pushDrive(this.glide, move, dt,
               state.game === 'push' && state.vote?.selected === 1, dashing,
               state.bomb?.holder === p.color);
             this.predicted.x += this.glide.x * dt;
             this.predicted.y += this.glide.y * dt;
-            if (state.game === 'bomb') confineBomb(this.predicted, this.glide);
+            if (state.game === 'bomb' || state.game === 'ice') confineBomb(this.predicted, this.glide);
           } else {
             applyCorrection(this.predicted, this.correction, dt, dashing ? undefined : move);
             this.predicted = advancePosition(this.predicted, move, dt, dashing);
@@ -537,6 +541,8 @@ export default function GameBoard(props: Props) {
               this.scenery.setTexture(this.backdrop(state.game));
               if (previous.startsWith('arena-')) this.textures.remove(previous);
             }
+            if (isArcade(state.game) && state.phase === 'playing')
+              drawArcadeCanvas(g, state, phaseAge, reduceMotion);
             if (state.game === 'push' && state.phase === 'playing') {
               const r = pushRadius(phaseAge) * T;
               const edge = state.vote?.selected === 1 ? 0x59efff : 0xff8e46;
@@ -1238,7 +1244,10 @@ export default function GameBoard(props: Props) {
     heard.current = feedback.at;
     if (!props.settings.sound || props.state.serverTime - feedback.at > 600) return;
     playSfx(
-      feedback.kind === 'correctDoor' || feedback.kind === 'gapCleared' ? 'success' : feedback.kind,
+      feedback.kind === 'coin' || feedback.kind === 'frozen' ? 'pickup'
+        : feedback.kind === 'scorched' || feedback.kind === 'lava' || feedback.kind === 'robbed' ? 'lostBattery'
+        : feedback.kind === 'checkpoint' || feedback.kind === 'steal' ||
+          feedback.kind === 'correctDoor' || feedback.kind === 'gapCleared' ? 'success' : feedback.kind,
     );
   }, [feedback, props.settings.sound, props.state.serverTime]);
   return (
@@ -1313,7 +1322,9 @@ export default function GameBoard(props: Props) {
           role="status"
           dir={props.lang === 'ar' ? 'rtl' : 'ltr'}
         >
-          {feedback.kind === 'deposit' ? `${t.banked} +${feedback.value}` : t[feedback.kind]}
+          {feedback.kind === 'deposit' ? `${t.banked} +${feedback.value}` :
+            feedback.kind === 'steal' ? `${t.steal} +${feedback.value}` :
+            feedback.kind === 'robbed' ? `${t.robbed} −${feedback.value}` : t[feedback.kind]}
         </div>
       )}
       {props.state.phase === 'playing' && props.state.game === 'batteries' && (

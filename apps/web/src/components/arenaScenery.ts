@@ -1,4 +1,4 @@
-import type { GameKind } from '@chaos/shared';
+import { isArcade, type GameKind } from '@chaos/shared';
 import { paintBombFloor } from './bombFloor';
 
 // Painted once into a texture for each round. Physics and moving objects share
@@ -6,6 +6,11 @@ import { paintBombFloor } from './bombFloor';
 type Brush = CanvasRenderingContext2D;
 
 export const arenaPalette = {
+  laser: {sky:'#110b30', horizon:'#4f217f',rim:'#ff68a7',glow:'#5fbfff33',base:'#2f1757',floor:[0x343063,0x463678]},
+  racing: {sky:'#240e2b', horizon:'#9c3027',rim:'#ffbb45',glow:'#ff721a3a',base:'#6f2a23',floor:[0x633542,0x502e42]},
+  coins: {sky:'#091c29', horizon:'#116658',rim:'#ffd962',glow:'#59ffb126',base:'#22514e',floor:[0x1f585e,0x1b4852]},
+  ice: {sky:'#091c42', horizon:'#357998',rim:'#94fcff',glow:'#74fdff39',base:'#236398',floor:[0x4c8db4,0x6da2ce]},
+  meteors: {sky:'#0c081b', horizon:'#892a51',rim:'#fc9153',glow:'#ff975b2a',base:'#5e2e44',floor:[0x4e3754,0x5a3956]},
   bomb: {
     sky: '#130e28', horizon: '#55234d', rim: '#ff9751', glow: '#ff753126',
     base: '#2a1e3c', floor: [0x393156, 0x3c335d],
@@ -225,6 +230,18 @@ export function paintArena(c: Brush, kind: GameKind) {
   floor.addColorStop(1, kind === 'doors' ? '#362940' : '#143640');
   c.fillStyle = floor;
   c.fillRect(96, 44, 768, 512);
+
+  if (isArcade(kind)) {
+    for (let i=0;i<96;i++) {
+      const x=96+i%12*64, y=44+Math.floor(i/12)*64;
+      panel(c,x+1,y+1,62,62,5,'#'+palette.floor[(i+Math.floor(i/12))%2].toString(16));
+      if (kind==='racing') line(c,[[x+21,y+16],[x+38,y+32],[x+21,y+48]],'#ffa44766',6);
+      if (kind==='ice') line(c,[[x,y+23],[x+33,y+29],[x+56,y+58]],'#a6e4ff66',2);
+      if (kind==='laser') disc(c,x+4,y+4,2,'#77e9ff');
+    }
+    c.restore();
+    return;
+  }
 
   if (kind === 'batteries') {
     for (let gx = 96; gx <= 864; gx += 64)

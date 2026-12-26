@@ -283,6 +283,10 @@ export default function ResultsScreen({
                       {entry && (
                         <span>
                           {t.you} <bdi dir="ltr">+{num(entry.points, lang)}</bdi> {t.points}
+                          {r.game === 'coins' && <> · {ar ? 'ذهب' : 'Gold'} {num(entry.value, lang)}</>}
+                          {(r.game === 'ice' || r.game === 'laser' || r.game === 'meteors') &&
+                            <> · {(entry.value / 1000).toFixed(1)} {ar ? 'ث' : 's'}</>}
+                          {r.game === 'racing' && <> · {ar ? 'لفات' : 'Laps'} {Math.floor(entry.value / 300000)}/3</>}
                           {entry.knockouts != null && (
                             <> · {ar ? 'طرد' : 'KO'} {num(entry.knockouts, lang)}</>
                           )}

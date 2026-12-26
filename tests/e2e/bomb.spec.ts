@@ -46,7 +46,7 @@ test('Bomb Rush transfers once on both screens and eliminates the last holder', 
       await dialog.getByRole('button', { name: 'ماتش سريع', exact: true }).click();
       await expect(page).toHaveURL(/\/room\/[A-Z2-9]{6}/);
     }
-    await host.getByRole('button', { name: 'كل الألعاب (٦)', exact: true }).click();
+    await host.getByRole('button', { name: 'الألعاب الأصلية (٦)', exact: true }).click();
     await expect(guest.locator('.playlist-count')).toHaveText('6/6');
     await host.getByRole('button', { name: 'القنبلة الموقوتة', exact: true }).click();
     await expect(guest.locator('.playlist-count')).toHaveText('1/6');

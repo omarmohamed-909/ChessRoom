@@ -66,6 +66,7 @@ export function particles(scene: T.Scene) {
   sparks.setColorAt(0, green);
   sparks.instanceColor!.setUsage(T.DynamicDrawUsage);
   const position = new T.Vector3();
+  const dangerBurst = new T.Color(0xff5733), iceBurst = new T.Color(0x88faff);
   function emit(origin: T.Vector3, now: number, color: T.Color, amount: number, life: number, lift?: number) {
     particlesUntil = Math.max(particlesUntil, now + life);
     for (let i = 0; i < amount; i++) {
@@ -138,6 +139,15 @@ export function particles(scene: T.Scene) {
           for (const p of state.players) {
             const prior = last.players.find((old) => old.id === p.id);
             if (!prior) continue;
+            if (p.feedback && p.feedback.at !== prior.feedback?.at &&
+                ['coin', 'steal', 'checkpoint', 'scorched', 'lava', 'frozen'].includes(p.feedback.kind)) {
+              const bad = p.feedback.kind === 'scorched' || p.feedback.kind === 'lava';
+              const color = bad ? dangerBurst : state.game === 'ice' ? iceBurst :
+                state.game === 'coins' ? gold : green;
+              position.set((bad ? prior.x : p.x) - 6, 0.35, (bad ? prior.y : p.y) - 4);
+              pulses.emit(position.x, position.z, now, color, bad ? 2.3 : 1.4, 350);
+              emit(position, now, color, bad ? 10 : 5, 350);
+            }
             if (state.game === 'push' && p.push?.hitAt && p.push.hitAt !== prior.push?.hitAt) {
               const attacker = state.players.find(q => q.color === p.push?.by);
               // One two-stage Effekseer burst at the contact point, in the existing batch.

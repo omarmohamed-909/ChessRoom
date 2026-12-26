@@ -1,8 +1,12 @@
 # Asset provenance
 
+## Arcade boards
+
+First generate `art/arena-fx/finish_albedo.png` using step 1 below. Run `node scripts/bake-arcade-floors.mjs` to generate the five arcade floor maps from those Material Maker masks and seeded FastNoiseLite detail. Then run `node scripts/bake-arcade-covers.mjs` with Playwright Chromium installed to render each board and the existing Meshopt-compressed Bolt model into a lobby card. Both scripts run offline. The boards use instanced geometry and share the existing Effekseer pulse atlas. The renderer loads the floor for each prepared arena on demand.
+
 ## WebGL arena finishes and energy pulses
 
-The five WebP files in `apps/web/public/arena-fx` are ready to ship. Builds and players don't need the authoring tools. The four floor textures use the existing instanced meshes. Lite and reduced-motion modes skip the animated atlas request on startup. Changing modes clears active bursts.
+The WebP files in `apps/web/public/arena-fx` are ready to ship. Builds and players don't need the authoring tools. The four original floor textures use the existing instanced meshes. Lite and reduced-motion modes skip the animated atlas request on startup. Changing modes clears active bursts.
 
 To rebuild from the repository root, use the project's development dependencies and Playwright Chromium. Keep tools under the ignored `.local-data/visual-tools` directory.
 

@@ -6,6 +6,7 @@ import {
   trapPhase,
   doorSymbols,
   DEFAULT_GAMES,
+  isArcade,
   roundDuration,
   safeZone,
   ZONE_GRACE,
@@ -23,6 +24,7 @@ import {
 } from '../../../packages/shared/src/index.js';
 import { addBotToRoom, stepBots } from './bots.js';
 import { stepPush } from './push.js';
+import { raceScore, startArcade, stepArcade } from './arcade.js';
 import { spawnCircle } from './contactPhysics.js';
 import { startBomb, stepBomb } from './bomb.js';
 import { finalStandings } from './competition.js';
@@ -87,7 +89,8 @@ export function restorePlayer(room: Room, player: Player, now: number) {
 export function startMatch(room: Room, now: number): void {
   if (!['lobby', 'finished', 'cancelled'].includes(room.phase)) throw new Error('MATCH_ACTIVE');
   if (room.training && room.playlist.length === 1 && room.players[0]?.connected) {
-    const seats = room.playlist[0] === 'bomb' ? 4 : room.playlist[0] === 'push' ? 2 : 1;
+    const seats = room.playlist[0] === 'bomb' ? 4 : room.playlist[0] === 'push' ? 2 :
+      ['coins', 'ice', 'racing'].includes(room.playlist[0]) ? 3 : 1;
     while (room.players.length < seats) addBotToRoom(room, now);
   }
   const connected = room.players.filter((p) => p.connected);
@@ -116,6 +119,8 @@ export function beginVote(room: Room, now: number) {
   room.phase = 'vote';
   delete room.practiceGapX;
   delete room.bomb;
+  delete room.coins;
+  delete room.stormSeed;
   room.phaseStartedAt = now;
   room.endsAt = now + CONFIG.voteMs;
   const list = room.playlist?.length ? room.playlist : DEFAULT_GAMES;
@@ -127,6 +132,7 @@ export function beginVote(room: Room, now: number) {
   room.players.forEach((p, i) => {
     p.alive = p.playing && p.eligible;
     p.roundValue = 0;
+    p.trapUntil = 0;
     p.rank = 0;
     p.bonus = 0;
     p.dashReadyAt = 0;
@@ -168,6 +174,7 @@ export function beginRound(room: Room, now: number) {
   const rng = seeded(room.seed + room.round * 71),
     rule = room.vote!.selected;
   if (room.game === 'push') spawnCircle(room);
+  if (isArcade(room.game)) startArcade(room);
   if (room.game === 'bomb') startBomb(room, now);
   if (room.game === 'tiles') {
     room.tiles = scheduleTiles(now, rule, rng);
@@ -234,6 +241,7 @@ export function dash(room: Room, p: Player, now: number) {
     !p.alive ||
     !p.playing ||
     !p.eligible ||
+    (room.game === 'racing' && now < p.trapUntil) ||
     p.finishedAt !== null
   )
     throw new Error('CANNOT_DASH');
@@ -253,8 +261,10 @@ export function dash(room: Room, p: Player, now: number) {
   p.dashSteppedAt = now;
 }
 export function finishRound(room: Room, now: number) {
-  const survival = room.game === 'push' || room.game === 'bomb';
+  const survival = ['push', 'bomb', 'laser', 'meteors'].includes(room.game);
   const value = (p: Player) => {
+    if (room.game === 'racing') return raceScore(p, room.phaseStartedAt);
+    if (room.game === 'coins' || room.game === 'ice') return p.roundValue;
     if (survival) {
       const end = Math.min(p.eliminatedAt ?? now, room.endsAt);
       return Math.max(0, end - room.phaseStartedAt);
@@ -269,7 +279,7 @@ export function finishRound(room: Room, now: number) {
   const standing = rankings(
     room.players.filter((p) => p.playing),
     // A survivor outranks players knocked out on the final tick, even at the time limit.
-    (p) => survival && p.alive ? Infinity : value(p),
+    (p) => isArcade(room.game) && !p.eligible ? -1 : survival && p.alive ? Infinity : value(p),
   );
   const standings = standing.map(({ item: p, rank }) => {
     const points = pointsForRank(rank);
@@ -349,6 +359,10 @@ export function step(room: Room, now: number, dt: number) {
   }
   if (room.phase !== 'vote' && room.phase !== 'playing') return;
   stepBots(room, now, dash);
+  if (room.phase === 'playing' && room.game === 'ice') {
+    if (stepArcade(room, now, dt)) finishRound(room, now);
+    return;
+  }
   if (room.phase === 'playing' && room.game === 'bomb') {
     if (stepBomb(room, now, dt)) finishRound(room, now);
     return;
@@ -363,6 +377,7 @@ export function step(room: Room, now: number, dt: number) {
     : null;
   for (const p of room.players) {
     if (!p.alive || !p.eligible || !p.playing || p.finishedAt !== null) continue;
+    if (room.phase === 'playing' && room.game === 'racing' && now < p.trapUntil) continue;
     const dashing = now < p.dashUntil;
     const dir = dashing
       ? { x: p.dashX, y: p.dashY }
@@ -496,6 +511,10 @@ export function step(room: Room, now: number, dt: number) {
     }
   }
   if (room.phase === 'playing') {
+    if (isArcade(room.game)) {
+      if (stepArcade(room, now, dt)) finishRound(room, now);
+      return;
+    }
     const active = room.players.filter((p) => p.playing && p.eligible),
       alive = active.filter((p) => p.alive);
     if (

@@ -22,7 +22,7 @@ import {
 import {
   BOMB_FUSES,
   CONFIG,
-  GAMES,
+  CLASSIC_GAMES,
   commandSchema,
   inputSchema,
   makePlayer,
@@ -227,9 +227,9 @@ it('plays through solo with three bots, preserving the roster on rematch', () =>
 it('accepts six-game playlists and movement and dash in the last round only up to index 5', () => {
   const id = randomUUID(),
     matchId = randomUUID();
-  expect(commandSchema.safeParse({ type: 'playlist', id, playlist: GAMES }).success).toBe(true);
+  expect(commandSchema.safeParse({ type: 'playlist', id, playlist: CLASSIC_GAMES }).success).toBe(true);
   expect(
-    commandSchema.safeParse({ type: 'playlist', id, playlist: [...GAMES, 'bomb'] }).success,
+    commandSchema.safeParse({ type: 'playlist', id, playlist: [...CLASSIC_GAMES, 'laser'] }).success,
   ).toBe(false);
   for (const round of [5, 6]) {
     expect(

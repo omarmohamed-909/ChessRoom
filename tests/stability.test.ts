@@ -6,9 +6,10 @@ import { deflateRawSync } from 'node:zlib';
 import { io, type Socket } from 'socket.io-client';
 import { afterEach, expect, it } from 'vitest';
 import { makeServer } from '../apps/server/src/app';
-import { beginRound, closeVote, createRoom, startMatch } from '../apps/server/src/engine';
+import { beginRound, closeVote, createRoom, finishRound, startMatch, step } from '../apps/server/src/engine';
 import {
   CONFIG,
+  ARCADE_GAMES,
   GAMES,
   DANCES,
   TRAILS,
@@ -105,7 +106,7 @@ async function send(s: Socket, type: string, other: Record<string, unknown> = {}
 }
 const profile = { name: 'Tester', skin: 'classic' };
 
-it('accepts all six practice cards, then still allows a multiplayer room while limiting repeats', async () => {
+it('accepts all practice cards, then still allows a multiplayer room while limiting repeats', async () => {
   await openServer();
   const s = await guest();
   for (const practiceGame of GAMES) {
@@ -118,6 +119,40 @@ it('accepts all six practice cards, then still allows a multiplayer room while l
   expect((await send(s, 'create', { ...profile, training: true })).error).toBe('RATE_LIMITED');
   expect((await send(s, 'create', profile)).ok).toBe(true);
 });
+
+it('broadcasts the same five arcade boards to six compact clients in a Friends Cup', async () => {
+  await openServer();
+  const peers = await Promise.all(Array.from({ length: 6 }, () => guest()));
+  const [host, ...others] = peers;
+  const { code } = await send(host, 'create', profile);
+  for (const [i, peer] of others.entries())
+    expect((await send(peer, 'join', { ...profile, name: 'Seat ' + i, code })).ok).toBe(true);
+  expect((await send(host, 'playlist', { playlist: ARCADE_GAMES })).ok).toBe(true);
+  expect((await send(host, 'tournament', { total: 2 })).ok).toBe(true);
+  for (const peer of peers) await send(peer, 'ready', { ready: true });
+  expect((await send(host, 'start')).ok).toBe(true);
+  const room = server.rooms.get(code)!;
+  for (const [index, game] of ARCADE_GAMES.entries()) {
+    const received = peers.map(peer => new Promise<Snapshot>(resolve => {
+      const listen = (f: ReturnType<typeof compactFrame>) => {
+        if (f.phase !== 'playing' || f.game !== game) return;
+        peer.off('frame', listen);
+        resolve(expandFrame(f));
+      };
+      peer.on('frame', listen);
+    }));
+    closeVote(room, Date.now());
+    beginRound(room, Date.now());
+    const frames = await Promise.all(received);
+    expect(frames[0]).toMatchObject({ game, round: index, leg: [1, 2], phase: 'playing' });
+    expect(frames[0].players).toHaveLength(6);
+    for (const f of frames.slice(1)) expect(f).toEqual(frames[0]);
+    finishRound(room, Date.now());
+    step(room, room.endsAt, 0);
+  }
+  expect(room.history.map(r => r.game)).toEqual(ARCADE_GAMES);
+  expect(room.tournament?.completed).toBe(1);
+}, 12000);
 
 it('releases capacity after the last human reservation expires even with bots', async () => {
   await openServer();

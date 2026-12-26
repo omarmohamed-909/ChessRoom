@@ -32,6 +32,8 @@ import {
   CONFIG,
   DEFAULT_BOT_DIFFICULTY,
   DEFAULT_GAMES,
+  CLASSIC_GAMES,
+  ARCADE_GAMES,
   GAMES,
   TOURNAMENT_LENGTHS,
   TOURNAMENT_XP,
@@ -389,9 +391,12 @@ export default function LobbyScreen({
                 <button
                   type="button"
 
-                  onClick={() => setPlaylist([...GAMES])}
+                  onClick={() => setPlaylist([...CLASSIC_GAMES])}
                 >
-                  {lang === 'ar' ? 'كل الألعاب (٦)' : 'All games (6)'}
+                  {ar ? 'الألعاب الأصلية (٦)' : 'Original six'}
+                </button>
+                <button type="button" className={s.newGames} onClick={() => setPlaylist([...ARCADE_GAMES])}>
+                  {ar ? 'الألعاب الجديدة (٥)' : 'New games (5)'}
                 </button>
                 <button
                   type="button"
@@ -421,6 +426,11 @@ export default function LobbyScreen({
                 <button type="button" onClick={() => setPlaylist(['bomb'])}>
                   {games.bomb.title}
                 </button>
+                {ARCADE_GAMES.map(kind => (
+                  <button type="button" key={kind} onClick={() => setPlaylist([kind])}>
+                    {games[kind].title}
+                  </button>
+                ))}
               </div>
               <small className="block text-[10px] text-muted mb-1.5">{t.tapToSwap}</small>
             </>

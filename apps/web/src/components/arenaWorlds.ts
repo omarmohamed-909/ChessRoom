@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   BATTERY_TRAPS,
   CONFIG,
+  isArcade,
   SYMBOLS,
   ZONE_GRACE,
   batteryDock,
@@ -16,6 +17,7 @@ import { batchScenery, buildReactor } from '../app/playground/skyfall';
 import { decorateFloor } from './arenaFinish';
 import { pushArena } from './pushArena';
 import { bombArena } from './bombArena';
+import { arcadeArena } from './arcadeArena';
 
 type Live = { state: Snapshot; serverNow: number; playerId: string; reduced: boolean };
 type Update = (frame: Live) => void;
@@ -302,7 +304,7 @@ export function ballot(scene: T.Scene) {
 }
 export function buildWorld(kind: GameKind, source: T.Group) {
   const world = new T.Group();
-  if (kind !== 'push' && kind !== 'bomb') decorateFloor(kind, source);
+  if (kind !== 'push' && kind !== 'bomb' && !isArcade(kind)) decorateFloor(kind, source);
   const [sunColor, rimColor, sky] = {
     tiles: [0xffe2ba, 0x80edff, 0xfffaff],
     batteries: [0xffdfad, 0x46ffe1, 0xa3fff1],
@@ -310,6 +312,11 @@ export function buildWorld(kind: GameKind, source: T.Group) {
     zone: [0xc8e7ff, 0xff84cf, 0xb8beff],
     push: [0xffe4bb, 0x9ddcff, 0xc7b9ff],
     bomb: [0xffdec6, 0xff637d, 0xb8ceff],
+    laser: [0xffdcff, 0x42dfff, 0xb293ff],
+    racing: [0xffd192, 0xff5437, 0xf49c77],
+    coins: [0xffe8a8, 0x69ffdb, 0x9cffef],
+    ice: [0xe0fbff, 0x69beff, 0xacfbff],
+    meteors: [0xffcca1, 0xff6448, 0xffaddf],
   }[kind];
   const sun = new T.DirectionalLight(sunColor, 2.25),
     rim = new T.DirectionalLight(rimColor, 2);
@@ -320,7 +327,14 @@ export function buildWorld(kind: GameKind, source: T.Group) {
   const gameplay = new T.Group();
   gameplay.name = 'Gameplay';
   world.add(gameplay);
-  if (kind === 'bomb') {
+  if (isArcade(kind)) {
+    const draw = arcadeArena(world, gameplay, kind);
+    update = ({state,serverNow,reduced}) => {
+      gameplay.visible = state.phase === 'playing';
+      if (gameplay.visible) draw({ ...state, rule: state.vote?.selected ?? 0 },
+        Math.max(0, serverNow - state.phaseStartedAt),reduced);
+    };
+  } else if (kind === 'bomb') {
     update = bombArena(world);
   } else if (kind === 'push') {
     const draw = pushArena(world);

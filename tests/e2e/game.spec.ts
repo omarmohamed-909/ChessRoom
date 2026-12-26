@@ -180,8 +180,9 @@ test('each game card starts its own practice and the logo offers a safe way home
   await page.goto('/');
   const logo = page.getByRole('link', { name: 'CHAOS ROOM', exact: true });
   const cards = page.getByRole('button', { name: /^جرّب لوحدك —/ });
-  await expect(cards).toHaveCount(6);
-  for (const [i, game] of ['tiles', 'batteries', 'doors', 'zone', 'push', 'bomb'].entries()) {
+  const modes = ['tiles', 'batteries', 'doors', 'zone', 'push', 'bomb', 'laser', 'racing', 'coins', 'ice', 'meteors'];
+  await expect(cards).toHaveCount(modes.length);
+  for (const [i, game] of modes.entries()) {
     await cards.nth(i).click();
     await expect(page.locator('main.match-page')).toHaveAttribute('data-arena', game);
     await expect(page.locator('.match-top .section-kicker')).toContainText('01 / 01');
@@ -196,7 +197,7 @@ test('each game card starts its own practice and the logo offers a safe way home
     await logo.click();
     await page.getByRole('button', { name: 'اخرج للرئيسية' }).click();
     await expect(page).toHaveURL('/');
-    await expect(cards).toHaveCount(6);
+    await expect(cards).toHaveCount(modes.length);
   }
   await page.getByRole('button', { name: 'إزاي تلعب؟', exact: true }).click();
   const guide = page.getByRole('dialog');

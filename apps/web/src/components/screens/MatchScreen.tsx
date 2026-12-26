@@ -78,6 +78,12 @@ export default function MatchScreen({
   const lastBlast = state.bomb?.blastAt && clock - state.bomb.blastAt < BLAST_LIVE_MS
     ? state.players.find(p => p.color === state.bomb?.blastColor) : undefined;
   const activePlayer = player?.playing && player.eligible && player.alive ? player : undefined;
+  function arcadeScore(value: number) {
+    if (state.game === 'ice') return (value / 1000).toFixed(1) + (ar ? ' ث' : ' s');
+    if (state.game === 'coins') return (ar ? 'ذهب ' : 'Gold ') + value;
+    if (state.game === 'racing') return (ar ? 'لفّة ' : 'Lap ') + Math.min(3, 1 + Math.floor(value / 3)) + '/3';
+    return null;
+  }
   const zone = state.phase === 'vote' && activePlayer ? voteZone(activePlayer) : null;
   const voters =
     state.phase === 'vote'
@@ -113,6 +119,8 @@ export default function MatchScreen({
       ? next ? t.spectating : ar ? 'بتتفرّج على آخر جولة' : 'Watching the final round'
       : t.nextMatch;
     if (state.game === 'doors' && activePlayer.finishedAt !== null) return t.doorsDone;
+    if (state.game === 'racing' && activePlayer.finishedAt !== null)
+      return ar ? 'وصلت! مستنيين باقي المتسابقين' : 'Finished! Waiting for the other racers';
     if (state.game === 'push' && state.phase === 'playing' &&
         Math.hypot(activePlayer.x-6,activePlayer.y-4) > pushRadius(clock-state.phaseStartedAt)-0.6)
       return ar ? 'قريب من الحافة! ارجع للنص' : 'Edge nearby! Move toward the center';
@@ -281,6 +289,11 @@ export default function MatchScreen({
               <>
                 {carrier ? <Bomb size={17} className="text-orange" /> : <Radio size={16} className="text-[var(--arena-accent)]" />}
                 {objective()}
+                {activePlayer && arcadeScore(activePlayer.roundValue) && (
+                  <b data-arcade-score={activePlayer.roundValue} className="vote-readout shrink-0 text-ink border-s border-white/15 ps-2.5">
+                    {arcadeScore(activePlayer.roundValue)}
+                  </b>
+                )}
                 {state.phase === 'playing' && state.game === 'batteries' && activePlayer && (
                   <b className="vote-readout shrink-0 text-ink border-s border-white/15 ps-2.5">
                     {t.carrying} {activePlayer.carried.length}/3
@@ -558,6 +571,8 @@ export default function MatchScreen({
                           p.alive ? (ar ? 'آمن' : 'Safe') : (ar ? 'خرج' : 'Out')
                       : state.game === 'push' && state.phase === 'playing'
                         ? `${p.alive ? '●' : '—'} ${ar ? 'طرد' : 'KO'} ${p.roundValue}`
+                      : arcadeScore(p.roundValue) && state.phase === 'playing'
+                        ? p.finishedAt !== null ? (ar ? 'وصل' : 'Finished') : arcadeScore(p.roundValue)
                       : state.game === 'batteries'
                         ? `${t.carrying} ${p.carried.length}/3 · ${p.roundValue}`
                         : state.game === 'doors'

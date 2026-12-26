@@ -7,6 +7,11 @@
   --arena-accent: #ffb167;
   --arena-panel: #382640;
 }
+.match[data-arena='laser'] { --arena-accent: #ff81ca; --arena-panel: #331e52; }
+.match[data-arena='ice'] { --arena-accent: #90f6ff; --arena-panel: #153655; }
+.match[data-arena='racing'] { --arena-accent: #ffae68; --arena-panel: #482033; }
+.match[data-arena='coins'] { --arena-accent: #ffe172; --arena-panel: #173c41; }
+.match[data-arena='meteors'] { --arena-accent: #ff9886; --arena-panel: #372449; }
 .match[data-arena='bomb'] {
   --arena-accent: #ff985c;
   --arena-panel: #402038;

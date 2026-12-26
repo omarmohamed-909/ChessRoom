@@ -429,7 +429,7 @@ export function playSfx(kind: SfxKind) {
   }
 }
 
-const MOTIFS: Record<Exclude<GameKind, 'push' | 'bomb'>, number[]> = {
+const MOTIFS: Record<'tiles' | 'batteries' | 'zone' | 'doors', number[]> = {
   zone: [146.83, 220, 293.66, 261.63, 146.83, 233.08, 293.66, 220],
   tiles: [220, 261.63, 329.63, 392, 329.63, 293.66, 261.63, 196],
   batteries: [164.81, 196, 246.94, 293.66, 329.63, 293.66, 246.94, 196],
@@ -541,7 +541,7 @@ export function startArcadeMusic(mode: { phase: Phase | 'home'; game: GameKind }
         freq: 6500,
       });
     }
-    const motif = MOTIFS[mode.game === 'push' || mode.game === 'bomb' ? 'batteries' : mode.game] ?? MOTIFS.tiles;
+    const motif = MOTIFS[mode.game in MOTIFS ? mode.game as keyof typeof MOTIFS : 'batteries'];
     const lead = motif[step % motif.length];
     if (step % 2 === 0) {
       voice(e, out, {

@@ -60,7 +60,14 @@ export const trailFor = (id = 0) => TRAILS[id & 3];
 export type RewardSkin = keyof typeof REWARDS;
 export type LeaderboardEntry = { name: string; skin: Skin; wins: number; points: number; matches: number; you: boolean };
 export const DEFAULT_GAMES = ['tiles', 'batteries', 'doors', 'zone'] as const;
-export const GAMES = [...DEFAULT_GAMES, 'push', 'bomb'] as const;
+export const CLASSIC_GAMES = [...DEFAULT_GAMES, 'push', 'bomb'] as const;
+export const ARCADE_GAMES = ['laser', 'racing', 'coins', 'ice', 'meteors'] as const;
+export type ArcadeGame = (typeof ARCADE_GAMES)[number];
+export const arcadeSeconds = { laser: 30, racing: 40, coins: 32, ice: 30, meteors: 30 };
+export function isArcade(kind: string): kind is ArcadeGame {
+  return Object.hasOwn(arcadeSeconds, kind);
+}
+export const GAMES = [...CLASSIC_GAMES, ...ARCADE_GAMES] as const;
 export type GameKind = (typeof GAMES)[number];
 export const XP = { match: 20, roundWin: 5, win: 15, perLevel: 100 } as const;
 export const TOURNAMENT_LENGTHS = [2, 3, 5] as const;
@@ -129,8 +136,82 @@ export function confineBomb(p: Point, velocity: Point) {
   }
 }
 export function roundDuration(game: GameKind) {
+  if (isArcade(game)) return arcadeSeconds[game] * 1000;
   if (game === 'bomb') return BOMB_FUSES[0] * (CONFIG.maxPlayers - 1);
   return game === 'push' ? PUSH_DURATION : game === 'zone' ? ZONE_DURATION : CONFIG.roundMs;
+}
+
+// Server, bots and both renderers sample the same field from the round clock.
+// No moving beam, meteor or platform positions travel over the network.
+export function laserField(ms: number, rule: number) {
+  const beams = [];
+  const period = rule ? 3450 : 2950;
+  const wave = Math.floor(ms / period);
+  for (let i = Math.max(0, wave - 1); i <= wave; i++) {
+    const age = ms - i * period;
+    const vertical = rule ? i % 2 === 0 : true;
+    const extent = vertical ? 12 : 8;
+    const flight = Math.max(2100, (rule ? 3400 : 3000) - i * 90);
+    const progress = (age - 1050) / flight;
+    if (progress > 1) continue;
+    const reverse = rule ? i % 4 > 1 : i % 2 === 1;
+    const pos = Math.max(0, progress) * extent;
+    const gap = 1.3 + ((i * 37 + 21) % 83) / 82 * ((vertical ? 8 : 12) - 2.6);
+    beams.push({ vertical, pos: reverse ? extent - pos : pos, gap, warning: progress < 0 });
+  }
+  return beams;
+}
+
+export const BEAM_HALF_GAP = 1.15;
+export const RACE_LAPS = 3;
+export const RACE_GATES = [3.4, 8.5];
+export const BRIDGE_HALF_WIDTH = 1.05;
+export function raceBridge(ms: number, rule: number, lane: number) {
+  return {
+    y: 4 + 2.15 * Math.sin(ms / (rule ? 850 : 1280) + lane * Math.PI),
+    half: rule ? 1.38 : 1.07,
+  };
+}
+export function raceSaw(ms: number) {
+  return 4 + 3 * Math.sin(ms / 620);
+}
+export const COIN_SLOTS = Array.from({ length: 12 }, (_, i) => ({
+  x: 1.5 + (i % 4) * 3, y: 1.2 + Math.floor(i / 4) * 2.8,
+}));
+export const ICE_RADIUS = 1.48;
+export function icePad(ms: number, rule: number) {
+  const a = ms / 2300;
+  return { x: 6 + 3.75 * Math.sin(a), y: 4 + 2.12 * Math.sin(rule ? 2 * a : a + Math.PI / 2) };
+}
+
+// Ice keeps momentum even when the player releases the stick.
+export function skate(velocity: Point, dir: Point, dt: number, dash: boolean) {
+  if (dash) return pushDrive(velocity, dir, dt, true, true);
+  const n = normalize(dir.x, dir.y);
+  const drag = Math.exp(-dt * (n.x || n.y ? 1.9 : 0.84));
+  return { x: velocity.x * drag + n.x * 4.7 * (1 - drag),
+    y: velocity.y * drag + n.y * 4.7 * (1 - drag) };
+}
+
+export const METEOR_WARN = 1450;
+export const METEOR_HIT = 360;
+export function meteorField(ms: number, rule: number, seed: number) {
+  const interval = rule ? 1250 : 1650;
+  const wave = Math.floor(ms / interval);
+  const stones = [];
+  for (let i = Math.max(0, wave - 1); i <= wave; i++) {
+    const age = ms - interval * i;
+    if (age > METEOR_WARN + METEOR_HIT) continue;
+    const rng = seeded(seed + i * 719);
+    const count = Math.min(6, (rule ? 4 : 3) + Math.floor(i / 6));
+    const start = Math.floor(rng() * 12);
+    for (let n = 0; n < count; n++) {
+      const slot = COIN_SLOTS[(start + 5 * n) % 12];
+      stones.push({ x: slot.x + rng() * 1.8 - 0.9, y: slot.y + rng() * 1.7 - 0.85,
+        radius: rule ? 1.06 : 1.43, age, hot: age >= METEOR_WARN });
+    }
+  }
+  return stones;
 }
 
 // The outside edge is the elimination line for the player's center.
@@ -206,7 +287,8 @@ export type Player = Point & {
   finishedAt: number | null;
   trapUntil: number;
   feedback: {
-    kind: 'deposit' | 'lostBattery' | 'wrongDoor' | 'correctDoor' | 'gapCleared' | 'fellThrough';
+    kind: 'deposit' | 'lostBattery' | 'wrongDoor' | 'correctDoor' | 'gapCleared' | 'fellThrough'
+      | 'coin' | 'steal' | 'robbed' | 'checkpoint' | 'lava' | 'frozen' | 'scorched';
     at: number;
     value: number;
   } | null;
@@ -294,6 +376,9 @@ export type Room = {
   smokeTest?: boolean;
   lobbyChat?: LobbyChatEntry[];
   practiceGapX?: number;
+  /** Fixed coin slots are shared by clients. Only the occupancy bitset is sent. */
+  coins?: number;
+  stormSeed?: number;
   bomb?: { holder: number; passedAt: number; blastAt?: number; blastColor?: number };
   playlist: GameKind[];
   game: GameKind;

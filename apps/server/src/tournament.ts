@@ -89,6 +89,8 @@ export function returnToLobby(room: Room) {
   delete room.finalists;
   delete room.reason;
   delete room.bomb;
+  delete room.coins;
+  delete room.stormSeed;
   room.phase = 'lobby';
   room.matchId = null;
   room.history = [];

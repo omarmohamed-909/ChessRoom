@@ -38,6 +38,13 @@ export type ArenaEvent = {
 export type Highlight = { frames: Snapshot[]; event: ArenaEvent };
 
 export const eventLabels: Record<Kind, [string, string]> = {
+  coin: ['لمّ عملة', 'found a coin'],
+  steal: ['سرق عملات', 'stole coins'],
+  robbed: ['اتسرق', 'lost coins'],
+  checkpoint: ['عدّى الحاجز', 'cleared a checkpoint'],
+  lava: ['وقع في الفخ', 'hit a trap'],
+  frozen: ['سيطر على التلج', 'held the ice'],
+  scorched: ['خرج من الجولة', 'was eliminated'],
   pass: ['مرّر القنبلة لـ', 'passed to'],
   ko: ['طرد', 'knocked out'],
   blast: ['انفجرت فيه القنبلة', 'got blasted'],

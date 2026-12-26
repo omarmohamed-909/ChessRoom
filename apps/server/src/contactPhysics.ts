@@ -3,6 +3,7 @@ import {
   CONFIG,
   PUSH_BODY_RADIUS,
   pushDrive,
+  skate,
   type Player,
   type Room,
 } from '../../../packages/shared/src/index.js';
@@ -88,7 +89,8 @@ export function solveContacts(room: Room, live: Player[], now: number, seconds: 
   const { world, slots, bodies, position, velocity, rotation, zero, contacts } = (solver ??=
     createSolver());
   contacts.fill(0);
-  const ice = room.game === 'push' && room.vote?.selected === 1;
+  const skating = room.game === 'ice';
+  const ice = skating || (room.game === 'push' && room.vote?.selected === 1);
   const dt = Math.min(0.05, Math.max(0, seconds));
   for (let i = 0; i < slots.length; i++) {
     const { body, id } = slots[i];
@@ -104,10 +106,10 @@ export function solveContacts(room: Room, live: Player[], now: number, seconds: 
       }
       // An unopposed dash brakes at its end. A transferred impulse keeps sliding.
       if (!dash && p.dashSteppedAt !== undefined) {
-        motion.x = motion.y = 0;
+        if (!skating) motion.x = motion.y = 0;
         delete p.dashSteppedAt;
       }
-      const v = pushDrive(
+      const v = skating ? skate(motion, dash ? { x: p.dashX, y: p.dashY } : input, dt, dash) : pushDrive(
         motion,
         dash ? { x: p.dashX, y: p.dashY } : input,
         dt,

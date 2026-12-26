@@ -45,7 +45,8 @@ export function useMatchHighlights(
     if (!events.length) return;
     if (sound) {
       const kind = events[0].kind;
-      if (['wrongDoor', 'lostBattery', 'fellThrough', 'blast', 'out'].includes(kind))
+      if (['coin', 'robbed', 'frozen'].includes(kind)) return;
+      if (['wrongDoor', 'lostBattery', 'fellThrough', 'blast', 'out', 'lava'].includes(kind))
         playCrowd('laugh');
       else if (kind !== 'pass' || events[0].priority >= 95) playCrowd('cheer');
     }
