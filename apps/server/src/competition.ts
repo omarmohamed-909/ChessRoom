@@ -3,6 +3,7 @@ import {
   TIERS,
   XP,
   matchXP,
+  teamTotals,
   type Challenge,
   type Competition,
   type GameKind,
@@ -11,7 +12,7 @@ import {
   type PublicPlayer,
   type Room,
 } from '../../../packages/shared/src/index.js';
-import { rankedMatch, type HistoryEntry } from './history.js';
+import { matchRank, rankedMatch, roundWins, type HistoryEntry } from './history.js';
 
 const DAY = 86_400_000;
 const dayOf = (time: number) => Math.floor(time / DAY);
@@ -25,14 +26,10 @@ function finishers(result: Room | Snapshot) {
 export function finalStandings(room: Room): Room['finalists'] {
   const playing = room.players.filter((p) => p.playing);
   const eligible = finishers(room);
-  const top = Math.max(...playing.map((p) => p.score));
-  return playing.map(({ id, name, skin, flair, color, bot, score }) => {
-    const seat = { id, name, skin, flair, color, bot, score };
+  return playing.map(({ id, name, skin, flair, color, bot, score, team }) => {
+    const seat = { id, name, skin, flair, color, bot, score, ...(team && { team }) };
     if (eligible.length < 2 || !eligible.some((p) => p.id === id)) return seat;
-    const wins = room.history.filter((r) =>
-      r.standings.some((p) => p.id === id && p.rank === 1),
-    ).length;
-    return { ...seat, matchXp: matchXP(wins, score === top) };
+    return { ...seat, matchXp: matchXP(roundWins(room.history, seat), matchRank(playing, seat) === 1) };
   });
 }
 
@@ -96,9 +93,10 @@ export class CompetitionLog {
       : undefined;
     this.matches.push({ entry, opponents, tournament });
     if (result.publicRoom) return;
-    for (const { id, name, score, skin } of players) {
-      if (ids.includes(id)) continue;
-      opponents.push({ id, name, score, skin });
+    const totals = entry.team && teamTotals(players);
+    for (const { id, name, score, skin, team } of players) {
+      if (ids.includes(id) || (entry.team && team === entry.team)) continue;
+      opponents.push({ id, name, score: totals && team ? totals[team] : score, skin });
       this.opponentIds.add(id);
     }
   }
@@ -139,10 +137,11 @@ export class CompetitionLog {
         };
         rival.name = other.name;
         rival.skin = SKINS.includes(other.skin) ? other.skin : 'classic';
-        if (entry.score > other.score) rival.wins++;
-        else if (entry.score < other.score) rival.losses++;
+        const mine = entry.teamScore ?? entry.score;
+        if (mine > other.score) rival.wins++;
+        else if (mine < other.score) rival.losses++;
         else rival.draws++;
-        rival.recent.unshift({ at: entry.at, mine: entry.score, theirs: other.score });
+        rival.recent.unshift({ at: entry.at, mine, theirs: other.score });
         if (rival.recent.length > 5) rival.recent.pop();
         rivals.set(id, rival);
       }

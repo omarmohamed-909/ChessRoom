@@ -1,14 +1,28 @@
-import type { Snapshot } from '@chaos/shared';
+import { leadingTeam, teamTotals, type Snapshot } from '@chaos/shared';
 import { gameText, type Lang } from './i18n';
+import { teamName } from './teams';
 
 export function podiumPlayers(state: Pick<Snapshot, 'finalists' | 'players'>) {
   return state.finalists ?? state.players.filter((p) => p.playing);
 }
 
 /** Use the recorded vote, even if a player left before the podium. */
-export function matchMoment(state: Pick<Snapshot, 'history' | 'players' | 'finalists'>, lang: Lang) {
+export function matchMoment(state: Pick<Snapshot, 'history' | 'players' | 'finalists' | 'teamSize'>, lang: Lang) {
   const ar = lang === 'ar';
   const number = (n: number) => n.toLocaleString(ar ? 'ar-EG' : 'en', { useGrouping: false });
+  if (state.teamSize) {
+    const totals = teamTotals(podiumPlayers(state));
+    const winner = leadingTeam(totals);
+    if (!winner) {
+      return ar
+        ? `الفريقين اتعادلوا بـ${number(totals.blue)} نقطة لكل فريق`
+        : `Both teams tied with ${totals.blue} points each`;
+    }
+    const other = winner === 'blue' ? 'orange' : 'blue';
+    return ar
+      ? `${teamName(winner, lang)} كسب بـ${number(totals[winner])} نقطة مقابل ${number(totals[other])} للفريق ${teamName(other, lang)}`
+      : `${teamName(winner, lang)} beat ${teamName(other, lang)} ${totals[winner]}–${totals[other]}`;
+  }
   for (let i = state.history.length - 1; i >= 0; i--) {
     const { game, standings, vote } = state.history[i];
     if (vote.tied || !vote.minority.length) continue;

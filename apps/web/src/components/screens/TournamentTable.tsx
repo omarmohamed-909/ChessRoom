@@ -1,5 +1,8 @@
 import { ArrowLeft, Check, Crown, DoorOpen, Hourglass, Trophy } from 'lucide-react';
-import { TOURNAMENT_XP } from '@chaos/shared';
+import { TOURNAMENT_XP, leadingTeam, teamTotals } from '@chaos/shared';
+import { TeamMark, teamName } from './TeamMark';
+import { TeamScore } from './TeamScore';
+import { byTeam } from '../../lib/teams';
 import { num, type RoomProps } from './types';
 import s from './TournamentTable.module.css';
 
@@ -55,6 +58,8 @@ export default function TournamentTable({ state, identity, isHost, lang, command
   const final = completed === total && !cancelled;
   const over = final || cancelled;
   const winners = standings.filter((row) => row.award === TOURNAMENT_XP.champion);
+  const totals = state.teamSize && teamTotals(standings);
+  const winner = totals ? leadingTeam(totals) : null;
   const me = standings.find((p) => p.id === identity?.id);
   const waiting =
     !over &&
@@ -96,7 +101,11 @@ export default function TournamentTable({ state, identity, isHost, lang, command
               {n(completed)} / {n(total)}
             </bdo>
           </small>
-          <h2>{label}</h2>
+          <h2>{final && totals
+            ? winner ? ar ? `الكأس للفريق ${teamName(winner, lang)}` : `${teamName(winner, lang)} wins the cup`
+              : ar ? 'الكأس مشتركة' : 'Shared cup'
+            : label}</h2>
+          {totals && <TeamScore totals={totals} lang={lang} compact />}
           {final && (
             <strong>
               {winners.map((w) => (
@@ -120,11 +129,11 @@ export default function TournamentTable({ state, identity, isHost, lang, command
         </div>
       </div>
       <ol aria-label={ar ? 'مجموع نقط البطولة' : 'Cup totals'}>
-        {standings.map((row) => {
+        {(totals ? [...standings].sort(byTeam(winner)) : standings).map((row) => {
           const rank =
             1 + standings.filter((other) => !other.withdrawn && other.points > row.points).length;
           const score = state.finalists?.find((p) => p.id === row.id)?.score;
-          const first = !row.withdrawn && rank === 1 && !cancelled;
+          const first = !row.withdrawn && !cancelled && (totals ? !winner || row.team === winner : rank === 1);
           return (
             <li
               key={row.id}
@@ -135,6 +144,8 @@ export default function TournamentTable({ state, identity, isHost, lang, command
               <b>
                 {row.withdrawn ? (
                   '—'
+                ) : row.team ? (
+                  <TeamMark team={row.team} />
                 ) : first ? (
                   <Crown size={18} aria-label={ar ? 'الأول' : 'First'} />
                 ) : (

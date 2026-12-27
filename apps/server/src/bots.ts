@@ -19,6 +19,7 @@ import {
 } from '../../../packages/shared/src/index.js';
 import { planArcadeMove } from './arcadeBots.js';
 import { batteryGoal, classicDecision, contactMove, tileGoal } from './classicBots.js';
+import { assignSeat } from './teams.js';
 
 const BOT_NAMES = {
   ar: ['آلي شرارة', 'بوت زعتر', 'كابتن فلفل', 'نينجا خردة', 'دي جي برق'],
@@ -80,6 +81,7 @@ export function addBotToRoom(
   const skin = FREE_SKINS.find((s) => !usedSkins.has(s)) || FREE_SKINS[color % FREE_SKINS.length];
   const bot = makePlayer(randomUUID(), name, color, skin, now, true);
   bot.botDifficulty = difficulty;
+  assignSeat(room, bot);
   room.players.push(bot);
   return bot;
 }

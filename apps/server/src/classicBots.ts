@@ -2,6 +2,7 @@ import {
   BATTERY_TRAPS,
   CONFIG,
   pushRadius,
+  sameTeam,
   seeded,
   trapPhase,
   type Player,
@@ -9,7 +10,7 @@ import {
   type Room,
   type Tile,
 } from '../../../packages/shared/src/index.js';
-import { botHabits, decisionInterval, type BotLevel } from './botPlan.js';
+import { botHabits, decisionInterval, pickupRace, type BotLevel } from './botPlan.js';
 
 type Level = BotLevel & { tileNoise: number };
 type Plan = ReturnType<typeof makePlan>;
@@ -55,7 +56,7 @@ function chooseRival(room: Room, bot: Player, plan: Plan, level: Level) {
   let target: Player | undefined,
     best = Infinity;
   for (const p of room.players) {
-    if (p === bot || !p.playing || !p.eligible || !p.alive) continue;
+    if (p === bot || !p.playing || !p.eligible || !p.alive || sameTeam(bot, p)) continue;
     const d = Math.hypot(p.x - bot.x, p.y - bot.y);
     // Stick with a chase. A reckless pusher is also tempted by an exposed rival.
     const edge = room.game === 'push' ? Math.hypot(p.x - 6, p.y - 4) : 0;
@@ -103,7 +104,6 @@ function flee(bot: Player, target: Player, angle: number, side: number) {
 // after seeing the windup. A change of bomb carrier cancels the old dash.
 export function contactMove(room: Room, bot: Player, plan: Plan, level: Level, now: number) {
   const holder = room.bomb?.holder ?? -1;
-  const escaping = room.game === 'bomb' && holder !== bot.color;
   const edge =
     room.game === 'push' ? pushRadius(Math.max(0, now - room.phaseStartedAt - plan.lag)) : Infinity;
   const ready = now >= bot.dashReadyAt || bot.bonus > 0;
@@ -113,7 +113,7 @@ export function contactMove(room: Room, bot: Player, plan: Plan, level: Level, n
     bot.push &&
     bot.push.x * (bot.x - 6) + bot.push.y * (bot.y - 4) > 0.4 &&
     radius > edge - 0.65 * level.awareness;
-  if (plan.goal && now < plan.until && !braking) {
+  if (plan.goal && now < plan.until && !braking && (!room.teamSize || holder === plan.holder)) {
     const dir = plan.goal;
     const reach = CONFIG.dashDistance / Math.hypot(dir.x, dir.y);
     const dash =
@@ -130,11 +130,13 @@ export function contactMove(room: Room, bot: Player, plan: Plan, level: Level, n
   plan.holder = holder;
   plan.rush = false;
   const retreat = braking || radius > edge * (0.67 + 0.19 * risk - 0.12 * level.awareness);
-  const target = escaping
-    ? room.players.find((p) => p.color === holder && p.alive && p.eligible && p.playing)
-    : retreat
-      ? undefined
-      : chooseRival(room, bot, plan, level);
+  const carrier =
+    room.game === 'bomb' && holder !== bot.color
+      ? room.players.find((p) => p.color === holder && p.alive && p.eligible && p.playing)
+      : undefined;
+  const supporting = carrier && sameTeam(bot, carrier);
+  const escaping = !!carrier && !supporting;
+  const target = escaping ? carrier : retreat ? undefined : chooseRival(room, bot, plan, level);
   let angle = Math.atan2(4 - bot.y, 6 - bot.x);
   if (target) {
     plan.rival = target.color;
@@ -143,9 +145,20 @@ export function contactMove(room: Room, bot: Player, plan: Plan, level: Level, n
       distance = Math.hypot(dx, dy);
     const aim = Math.atan2(dy, dx) + (roll() - 0.5) * level.drift * 0.86;
     const reach = escaping ? 1.1 + level.awareness * 0.85 : 1.6 + risk * 0.52;
-    plan.rush = ready && distance < reach && roll() < 0.48 + 0.26 * risk + 0.22 * level.awareness;
+    plan.rush =
+      !supporting &&
+      ready &&
+      distance < reach &&
+      roll() < 0.48 + 0.26 * risk + 0.22 * level.awareness;
     if (escaping) angle = flee(bot, target, aim, side);
-    else {
+    else if (supporting) {
+      // Cut off the escape route on the far side of the opponent. Don't
+      // dash into them and send them further away from our bomb carrier.
+      const x = target.x - carrier.x,
+        y = target.y - carrier.y;
+      const lead = 1.2 / Math.max(1, Math.hypot(x, y));
+      angle = Math.atan2(dy + y * lead, dx + x * lead) + side * level.drift * 0.2;
+    } else {
       const circle = room.game === 'push' && !plan.rush && distance < 2.6;
       angle = aim + side * (circle ? 0.48 + roll() * 0.63 : 0.08) * (1 - risk);
     }
@@ -275,19 +288,12 @@ export function batteryGoal(
         const danger = BATTERY_TRAPS.some(
           (t) => trapPhase(seen, t.offset) !== 'safe' && Math.hypot(b.x - t.x, b.y - t.y) < 0.85,
         );
-        const contested = room.players.some(
-          (p) =>
-            p !== bot &&
-            p.playing &&
-            p.eligible &&
-            p.alive &&
-            p.carried.length < 3 &&
-            Math.hypot(b.x - p.x, b.y - p.y) + 0.35 < dist,
-        );
+        const race = pickupRace(room, bot, b, dist, 0.35);
+        const penalty = race === 'teammate' ? 3.5 : race ? level.awareness * (1.35 - plan.risk) : 0;
         const score =
           ((values ? b.value : 1) * 2.4) / (dist + 0.55) -
           (danger ? 3 * level.awareness : 0) -
-          (contested ? level.awareness * (1.35 - plan.risk) : 0) +
+          penalty +
           plan.roll() * level.drift * 0.55;
         if (score > best) {
           best = score;

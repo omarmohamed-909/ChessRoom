@@ -72,6 +72,31 @@ export type GameKind = (typeof GAMES)[number];
 export const XP = { match: 20, roundWin: 5, win: 15, perLevel: 100 } as const;
 export const TOURNAMENT_LENGTHS = [2, 3, 5] as const;
 export const TOURNAMENT_XP = { champion: 50, finisher: 15 } as const;
+export const TEAMS = ['blue', 'orange'] as const;
+export type Team = (typeof TEAMS)[number];
+type Seat = { team?: Team };
+
+export function sameTeam(a: Seat, b: Seat) {
+  return a.team !== undefined && a.team === b.team;
+}
+
+/** Pass only the players still in the arena. */
+export function oneTeamLeft(alive: readonly Seat[]) {
+  return alive.length < 2 || alive.every((p) => sameTeam(p, alive[0]));
+}
+
+export function teamTotals(rows: readonly (Seat & ({ points: number } | { score: number }))[]) {
+  const totals = { blue: 0, orange: 0 };
+  for (const row of rows) {
+    if (row.team) totals[row.team] += 'points' in row ? row.points : row.score;
+  }
+  return totals;
+}
+
+export function leadingTeam({ blue, orange }: Record<Team, number>): Team | null {
+  return blue === orange ? null : blue > orange ? 'blue' : 'orange';
+}
+
 export type Tournament = {
   total: (typeof TOURNAMENT_LENGTHS)[number];
   completed: number;
@@ -80,6 +105,7 @@ export type Tournament = {
     id: string;
     name: string;
     points: number;
+    team?: Team;
     withdrawn?: true;
     award?: number;
   }[];
@@ -249,6 +275,7 @@ export type Point = { x: number; y: number };
 export type Input = Point & { seq: number };
 export type Player = Point & {
   id: string;
+  team?: Team;
   name: string;
   color: number;
   skin: Skin;
@@ -356,7 +383,7 @@ export type RoundRecord = {
   game: GameKind;
   rule: 0 | 1;
   vote: VoteResult;
-  standings: { id: string; name: string; rank: number; points: number; value: number; knockouts?: number; passes?: number }[];
+  standings: { id: string; name: string; team?: Team; rank: number; points: number; value: number; knockouts?: number; passes?: number }[];
 };
 export type Room = {
   code: string;
@@ -371,6 +398,7 @@ export type Room = {
   seed: number;
   training: boolean;
   publicRoom?: boolean;
+  teamSize?: 2 | 3;
   tournament?: Tournament;
   /** Private automated playtest. Persist its results but never award ranks or cosmetics. */
   smokeTest?: boolean;
@@ -389,7 +417,7 @@ export type Room = {
   doors: DoorStage[];
   history: RoundRecord[];
   /** Completed match only. The room roster can change independently. */
-  finalists?: (Pick<Player, 'id' | 'name' | 'skin' | 'flair' | 'color' | 'bot' | 'score'> & { matchXp?: number })[];
+  finalists?: (Pick<Player, 'id' | 'name' | 'skin' | 'flair' | 'color' | 'bot' | 'score' | 'team'> & { matchXp?: number })[];
   saved: 'none' | 'pending' | 'saved' | 'local';
   reason?: string;
 };
@@ -446,6 +474,14 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('lobbyChat'), id: z.string().uuid(), message: z.enum(LOBBY_MESSAGES) }),
   z.object({ type: z.literal('appearance'), id: z.string().uuid(), skin: z.enum(SKINS), flair: flairSchema.optional() }),
   z.object({ type: z.literal('start'), id: z.string().uuid() }),
+  z.object({ type: z.literal('teams'), id: z.string().uuid(), size: z.literal([0, 2, 3] as const) }),
+  z.object({ type: z.literal('chooseTeam'), id: z.string().uuid(), team: z.enum(TEAMS) }),
+  z.object({ type: z.literal('shuffleTeams'), id: z.string().uuid() }),
+  z.object({
+    type: z.literal('swapTeams'), id: z.string().uuid(),
+    playerId: z.string().uuid(), otherId: z.string().uuid(),
+  }),
+  z.object({ type: z.literal('teamLobby'), id: z.string().uuid(), matchId: z.string().uuid() }),
   z.object({
     type: z.literal('dash'),
     id: z.string().uuid(),
@@ -544,10 +580,14 @@ export function compactFrame({ players, tiles, ...state }: Snapshot) {
     cells[i * 2] = tile.y * CONFIG.cols + tile.x;
     cells[i * 2 + 1] = tile.fallsAt - state.phaseStartedAt;
   }
-  return { ...state, players: players.map(playerRow), cells };
+  // Six stable colour slots fit in a single mask. No change to solo frames.
+  const blue = state.teamSize
+    ? players.reduce((bits, p) => p.team === 'blue' ? bits | (1 << p.color) : bits, 0)
+    : undefined;
+  return { ...state, ...(blue !== undefined && { blue }), players: players.map(playerRow), cells };
 }
 
-export function expandFrame({ players, cells, ...state }: ReturnType<typeof compactFrame>): Snapshot {
+export function expandFrame({ players, cells, blue, ...state }: ReturnType<typeof compactFrame>): Snapshot {
   const tiles: Tile[] = [];
   for (let i = 0; i < cells.length; i += 2) {
     tiles.push({
@@ -556,7 +596,11 @@ export function expandFrame({ players, cells, ...state }: ReturnType<typeof comp
       fallsAt: state.phaseStartedAt + cells[i + 1],
     });
   }
-  return { ...state, players: players.map(readPlayer), tiles };
+  const roster = players.map(readPlayer);
+  if (blue !== undefined) {
+    for (const p of roster) p.team = blue & (1 << p.color) ? 'blue' : 'orange';
+  }
+  return { ...state, players: roster, tiles };
 }
 
 export type ServerEvents = {

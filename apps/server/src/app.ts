@@ -36,7 +36,8 @@ import { Store, type StoreOptions } from './store.js';
 import { ResultQueue } from './results.js';
 import { configurationIssues } from './config.js';
 import { broadcastSchedule } from './broadcast.js';
-import { configureTournament, returnToLobby, withdraw } from './tournament.js';
+import { configureTournament, returnToLobby, returnTeamToLobby, withdraw } from './tournament.js';
+import { assignSeat, chooseTeam, configureTeams, shuffleTeams, swapTeams } from './teams.js';
 
 type Session = { id: string };
 type Data = { playerId: string; room?: string };
@@ -573,6 +574,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
             (n) => !room!.players.some((p) => p.color === n),
           )!;
           p = makePlayer(id, c.name, color, c.skin, now);
+          assignSeat(room, p);
           p.playing = false;
           p.eligible = ['lobby', 'finished', 'cancelled'].includes(room.phase);
           room.players.push(p);
@@ -592,6 +594,23 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     }
     if (!room) throw new Error('ROOM_NOT_FOUND');
     const p = room.players.find((p) => p.id === id)!;
+    if (c.type === 'chooseTeam') {
+      if (limited(`team:${id}`, 6, 3000)) throw new Error('RATE_LIMITED');
+      chooseTeam(room, p, c.team);
+    }
+    if (c.type === 'teams' || c.type === 'shuffleTeams' || c.type === 'swapTeams' || c.type === 'teamLobby') {
+      if (room.hostId !== id) throw new Error('HOST_ONLY');
+      if (c.type === 'teams') {
+        releaseExpiredSeats(room, now);
+        configureTeams(room, c.size);
+      } else if (c.type === 'shuffleTeams') shuffleTeams(room);
+      else if (c.type === 'swapTeams') swapTeams(room, c.playerId, c.otherId);
+      else {
+        if (c.matchId !== room.matchId) throw new Error('STALE_COMMAND');
+        returnTeamToLobby(room);
+        releaseExpiredSeats(room, now);
+      }
+    }
     if (c.type === 'tournament' || c.type === 'tournamentLobby') {
       if (room.hostId !== id) throw new Error('HOST_ONLY');
       if (c.type === 'tournament') configureTournament(room, c.total);
@@ -620,7 +639,7 @@ export async function makeServer(options: { store?: StoreOptions } = {}) {
     }
     if (c.type === 'start' || c.type === 'rematch') {
       if (room.hostId !== id) throw new Error('HOST_ONLY');
-      if (room.tournament && (c.type === 'start' ? room.phase !== 'lobby' : c.matchId !== room.matchId))
+      if ((room.tournament || room.teamSize) && (c.type === 'start' ? room.phase !== 'lobby' : c.matchId !== room.matchId))
         throw new Error('STALE_COMMAND');
       if (draining) throw new Error('MAINTENANCE');
       if (!canSave()) throw new Error('SERVICE_UNAVAILABLE');

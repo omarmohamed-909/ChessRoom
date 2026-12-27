@@ -8,6 +8,12 @@ Socket.IO connects with credentials. The handshake verifies the signature and ex
 
 ## Client events
 
+**Teams** are optional in private, non-training lobbies. The host sends `{type: 'teams', id, size}` with 2, 3 or 0 for solo. The host may send `shuffleTeams` or `swapTeams` with `playerId` and `otherId`. Each player may send `chooseTeam` with `team` set to `blue` or `orange`. A full side may trade a bot for the requester. A change resets human readiness. The host starts only with two full, connected sides. Team selection stays locked through the match and all cup legs.
+
+The server sends `teamSize` and each player's `team`. Compact frames use one `blue` mask indexed by the stable player colour slot. Bits set to one identify blue seats. Team scores are the sum of individual points. A tie awards both sides first place. Finished matches freeze team membership in the finalists and round standings. History preserves personal points and adds `team` and `teamScore`. Head-to-head records compare team totals against opponents only.
+
+Losing a seat after the 20-second reconnect window or an explicit departure cancels the active team match and any unfinished team cup. Completed results stay saved. For a standalone team match the host can send `{type: 'teamLobby', id, matchId}` to reopen the lobby, or `{type: 'rematch', id, matchId}` for a full roster. Cups retain their existing lobby and rematch commands.
+
 After a match finishes, a guest can send `{type: 'requestRematch', id, matchId, requested: boolean}` to set or withdraw their own request. The server rejects stale match IDs. Only the host can start the next match. The UI counts connected guests with `rematchRequested` and the next match clears every request.
 
 **Friends Cup** — In a private lobby without bots, the host sends `{type: 'tournament', id, total}` with 2, 3 or 5 matches, or 0 for single-match mode. A change clears readiness. Starting the first match locks the participants and repeats the lobby playlist for each match. The running game sends only `leg: [current, total]` for the cup. Lobby and result snapshots carry `tournament` with the cumulative standings. Ordinary matches omit both fields.

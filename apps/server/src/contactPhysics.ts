@@ -3,6 +3,7 @@ import {
   CONFIG,
   PUSH_BODY_RADIUS,
   pushDrive,
+  sameTeam,
   skate,
   type Player,
   type Room,
@@ -52,14 +53,19 @@ function createSolver() {
     const body = bodies.CreateBody(options);
     const id = body.GetID();
     bodies.AddBody(id, J.EActivation_Activate);
-    return { body, id, vx: 0, vy: 0 };
+    return { body, id, vx: 0, vy: 0, team: undefined as Player['team'] };
   });
   J.destroy(options);
   // Keep actual contact pairs across all substeps, including short glancing blows.
   const indices = new Map(slots.map(({ body }, i) => [J.getPointer(body), i]));
   const contacts = new Uint8Array(slots.length);
   const listener = new J.ContactListenerJS();
-  listener.OnContactValidate = () => J.ValidateResult_AcceptAllContactsForThisBodyPair;
+  // Reject friendly contacts before Jolt applies impulses. Bomb transfers,
+  // dash interruption and eliminations all consume this same contact set.
+  listener.OnContactValidate = (a: number, b: number) =>
+    sameTeam(slots[indices.get(a)!], slots[indices.get(b)!])
+      ? J.ValidateResult_RejectAllContactsForThisBodyPair
+      : J.ValidateResult_AcceptAllContactsForThisBodyPair;
   listener.OnContactRemoved = () => {};
   listener.OnContactAdded = listener.OnContactPersisted = (a: number, b: number) => {
     const i = indices.get(a)!,
@@ -95,6 +101,7 @@ export function solveContacts(room: Room, live: Player[], now: number, seconds: 
   for (let i = 0; i < slots.length; i++) {
     const { body, id } = slots[i];
     const p = live[i];
+    slots[i].team = p?.team;
     if (p) {
       const motion = (p.push ??= { x: 0, y: 0, hitAt: 0 });
       const dash = now < p.dashUntil;

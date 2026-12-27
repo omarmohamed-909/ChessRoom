@@ -60,6 +60,14 @@
   border: 5px solid transparent;
   border-top-color: white;
 }
+.board[data-world] :global(.local-player [data-team-mark]) {
+  fill: currentColor;
+}
+.board :global(.player-label[data-team] bdi) {
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .board[data-world='batteries'] :global(.deposit-label) {
   top: var(--bay-y);

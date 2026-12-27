@@ -1,0 +1,64 @@
+.line,
+.compact {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
+.line {
+  margin-block: 10px;
+}
+.line > bdi,
+.compact > bdi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-weight: 800;
+}
+.line > bdi {
+  flex: 1;
+  padding: 7px;
+  font-size: clamp(12px, 2vw, 14px);
+  background: color-mix(in srgb, currentColor 7%, #100e1f);
+  border: 1px solid #ffffff18;
+  border-radius: 12px;
+}
+.line > bdi[data-leading='true'] {
+  border-color: currentColor;
+}
+.line > bdi strong {
+  font-size: 1.4em;
+}
+.compact {
+  gap: 4px;
+}
+.compact > bdi {
+  font-size: 13px;
+  padding: 1px 0;
+  line-height: 1.3;
+  gap: 2px;
+}
+.compact > bdi svg {
+  width: 0.85em;
+  height: 0.85em;
+}
+.compact > bdi strong {
+  color: inherit;
+  font-size: inherit;
+}
+.compact > bdi[data-mine='true'] {
+  box-shadow: 0 2px currentColor;
+}
+.compact > bdi:last-child {
+  flex-direction: row-reverse;
+  order: 2;
+}
+.compact::before {
+  content: '–';
+  order: 1;
+  color: #bfb6d3;
+}

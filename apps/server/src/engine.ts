@@ -12,6 +12,7 @@ import {
   ZONE_GRACE,
   advancePosition,
   makePlayer,
+  oneTeamLeft,
   pointsForRank,
   rankings,
   resolveVote,
@@ -29,6 +30,7 @@ import { spawnCircle } from './contactPhysics.js';
 import { startBomb, stepBomb } from './bomb.js';
 import { finalStandings } from './competition.js';
 import { beginLeg, finishLeg, withdraw } from './tournament.js';
+import { requireFullTeams } from './teams.js';
 export { addBotToRoom };
 
 export function createRoom(
@@ -94,6 +96,7 @@ export function startMatch(room: Room, now: number): void {
     while (room.players.length < seats) addBotToRoom(room, now);
   }
   const connected = room.players.filter((p) => p.connected);
+  requireFullTeams(room);
   if (connected.length < (room.training ? 1 : 2))
     throw new Error(room.tournament?.standings.length ? 'TOURNAMENT_WAIT' : 'NEED_PLAYERS');
   if (!room.training && connected.some((p) => !p.ready)) throw new Error('NOT_READY');
@@ -262,6 +265,7 @@ export function dash(room: Room, p: Player, now: number) {
 }
 export function finishRound(room: Room, now: number) {
   const survival = ['push', 'bomb', 'laser', 'meteors'].includes(room.game);
+  const survivalRank = survival || (room.teamSize && (room.game === 'tiles' || room.game === 'zone'));
   const value = (p: Player) => {
     if (room.game === 'racing') return raceScore(p, room.phaseStartedAt);
     if (room.game === 'coins' || room.game === 'ice') return p.roundValue;
@@ -279,7 +283,7 @@ export function finishRound(room: Room, now: number) {
   const standing = rankings(
     room.players.filter((p) => p.playing),
     // A survivor outranks players knocked out on the final tick, even at the time limit.
-    (p) => isArcade(room.game) && !p.eligible ? -1 : survival && p.alive ? Infinity : value(p),
+    (p) => isArcade(room.game) && !p.eligible ? -1 : survivalRank && p.alive ? Infinity : value(p),
   );
   const standings = standing.map(({ item: p, rank }) => {
     const points = pointsForRank(rank);
@@ -309,13 +313,17 @@ export function step(room: Room, now: number, dt: number) {
         p.disconnectedAt !== null &&
         now - p.disconnectedAt < CONFIG.reconnectMs,
     );
+    // A team match reserves the seat throughout the normal reconnect grace period.
+    // Never award a ranked win against a side forced to play short.
+    const shortTeam = room.teamSize && room.players.some((p) => p.playing &&
+      (!p.eligible || (!p.connected && p.disconnectedAt !== null && now - p.disconnectedAt >= CONFIG.reconnectMs)));
     if (
-      (connected.length < 2 && !recentHuman) ||
+      shortTeam || (connected.length < 2 && !recentHuman) ||
       (connectedHumans.length === 0 && !recentHuman)
     ) {
       if (room.tournament) room.tournament = { ...room.tournament, cancelled: true };
       room.phase = 'cancelled';
-      room.reason = 'NOT_ENOUGH_CONNECTED';
+      room.reason = shortTeam ? 'TEAM_LEFT' : 'NOT_ENOUGH_CONNECTED';
       room.endsAt = 0;
       return;
     }
@@ -347,6 +355,15 @@ export function step(room: Room, now: number, dt: number) {
     const total = room.playlist?.length || DEFAULT_GAMES.length;
     if (room.round >= total - 1) {
       room.phase = 'finished';
+      // Freeze team membership once for saved results. Live frames already carry
+      // the roster, so don't repeat every team's name for every previous round.
+      if (room.teamSize) {
+        const teams = new Map(room.players.map((p) => [p.id, p.team]));
+        room.history = room.history.map((round) => ({
+          ...round,
+          standings: round.standings.map((row) => ({ ...row, team: teams.get(row.id) })),
+        }));
+      }
       finishLeg(room);
       room.finalists = finalStandings(room);
       room.endsAt = 0;
@@ -369,7 +386,10 @@ export function step(room: Room, now: number, dt: number) {
   }
   if (room.phase === 'playing' && room.game === 'push') {
     const remaining = stepPush(room, now, dt);
-    if (remaining <= 1 || now >= room.endsAt) finishRound(room, now);
+    if (remaining <= 1 || now >= room.endsAt ||
+        (room.teamSize && remaining <= room.teamSize &&
+          oneTeamLeft(room.players.filter((p) => p.playing && p.eligible && p.alive))))
+      finishRound(room, now);
     return;
   }
   const zone = room.phase === 'playing' && room.game === 'zone'
@@ -519,7 +539,8 @@ export function step(room: Room, now: number, dt: number) {
       alive = active.filter((p) => p.alive);
     if (
       now >= room.endsAt ||
-      ((room.game === 'tiles' || room.game === 'zone') && alive.length <= (room.training ? 0 : 1)) ||
+      ((room.game === 'tiles' || room.game === 'zone') &&
+        (room.teamSize ? oneTeamLeft(alive) : alive.length <= (room.training ? 0 : 1))) ||
       (room.game === 'doors' && active.every((p) => p.finishedAt !== null))
     )
       finishRound(room, now);

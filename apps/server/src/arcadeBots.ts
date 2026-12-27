@@ -8,11 +8,12 @@ import {
   meteorField,
   raceBridge,
   raceSaw,
+  sameTeam,
   type Player,
   type Point,
   type Room,
 } from '../../../packages/shared/src/index.js';
-import { botHabits, decisionInterval, type BotLevel as Level } from './botPlan.js';
+import { botHabits, decisionInterval, pickupRace, type BotLevel as Level } from './botPlan.js';
 
 type Dash = (room: Room, player: Player, now: number) => void;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -148,6 +149,7 @@ function skate(
       const rival = room.players.find(
         (p) =>
           p !== bot &&
+          !sameTeam(p, bot) &&
           p.playing &&
           p.eligible &&
           p.alive &&
@@ -182,6 +184,7 @@ function pickLoot(room: Room, bot: Player, plan: Plan, level: Level, now: number
     const rivals = room.players.filter(
       (p) =>
         p !== bot &&
+        !sameTeam(p, bot) &&
         p.alive &&
         p.eligible &&
         p.playing &&
@@ -202,10 +205,9 @@ function pickLoot(room: Room, bot: Player, plan: Plan, level: Level, now: number
   for (const [i, slot] of COIN_SLOTS.entries()) {
     if (!(room.coins! & (1 << i))) continue;
     const d = distance(bot, slot);
-    const contested = room.players.some(
-      (p) => p !== bot && p.alive && p.playing && p.eligible && distance(slot, p) < d,
-    );
-    const score = d + (contested ? (1 - risk) * 1.75 : 0) + roll() * level.drift * 3.4;
+    const race = pickupRace(room, bot, slot, d, 0);
+    const penalty = race === 'teammate' ? 4 : race ? (1 - risk) * 1.75 : 0;
+    const score = d + penalty + roll() * level.drift * 3.4;
     if (score < best) {
       best = score;
       plan.goal = {

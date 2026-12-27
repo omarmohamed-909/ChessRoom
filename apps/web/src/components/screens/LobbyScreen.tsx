@@ -43,6 +43,8 @@ import {
 } from '@chaos/shared';
 import Avatar from '../Avatar';
 import LobbyChat from './LobbyChat';
+import TeamLobby from './TeamLobby';
+import { TeamMark } from './TeamMark';
 import { num, type RoomProps } from './types';
 
 export default function LobbyScreen({
@@ -62,6 +64,9 @@ export default function LobbyScreen({
   const player = state.players.find((p) => p.id === identity?.id);
   const connected = state.players.filter((p) => p.connected).length;
   const allReady = !state.players.some((p) => p.connected && !p.ready);
+  const capacity = state.teamSize ? state.teamSize * 2 : CONFIG.maxPlayers;
+  const enoughPlayers = state.teamSize ? connected === capacity : connected >= 2;
+  const canStart = enoughPlayers && allReady;
   const ar = lang === 'ar';
   const [difficulty, setDifficulty] = useState<BotDifficulty>(DEFAULT_BOT_DIFFICULTY);
   const [canShare, setCanShare] = useState(false);
@@ -130,7 +135,13 @@ export default function LobbyScreen({
   }
 
   const readyHint =
-    connected < 2
+    state.teamSize && !enoughPlayers
+      ? state.players.length === capacity
+        ? ar ? 'مستنيين اللاعبين يرجعوا للأوضة.' : 'Waiting for players to reconnect.'
+        : isHost && !cup
+          ? ar ? 'اعزم صحابك أو ضيف بوتات عشان تكمّل الفريقين.' : 'Invite friends or add bots to fill both teams.'
+          : ar ? 'اعزم صحابك عشان تكمّلوا الفريقين.' : 'Invite friends to fill both teams.'
+    : connected < 2
       ? state.publicRoom
         ? t.publicWaiting
         : isHost
@@ -161,9 +172,9 @@ export default function LobbyScreen({
             {state.publicRoom ? t.publicRoom : ar ? 'أوضة خاصة' : 'Private room'}
           </span>
           <h1>
-            {state.training ? t.training : connected >= 2 && allReady
+            {state.training ? t.training : canStart
               ? ar ? 'كلكم جاهزين' : 'Everyone’s ready'
-              : connected === CONFIG.maxPlayers ? ar ? 'الأوضة كاملة' : 'Room full'
+              : connected === capacity ? ar ? 'الأوضة كاملة' : 'Room full'
               : t.waiting}
             <span className="text-lime">.</span>
           </h1>
@@ -199,6 +210,17 @@ export default function LobbyScreen({
               ))}
             </Showcase>
             <div className={s.controls}>
+              {!state.training && !state.publicRoom && !state.smokeTest && (isHost || state.teamSize) && (
+                <TeamLobby
+                  key={state.teamSize ?? 0}
+                  state={state}
+                  identity={identity}
+                  isHost={isHost}
+                  command={command}
+                  lang={lang}
+                  t={t}
+                />
+              )}
               {!state.training && !state.publicRoom && !state.smokeTest && (isHost || cup) && (
                 <div className={s.cup} data-cup-size={cup?.total ?? 0}>
                   <div>
@@ -219,17 +241,19 @@ export default function LobbyScreen({
                   {cup ? (
                     <p>
                       {matchCount(cup.total)} × {roundsPerMatch}.{' '}
-                      {ar ? 'أعلى مجموع يكسب، والتعادل يخلّي الكأس مشتركة.' : 'Highest total wins. Tied leaders share the cup.'}
-                      {' '}{ar ? 'البطل' : 'Champion'} <bdi dir="ltr">+{num(TOURNAMENT_XP.champion, lang)} XP</bdi>
+                      {state.teamSize
+                        ? ar ? 'الفريق صاحب أعلى مجموع يكسب. لو اتعادلتم، الكأس مشتركة.' : 'The highest team total wins. Both teams share a tie.'
+                        : ar ? 'أعلى مجموع يكسب، والتعادل يخلّي الكأس مشتركة.' : 'Highest total wins. Tied leaders share the cup.'}
+                      {' '}{state.teamSize ? ar ? 'لكل فائز' : 'Each winner' : ar ? 'البطل' : 'Champion'} <bdi dir="ltr">+{num(TOURNAMENT_XP.champion, lang)} XP</bdi>
                       {' · '}{ar ? 'باقي اللي كمّلوا' : 'Other finishers'} <bdi dir="ltr">+{num(TOURNAMENT_XP.finisher, lang)} XP</bdi>
                     </p>
                   ) : bots ? <p>{ar ? 'شيل البوتات عشان تقدر تختار بطولة.' : 'Remove bots to enable a cup.'}</p> : null}
                 </div>
               )}
-              <div className={`ready-summary ${s.ready}`} role="status" data-ready={allReady && connected >= 2}>
+              <div className={`ready-summary ${s.ready}`} role="status" data-ready={canStart}>
                 <b dir="ltr">
-                  {allReady && connected >= 2 ? <Check size={15} /> : <Users size={15} />}
-                  {readyCount}/{connected}
+                  {canStart ? <Check size={15} /> : <Users size={15} />}
+                  {readyCount}/{state.teamSize ? capacity : connected}
                 </b>
                 <span>{state.training ? t.trainingHint : readyHint}</span>
               </div>
@@ -249,7 +273,7 @@ export default function LobbyScreen({
                 {isHost && (
                   <button
                     className="btn btn-primary"
-                    disabled={!state.training && (connected < 2 || !allReady)}
+                    disabled={!state.training && !canStart}
                     onClick={() => void command({ type: 'start' })}
                   >
                     <Play size={16} fill="currentColor" />
@@ -265,10 +289,10 @@ export default function LobbyScreen({
                 <Users size={18} />
                 {t.players}{' '}
                 <small dir="ltr">
-                  {connected}/{CONFIG.maxPlayers}
+                  {connected}/{capacity}
                 </small>
               </h2>
-              {isHost && !state.training && !cup && state.players.length < CONFIG.maxPlayers && (
+              {isHost && !state.training && !cup && state.players.length < capacity && (
                 <div className={s.add}>
                   <div role="group" aria-label={t.newBotDifficulty}>
                     {BOT_DIFFICULTIES.map((level) => (
@@ -301,6 +325,7 @@ export default function LobbyScreen({
                   <Avatar skin={p.skin} color={COLORS[p.color]} size={44} />
                   <div className={s.info}>
                     <strong>
+                      <TeamMark team={p.team} />
                       <bdi title={p.name}>{p.name}</bdi>
                       {p.id === identity?.id && <small>{t.you}</small>}
                       {p.bot && <small className="bot-badge">{t.botTag}</small>}

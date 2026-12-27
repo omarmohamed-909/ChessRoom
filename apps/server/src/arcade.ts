@@ -9,9 +9,11 @@ import {
   icePad,
   laserField,
   meteorField,
+  oneTeamLeft,
   raceBridge,
   raceSaw,
   confineBomb,
+  sameTeam,
   type Room,
   type Player,
 } from '../../../packages/shared/src/index.js';
@@ -72,6 +74,7 @@ function heist(room: Room, now: number, live: Player[], rule: number) {
     const other = live.find(
       (q) =>
         q !== p &&
+        !sameTeam(p, q) &&
         q.roundValue > 0 &&
         now >= q.trapUntil &&
         Math.hypot(p.x - q.x, p.y - q.y) < 0.87,
@@ -176,6 +179,8 @@ export function stepArcade(room: Room, now: number, dt: number) {
       }
     }
     if (remaining <= (room.training ? 0 : 1)) return true;
+    if (room.teamSize && remaining <= room.teamSize && oneTeamLeft(live.filter((p) => p.alive)))
+      return true;
   }
   return now >= room.endsAt;
 }

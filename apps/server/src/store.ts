@@ -14,6 +14,7 @@ import {
 import {
   buildHistory,
   earnedRewards,
+  matchRank,
   rankedMatch,
   summarize,
   type HistoryEntry,
@@ -34,7 +35,8 @@ resultSchema.index({ 'result.players.id': 1, createdAt: -1 });
 const historyFields = [
   'matchId', 'serverTime', 'phase', 'code', 'training', 'smokeTest', 'publicRoom',
   'players.id', 'players.name', 'players.skin', 'players.playing', 'players.eligible',
-  'players.bot', 'players.score', 'history.game', 'history.standings.id',
+  'players.bot', 'players.score', 'players.team', 'history.game', 'history.standings.id',
+  'history.standings.team', 'history.standings.points',
   'history.standings.rank', 'history.standings.knockouts', 'history.standings.passes',
   'tournament.completed', 'tournament.total', 'tournament.cancelled',
   'tournament.standings.id', 'tournament.standings.award',
@@ -260,7 +262,6 @@ export class Store {
     const rows = new Map<string, Omit<LeaderboardEntry, 'you'> & { at: number }>();
     for await (const result of this.matches()) {
       const players = rankedMatch(result);
-      const top = Math.max(...players.map((p) => p.score));
       const seats = new Map<string, (typeof players)[number]>();
       for (const p of players) {
         const owner = owners.get(p.id);
@@ -285,7 +286,7 @@ export class Store {
         }
         row.matches++;
         row.points += player.score;
-        if (player.score === top) row.wins++;
+        if (matchRank(players, player) === 1) row.wins++;
         rows.set(id, row);
       }
     }

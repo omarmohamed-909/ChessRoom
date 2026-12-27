@@ -3,6 +3,7 @@ import {
   BOMB_LOCK_MS,
   PUSH_BODY_RADIUS,
   confineBomb,
+  oneTeamLeft,
   seeded,
   type Player,
   type Room,
@@ -30,7 +31,10 @@ export function startBomb(room: Room, now: number) {
 
 export function stepBomb(room: Room, now: number, dt: number) {
   const players = participants(room);
-  if (players.length <= 1) return true;
+  if (players.length <= 1 || (room.teamSize && oneTeamLeft(players))) {
+    room.bomb!.holder = -1;
+    return true;
+  }
   const bomb = room.bomb!;
   const index = players.findIndex((p) => p.color === bomb.holder);
   if (index < 0) {
@@ -45,11 +49,12 @@ export function stepBomb(room: Room, now: number, dt: number) {
     holder.eliminatedAt = room.endsAt;
     holder.dashUntil = 0;
     const survivors = players.filter((p) => p !== holder);
-    if (survivors.length > 1) deal(room, survivors, now);
+    const over = survivors.length <= 1 || (!!room.teamSize && oneTeamLeft(survivors));
+    if (!over) deal(room, survivors, now);
     else bomb.holder = -1;
     room.bomb!.blastColor = holder.color;
     room.bomb!.blastAt = now;
-    return survivors.length <= 1;
+    return over;
   }
   const { slots, contacts } = solveContacts(room, players, now, dt);
   for (let i = 0; i < players.length; i++) {

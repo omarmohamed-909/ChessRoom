@@ -1,5 +1,6 @@
 'use client';
 import { trailColors } from './characters';
+import { TeamMark, teamColors } from './screens/TeamMark';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   BATTERY_TRAPS,
@@ -1281,6 +1282,7 @@ export default function GameBoard(props: Props) {
                 if (p.id === props.playerId) localLabel.current = node;
               }}
               data-color={COLORS[p.color]}
+              data-team={p.team}
               data-bomb-holder={props.state.bomb?.holder === p.color ? p.color : undefined}
               className={
                 p.id === props.playerId
@@ -1290,8 +1292,8 @@ export default function GameBoard(props: Props) {
               style={{
                 left: p.id === props.playerId ? undefined : `${(X + p.x * T) / 9.6}%`,
                 top: p.id === props.playerId ? undefined : `${(Y + p.y * T - 48) / 6}%`,
-                color: p.id === props.playerId ? '#f4ffdb' : COLORS[p.color],
-                '--seat': COLORS[p.color],
+                color: p.id === props.playerId ? '#f4ffdb' : p.team ? '#fff' : COLORS[p.color],
+                '--seat': p.team ? teamColors[p.team] : COLORS[p.color],
                 '--connection': p.connected ? 'solid' : 'dashed',
               } as CSSProperties}
             >
@@ -1312,7 +1314,12 @@ export default function GameBoard(props: Props) {
                   <Bomb size={13} fill="currentColor" />
                 </b>
               )}
-              {p.id === props.playerId ? t.you : p.name}
+              {p.team ? (
+                <span className="inline-flex items-center gap-0.5">
+                  <TeamMark team={p.team} />
+                  <bdi>{p.id === props.playerId ? t.you : p.name}</bdi>
+                </span>
+              ) : p.id === props.playerId ? t.you : p.name}
             </span>
           ))}
       </div>

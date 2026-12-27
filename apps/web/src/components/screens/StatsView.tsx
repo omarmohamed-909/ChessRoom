@@ -17,6 +17,7 @@ import {
 import {
   REWARDS,
   type Competition,
+  type Team,
   type GameKind,
   type LeaderboardEntry,
   type Skin,
@@ -24,6 +25,7 @@ import {
 } from '@chaos/shared';
 import Image from 'next/image';
 import { Portrait } from './PlayerPanel';
+import { TeamMark, teamName } from './TeamMark';
 import CompetitionPanel from './CompetitionPanel';
 import s from './StatsView.module.css';
 import { serverUrl } from '../../lib/client';
@@ -31,6 +33,8 @@ import { achievementText, gameText, type Lang } from '../../lib/i18n';
 import { num, type Words } from './types';
 
 type HistoryEntry = {
+  team?: Team;
+  teamScore?: number;
   xp?: { match: number; bonus: number; tournament?: number };
   matchId: string;
   at: number;
@@ -305,6 +309,9 @@ export default function StatsView({
                   {n(m.players)}
                 </strong>
                 <p>{formatTime(m.at, lang)}</p>
+                {m.team && m.teamScore !== undefined && (
+                  <p><TeamMark team={m.team} /> {teamName(m.team, lang)} · {n(m.teamScore)} {t.points}</p>
+                )}
                 <p>{m.games.map((g) => games[g].title).join(' · ')}</p>
                 {m.xp && (
                   <p className={s.matchXp}>

@@ -59,6 +59,7 @@ To configure services, copy each app's `.env.example` to `.env` (server) or `.en
 ## What works
 
 - Arabic/English home, nickname entry, private room invite, lobby, readiness, host controls, 2–6 players, and solo practice.
+- **Teams** (نظام اللعب) in private rooms supports all eleven games. Pick 2v2 or 3v3, choose a side, or shuffle. Hosts can tap two names to swap seats. Fill the remaining seats with friends or bots. Friends Cups require human players.
 - **Quick match** (ماتش سريع) joins an open public lobby or creates one if none is available. Use **Quick chat** in the lobby to send preset messages and emoji.
 - **Your stats** (إحصائياتك) shows match history and the server leaderboard. Only completed matches with at least two human players and no bots count toward the leaderboard. Solo practice is excluded.
 - Three.js arenas from voting through reveal and play, on-demand Phaser Canvas fallback, eight-direction movement, keyboard and multitouch controls, local prediction, reconciliation, and remote interpolation.

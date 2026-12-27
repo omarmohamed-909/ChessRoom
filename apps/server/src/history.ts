@@ -1,4 +1,21 @@
-import type { GameKind, RewardSkin, Snapshot } from '../../../packages/shared/src/index.js';
+import { leadingTeam, teamTotals, type GameKind, type RewardSkin, type Snapshot, type Team } from '../../../packages/shared/src/index.js';
+
+type Scorer = Pick<Snapshot['players'][number], 'team' | 'score' | 'id'>;
+
+/** Tied leaders share first place, including a drawn team match. */
+export function matchRank(players: Scorer[], me: Scorer) {
+  if (!me.team) return 1 + players.filter((p) => p.score > me.score).length;
+  const winner = leadingTeam(teamTotals(players));
+  return !winner || winner === me.team ? 1 : 2;
+}
+
+export function roundWins(history: Snapshot['history'], me: Scorer) {
+  return history.filter(({ standings }) => {
+    if (!me.team) return standings.some((row) => row.id === me.id && row.rank === 1);
+    const winner = leadingTeam(teamTotals(standings));
+    return !winner || winner === me.team;
+  }).length;
+}
 
 export function rankedMatch(result: Pick<Snapshot, 'players' | 'phase' | 'training' | 'smokeTest' | 'history'>) {
   const players = (result.players ?? []).filter((p) => p.playing);
@@ -11,7 +28,7 @@ export function earnedRewards(result: Snapshot, playerId: string): RewardSkin[] 
   const me = players.find((p) => p.id === playerId);
   if (!me || !result.matchId) return [];
   const rewards: RewardSkin[] = [];
-  if (!players.some((p) => p.score > me.score)) {
+  if (matchRank(players, me) === 1) {
     rewards.push('champion');
     if (result.history.length >= 3 && result.history.every(({ standings }) => {
       const winners = standings.filter((p) => p.rank === 1);
@@ -33,6 +50,8 @@ export type HistoryEntry = {
   at: number;
   code: string;
   rank: number;
+  team?: Team;
+  teamScore?: number;
   score: number;
   players: number;
   bots: number;
@@ -58,20 +77,20 @@ export function summarize(result: Snapshot, playerId: string): HistoryEntry | nu
   const playing = (result.players || []).filter((p) => p.playing);
   const me = playing.find((p) => p.id === playerId);
   if (!me || !result.matchId) return null;
+  const totals = me.team && teamTotals(playing);
   const top = Math.max(0, ...playing.map((p) => p.score));
   return {
     matchId: result.matchId,
     at: result.serverTime || 0,
     code: result.code,
-    rank: 1 + playing.filter((p) => p.score > me.score).length,
+    rank: matchRank(playing, me),
+    ...(totals && me.team && { team: me.team, teamScore: totals[me.team] }),
     score: me.score,
     players: playing.length,
     bots: playing.filter((p) => p.bot).length,
     games: (result.history || []).map((r) => r.game),
-    roundWins: (result.history || []).filter((r) =>
-      r.standings.some((s) => s.id === playerId && s.rank === 1),
-    ).length,
-    winners: playing.filter((p) => p.score === top).map((p) => p.name),
+    roundWins: roundWins(result.history || [], me),
+    winners: playing.filter((p) => totals ? matchRank(playing, p) === 1 : p.score === top).map((p) => p.name),
   };
 }
 

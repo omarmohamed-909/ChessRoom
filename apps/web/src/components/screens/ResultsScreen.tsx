@@ -5,7 +5,10 @@ import dynamic from 'next/dynamic';
 import { matchMVPs, type Highlight } from '../../lib/matchHighlights';
 import extras from './Highlights.module.css';
 import { Check, Crown, Download, LoaderCircle, LogOut, Play, RotateCcw, Trophy } from 'lucide-react';
-import { COLORS, danceFor } from '@chaos/shared';
+import { COLORS, danceFor, leadingTeam, teamTotals } from '@chaos/shared';
+import { TeamMark, teamName, teamColors } from './TeamMark';
+import { TeamScore } from './TeamScore';
+import { byTeam } from '../../lib/teams';
 import { errorText } from '../../lib/i18n';
 import { downloadResultCard } from '../../lib/resultCard';
 import { matchMoment, podiumPlayers } from '../../lib/matchMoment';
@@ -38,7 +41,16 @@ export default function ResultsScreen({
   const ar = lang === 'ar';
   const playing = [...podiumPlayers(state)].sort((a, b) => b.score - a.score);
   const connected = state.players.filter((p) => p.connected);
-  const alone = !state.training && connected.length < 2;
+  const alone = !state.training && connected.length < (state.teamSize ? 2 * state.teamSize : 2);
+  const totals = state.teamSize && teamTotals(playing);
+  const winner = totals ? leadingTeam(totals) : null;
+  const teamOrder = byTeam(winner);
+  const backToTeams = isHost && state.teamSize && !state.tournament && (
+    <button className="btn btn-secondary" disabled={state.saved === 'pending'}
+      onClick={() => void command({ type: 'teamLobby', matchId: state.matchId })}>
+      {ar ? 'تعديل الفرق' : 'Edit teams'}
+    </button>
+  );
   const requests = connected.filter((p) => !p.bot && p.id !== state.hostId && p.rematchRequested);
   const requested = requests.some((p) => p.id === identity?.id);
   const topScore = Math.max(0, ...playing.map((p) => p.score));
@@ -94,7 +106,10 @@ export default function ResultsScreen({
             <section className={s.ranks}>
               <h2>
                 <Crown size={19} />
-                {state.tournament ? ar ? 'ترتيب الماتش' : 'Match standings' : tied
+                {totals ? winner
+                  ? ar ? `الفريق ${teamName(winner, lang)} كسب` : `${teamName(winner, lang)} team wins`
+                  : ar ? 'تعادل الفريقين' : 'Team draw'
+                : state.tournament ? ar ? 'ترتيب الماتش' : 'Match standings' : tied
                   ? ar
                     ? 'صدارة مشتركة'
                     : 'Joint champions'
@@ -102,16 +117,17 @@ export default function ResultsScreen({
                     ? 'الترتيب النهائي'
                     : 'Final standings'}
               </h2>
+              {totals && <TeamScore totals={totals} lang={lang} />}
               {lineup
                 .slice()
-                .sort((a, b) => a.rank - b.rank)
+                .sort(totals ? (a, b) => teamOrder(a, b) || b.score - a.score : (a, b) => a.rank - b.rank)
                 .map((p) => (
                   <div
                     key={p.id}
                     data-first={p.rank === 1}
-                    style={{ '--player': COLORS[p.color] } as CSSProperties}
+                    style={{ '--player': p.team ? teamColors[p.team] : COLORS[p.color] } as CSSProperties}
                   >
-                    <b dir="ltr">#{p.rank}</b>
+                    <b dir="ltr">{p.team ? <TeamMark team={p.team} /> : '#' + p.rank}</b>
                     <Portrait skin={p.skin} size={43} />
                     <strong title={p.name}>
                       <bdi>{p.name}</bdi>
@@ -142,9 +158,10 @@ export default function ResultsScreen({
                 >
                   <Crown size={16} aria-hidden />
                   <strong>{ar ? 'نجم الماتش' : 'MVP'}</strong>
-                  <bdi style={{ color: COLORS[p.color] }}>{p.name}</bdi>
+                  <bdi style={{ color: p.team ? teamColors[p.team] : COLORS[p.color] }}>{p.name}</bdi>
                   <span>{num(p.score, lang)} {t.points}</span>
-                  <span>{ar ? 'جولات كسبها' : 'Round wins'} {num(p.wins, lang)}</span>
+                  <span>{state.teamSize ? ar ? 'مركز أول فردي' : 'Individual firsts'
+                    : ar ? 'جولات كسبها' : 'Round wins'} {num(p.wins, lang)}</span>
                   {!!p.knockouts && <span>{ar ? 'طرد' : 'KOs'} {num(p.knockouts, lang)}</span>}
                   {!!p.passes && <span>{ar ? 'تمريرات' : 'Passes'} {num(p.passes, lang)}</span>}
                 </div>
@@ -171,7 +188,9 @@ export default function ResultsScreen({
             <p className={s.rematchHint} role="status">
               <RotateCcw size={16} aria-hidden="true" />
               {isHost ? (
-                alone ? (
+                alone && state.teamSize ? (
+                  ar ? 'كمّل الفريقين عشان تعيد الماتش.' : 'Fill both teams to play again.'
+                ) : alone ? (
                   ar ? (
                     'محتاج لاعب تاني عشان تعيد الماتش.'
                   ) : (
@@ -202,6 +221,7 @@ export default function ResultsScreen({
             </p>
           )}
           <div className={s.actions}>
+            {backToTeams}
             {state.tournament ? null : isHost && alone ? (
               <button className="btn btn-lg btn-primary" onClick={() => void invite()}>
                 {copied ? t.copied : t.invite}
@@ -209,7 +229,7 @@ export default function ResultsScreen({
             ) : isHost ? (
               <button
                 className="btn btn-lg btn-primary"
-                onClick={() => void command({ type: 'rematch' })}
+                onClick={() => void command({ type: 'rematch', matchId: state.matchId })}
               >
                 <RotateCcw size={19} />
                 {t.rematch}
@@ -263,6 +283,7 @@ export default function ResultsScreen({
             <div className={`results-breakdown ${s.rounds}`}>
               {state.history.map((r, i) => {
                 const entry = r.standings.find((p) => p.id === identity?.id);
+                const scores = state.teamSize && teamTotals(r.standings);
                 return (
                   <div key={i}>
                     <Image src={covers[r.game]} unoptimized alt="" />
@@ -273,12 +294,12 @@ export default function ResultsScreen({
                       <h3>{games[r.game].title}</h3>
                       <p>
                         <Crown size={14} />
-                        <bdi>
+                        {scores ? <TeamScore totals={scores} lang={lang} compact /> : <bdi>
                           {r.standings
                             .filter((p) => p.rank === 1)
                             .map((p) => p.name)
                             .join(' & ')}
-                        </bdi>
+                        </bdi>}
                       </p>
                       {entry && (
                         <span>
@@ -305,7 +326,8 @@ export default function ResultsScreen({
             {errorText(state.reason || '', lang)}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 mt-7">
-            {isHost && !state.tournament && (
+            {backToTeams}
+            {isHost && !state.tournament && !state.teamSize && (
               <button className="btn btn-primary" onClick={() => void command({ type: 'rematch' })}>
                 {t.rematch}
               </button>

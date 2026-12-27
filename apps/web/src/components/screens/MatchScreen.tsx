@@ -16,7 +16,9 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { BOMB_FUSES, COLORS, GAMES, pushRadius, voteZone } from '@chaos/shared';
+import { BOMB_FUSES, COLORS, GAMES, pointsForRank, pushRadius, sameTeam, teamTotals, voteZone } from '@chaos/shared';
+import { TeamMark, teamColors, teamName } from './TeamMark';
+import { TeamScore } from './TeamScore';
 import type { GameSocket, SubscribeSnapshots } from '../../lib/client';
 import { useState, type CSSProperties } from 'react';
 import Image from 'next/image';
@@ -112,6 +114,10 @@ export default function MatchScreen({
     state.serverTime >= activePlayer.dashUntil && state.serverTime < activePlayer.dashReadyAt;
   function objective() {
     if (carrier) {
+      if (player?.team && carrier.id === player.id)
+        return ar ? 'القنبلة معاك! المس خصم بسرعة' : 'Tag an opponent with the bomb!';
+      if (player && sameTeam(player, carrier))
+        return ar ? 'القنبلة مع زميلك' : 'Your teammate has the bomb';
       if (carrier.id === player?.id) return ar ? 'القنبلة معاك! المس حد بسرعة' : 'You have the bomb! Tag someone!';
       return <>{ar ? 'القنبلة مع ' : 'Bomb on '}<bdi>{carrier.name}</bdi>{activePlayer && (ar ? ' · اهرب!' : ' · Run!')}</>;
     }
@@ -132,6 +138,8 @@ export default function MatchScreen({
     if (state.game === 'batteries' && activePlayer.carried.length === 3)
       return ar ? 'كده تمام! سلّم في المحطة المنوّرة.' : 'Full load! Head to the lit dock.';
     if (spendingBonus) return t.bonusUse;
+    if (state.teamSize && state.game === 'push')
+      return ar ? 'طلّع الفريق التاني برّه الحلبة!' : 'Knock the other team out!';
     return games[state.game].goal;
   }
 
@@ -139,6 +147,7 @@ export default function MatchScreen({
     <main
       className={`match-page ${s.match}`}
       data-match-phase={state.phase}
+      data-teams={state.teamSize}
       data-arena={state.game}
     >
       <div className="match-top flex items-center justify-between gap-2.5 sm:gap-4 mb-4 sm:mb-5">
@@ -451,7 +460,12 @@ export default function MatchScreen({
           {state.phase === 'roundResults' && !clip && !lastBlast && (
             <div className="round-overlay absolute inset-x-0 top-[42px] sm:top-[47px] bottom-[38px] sm:bottom-[45px] z-[4] flex flex-col items-center justify-center bg-[#101b14ee] backdrop-blur-sm p-4" data-count={state.history.at(-1)?.standings.length}>
               <Image src="/characters/trophy.webp" width={82} height={82} unoptimized alt="" />
-              <h2 className="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">{t.roundResults}</h2>
+              <h2 className="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">
+                {state.teamSize ? <TeamScore totals={teamTotals(state.players.map((p) => ({
+                  team: p.team, points: p.rank ? pointsForRank(p.rank) : 0,
+                })))}
+                  lang={lang} compact mine={player?.team} /> : t.roundResults}
+              </h2>
               {player?.feedback?.kind === 'fellThrough' && (
                 <small className="mb-2 text-xs text-orange">{t.fellThrough}</small>
               )}
@@ -461,7 +475,7 @@ export default function MatchScreen({
                   <div key={p.id} className={s.roundRow} data-first={p.rank === 1} data-me={player?.id === p.id}>
                     <b dir="ltr">#{p.rank}</b>
                     {actor && <Portrait skin={actor.skin} size={34} />}
-                    <bdi>{p.name}</bdi>
+                    <bdi><TeamMark team={actor?.team} /> {p.name}</bdi>
                     {player?.id === p.id && <small className="text-lime">{t.you}</small>}
                     {p.knockouts != null && (
                       <span className={s.knockouts} data-ko={p.knockouts}>
@@ -525,21 +539,25 @@ export default function MatchScreen({
           className="score-panel glass-panel rounded-[17px] p-3 sm:p-4 self-start flex flex-wrap md:block items-center gap-2"
         >
           <h3 className="w-full flex items-center justify-between text-[13px] font-bold mb-1 md:mb-3.5">
-            <Users className={s.crewIcon} size={14} aria-hidden="true" />
-            <span>{t.players}</span>
-            <span dir="ltr" className="font-mono text-[10px] text-muted">
-              {state.players.length}/6
-            </span>
+            {state.teamSize ? (
+              <TeamScore totals={teamTotals(state.players)} lang={lang} compact mine={player?.team} />
+            ) : (
+              <>
+                <Users className={s.crewIcon} size={14} aria-hidden="true" />
+                <span>{t.players}</span>
+                <span dir="ltr" className="font-mono text-[10px] text-muted">{state.players.length}/6</span>
+              </>
+            )}
           </h3>
 
           {[...state.players]
-            .sort((a, b) => b.score - a.score)
+            .sort((a, b) => a.team !== b.team ? (a.team === player?.team ? -1 : 1) : b.score - a.score)
             .map((p) => (
               <div
                 key={p.id}
                 data-me={p.id === identity?.id}
                 data-connected={p.connected}
-                style={{ '--player': COLORS[p.color] } as CSSProperties}
+                style={{ '--player': p.team ? teamColors[p.team] : COLORS[p.color] } as CSSProperties}
                 className={`score-row flex-1 min-w-[105px] md:min-w-0 flex items-center gap-2 py-1.5 md:py-2 px-1.5 md:border-b md:border-white/10 ${
                   p.id === identity?.id
                     ? 'rounded-lg bg-gradient-to-r from-lime/12 to-transparent border-s-2 border-s-lime ps-2'
@@ -551,6 +569,11 @@ export default function MatchScreen({
                 </div>
                 <div className="flex-1 min-w-0">
                   <strong className={`${s.nickname} flex items-center gap-1 text-[10px]`}>
+                    {p.team && (
+                      <span title={teamName(p.team, lang)} role="img" aria-label={teamName(p.team, lang)}>
+                        <TeamMark team={p.team} />
+                      </span>
+                    )}
                     <bdi className="truncate" title={p.name} dir="auto">
                       {p.name}
                     </bdi>
