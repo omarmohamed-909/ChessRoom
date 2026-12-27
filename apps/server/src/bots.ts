@@ -8,8 +8,6 @@ import {
   batteryDock,
   doorSymbols,
   makePlayer,
-  normalize,
-  pushRadius,
   seeded,
   safeZone,
   trapPhase,
@@ -20,6 +18,7 @@ import {
   type Room,
 } from '../../../packages/shared/src/index.js';
 import { planArcadeMove } from './arcadeBots.js';
+import { batteryGoal, classicDecision, contactMove, tileGoal } from './classicBots.js';
 
 const BOT_NAMES = {
   ar: ['آلي شرارة', 'بوت زعتر', 'كابتن فلفل', 'نينجا خردة', 'دي جي برق'],
@@ -31,21 +30,41 @@ const EMOJIS = ['🔥', '😂', '💚', '👀', '😎'] as const;
 // Each decision lasts less than inputTtl, so the referee processes ordinary movement inputs.
 const LEVELS = {
   easy: {
-    pace: 0.58, thinkMs: 220, reactionMs: 850, drift: 0.95,
-    tileNoise: 1.3, dashRange: Infinity, awareness: 0.15, doorError: 0.36,
+    pace: 0.58,
+    thinkMs: 220,
+    reactionMs: 850,
+    drift: 0.95,
+    tileNoise: 1.3,
+    dashRange: Infinity,
+    awareness: 0.15,
+    doorError: 0.36,
   },
   medium: {
-    pace: 0.77, thinkMs: 150, reactionMs: 480, drift: 0.55,
-    tileNoise: 0.75, dashRange: 5.5, awareness: 0.58, doorError: 0.18,
+    pace: 0.77,
+    thinkMs: 150,
+    reactionMs: 480,
+    drift: 0.55,
+    tileNoise: 0.75,
+    dashRange: 5.5,
+    awareness: 0.58,
+    doorError: 0.18,
   },
   hard: {
-    pace: 1, thinkMs: 65, reactionMs: 190, drift: 0.22,
-    tileNoise: 0.35, dashRange: 3.4, awareness: 1, doorError: 0.04,
+    pace: 1,
+    thinkMs: 65,
+    reactionMs: 190,
+    drift: 0.22,
+    tileNoise: 0.35,
+    dashRange: 3.4,
+    awareness: 1,
+    doorError: 0.04,
   },
 } as const;
 
 export function addBotToRoom(
-  room: Room, now: number, lang: 'ar' | 'en' = 'ar',
+  room: Room,
+  now: number,
+  lang: 'ar' | 'en' = 'ar',
   difficulty: BotDifficulty = DEFAULT_BOT_DIFFICULTY,
 ): Player {
   const color = Array.from({ length: CONFIG.maxPlayers }, (_, i) => i).find(
@@ -75,36 +94,52 @@ function steerTo(bot: Player, target: Point, now: number, deadzone = 0.16) {
   const dx = target.x - bot.x,
     dy = target.y - bot.y,
     dist = Math.hypot(dx, dy);
-  move(bot, dist <= deadzone ? { x: 0, y: 0 } : { x: dx / dist, y: dy / dist }, now);
+  // Ease off the stick at the goal instead of oscillating either side of it.
+  const scale = dist <= deadzone ? 0 : 1 / Math.max(0.54, dist);
+  move(bot, { x: dx * scale, y: dy * scale }, now);
 }
 
-// Rotate play styles each match. Multiple easy seats should not all chase the
-// same target with the same timing. No decision depends on the human's score.
-const EASY_STYLES = ['reckless', 'cautious', 'greedy', 'distracted', 'focused'] as const;
-
-const doorMemory = new WeakMap<Player, {
-  stage: DoorStage;
-  pick: number;
-  rejected: number[];
-  lastErrorAt?: number;
-}>();
+const doorMemory = new WeakMap<
+  Player,
+  {
+    stage: DoorStage;
+    pick: number;
+    rejected: number[];
+    approach: number;
+    readMs: number;
+    lastErrorAt?: number;
+  }
+>();
 
 // Choose independent, irregular waypoints in the visible area. Hold each
 // decision long enough to move deliberately rather than rerolling every tick.
-const zonePlans = new WeakMap<Player, {
-  start: number;
-  until: number;
-  delay: number;
-  target: Point;
-  dash: boolean;
-}>();
+const zonePlans = new WeakMap<
+  Player,
+  {
+    start: number;
+    until: number;
+    delay: number;
+    target: Point;
+    dash: boolean;
+  }
+>();
 
 function maybeReact(room: Room, bot: Player, now: number, salt: number) {
-  if (now < bot.emojiUntil + 4500) return;
+  if (
+    now < bot.emojiUntil + 4500 ||
+    room.players.some(
+      (p) =>
+        p !== bot &&
+        p.alive &&
+        p.playing &&
+        (p.emojiUntil > now || Math.hypot(p.x - bot.x, p.y - bot.y) < 1.6),
+    )
+  )
+    return;
   const rng = seeded(room.seed + room.round * 131 + bot.color * 37 + salt);
   if (rng() < 0.22) {
     bot.emoji = EMOJIS[Math.floor(rng() * EMOJIS.length)];
-    bot.emojiUntil = now + 2200;
+    bot.emojiUntil = now + 1100;
   }
 }
 
@@ -127,10 +162,8 @@ export function stepBots(
       if (dir) move(bot, dir, now);
       continue;
     }
-    if (bot.inputAt >= room.phaseStartedAt && now - bot.inputAt < level.thinkMs)
-      continue;
-
     if (room.phase === 'vote') {
+      if (bot.inputAt >= room.phaseStartedAt && now - bot.inputAt < level.thinkMs) continue;
       if (elapsed < 380 + bot.color * 170) continue;
       const rng = seeded(room.seed + room.round * 97 + bot.color * 53);
       const pick = rng() < 0.5 ? 0 : 1;
@@ -140,190 +173,126 @@ export function stepBots(
       continue;
     }
 
-    if (elapsed < level.reactionMs) continue;
-    if (room.game === 'bomb' && room.bomb) {
-      const carrying = room.bomb.holder === bot.color;
-      let target: Player | undefined, distance = Infinity;
-      for (const other of room.players) {
-        if (other === bot || !other.alive || !other.playing || !other.eligible) continue;
-        if (!carrying && other.color !== room.bomb.holder) continue;
-        const d = Math.hypot(other.x - bot.x, other.y - bot.y);
-        if (d < distance) { target = other; distance = d; }
-      }
-      if (!target) continue;
-      const jitter = seeded(room.seed + bot.color * 57 + Math.floor(elapsed / 700))() - 0.5;
-      const angle = Math.atan2(target.y - bot.y, target.x - bot.x) + jitter * level.drift * 0.58;
-      let x = Math.cos(angle), y = Math.sin(angle);
-      if (!carrying) {
-        // Choose an escape lane along the wall instead of running into a corner.
-        let best = -Infinity;
-        for (let i = 0; i < 8; i++) {
-          const a = angle + i * Math.PI / 4;
-          const dx = Math.cos(a), dy = Math.sin(a);
-          const tx = bot.x + dx * 1.75, ty = bot.y + dy * 1.75;
-          const margin = Math.min(tx, 12 - tx, ty, 8 - ty);
-          const score = Math.hypot(tx - target.x, ty - target.y) + Math.min(1, margin) * 2;
-          if (score > best) { x = dx; y = dy; best = score; }
-        }
-      }
-      move(bot, { x, y }, now);
-      if ((now >= bot.dashReadyAt || bot.bonus > 0) &&
-          distance < (carrying ? 2.1 : 0.92 + level.awareness * 0.7)) {
-        bot.faceX = x;
-        bot.faceY = y;
-        tryDash(room, bot, now);
-      }
-      continue;
-    }
-    if (room.game === 'push') {
-      const edge = pushRadius(elapsed);
-      let target: Player | undefined, distance = Infinity;
-      for (const other of room.players) {
-        if (other === bot || !other.playing || !other.eligible || !other.alive) continue;
-        const d = Math.hypot(other.x - bot.x, other.y - bot.y);
-        if (d < distance) {
-          target = other;
-          distance = d;
-        }
-      }
-      const retreat = Math.hypot(bot.x - 6, bot.y - 4) > edge * 0.77;
-      if (!target || retreat) {
-        steerTo(bot, { x: 6, y: 4 }, now);
-        continue;
-      }
-      const rng = seeded(room.seed + bot.color * 31 + Math.floor(elapsed / 900));
-      const angle = Math.atan2(target.y - bot.y, target.x - bot.x) + (rng() - 0.5) * level.drift;
-      const x = Math.cos(angle), y = Math.sin(angle);
-      move(bot, { x, y }, now);
-      if (
-        distance < 1.45 + level.awareness * 0.68 &&
-        Math.hypot(bot.x + x * CONFIG.dashDistance - 6, bot.y + y * CONFIG.dashDistance - 4) < edge &&
-        (now >= bot.dashReadyAt || bot.bonus > 0)
-      ) {
-        bot.faceX = x;
-        bot.faceY = y;
+    const decision = classicDecision(room, bot, level, now);
+    if (!decision) continue;
+    const ready = now >= bot.dashReadyAt || bot.bonus > 0;
+    if (room.game === 'bomb' || room.game === 'push') {
+      const { dir, dash } = contactMove(room, bot, decision, level, now);
+      move(bot, dir, now);
+      if (dash) {
+        bot.faceX = dir.x;
+        bot.faceY = dir.y;
         tryDash(room, bot, now);
       }
       continue;
     }
     const easy = difficulty === 'easy';
-    const offset = easy ? Math.floor(seeded(room.seed)() * EASY_STYLES.length) : 0;
-    const style = easy ? EASY_STYLES[(offset + bot.color) % EASY_STYLES.length] : undefined;
+    const style = easy ? decision.style : undefined;
     // In a group the player has to beat the fastest bot. Give easy bots more
     // time to choose a door and less time to notice collapsing tiles.
-    const crowded = easy && (room.game === 'tiles' || room.game === 'doors') &&
-      room.players.filter((p) => p.bot && p.playing && p.botDifficulty === 'easy').length >= 3;
+    const crowded = easy && decision.crowded;
     if (room.game === 'zone') {
       const wanders = easy && style !== 'cautious';
       let plan = zonePlans.get(bot);
       if (!plan || plan.start !== room.phaseStartedAt || now >= plan.until) {
-        const rng = seeded(room.seed + room.round * 131 + bot.color * 719 + Math.floor(elapsed) * 3571);
+        const rng = seeded(
+          room.seed + room.round * 131 + bot.color * 719 + Math.floor(elapsed) * 3571,
+        );
         const distracted = rng() < 0.08 + level.drift * 0.13;
         const hesitation = wanders ? rng() * (style === 'distracted' ? 420 : 240) : 0;
-        const reaction = style === 'cautious'
-          ? 450 + 400 * seeded(room.seed + bot.color * 719 + room.round * 131)()
-          : level.reactionMs;
-        const delay = Math.max(75, reaction * (0.1 + rng() * 0.35)) +
-          (distracted ? 400 : 0) + hesitation;
+        const reaction =
+          style === 'cautious'
+            ? 450 + 400 * seeded(room.seed + bot.color * 719 + room.round * 131)()
+            : level.reactionMs;
+        const delay =
+          Math.max(75, reaction * (0.1 + rng() * 0.35)) + (distracted ? 400 : 0) + hesitation;
         const seen = safeZone(Math.max(0, elapsed - delay), room.vote!.selected);
-        const risk = 0.38 + level.drift * 0.46;
+        const risk = 0.34 + level.drift * 0.42 + decision.risk * 0.12;
         const wait = elapsed > 1200 && rng() < 0.08 + level.drift * 0.1;
         plan = {
           start: room.phaseStartedAt,
           until: now + (wait ? 250 + rng() * 400 : 500 + rng() * 1150),
           delay,
-          target: wait ? { x: bot.x, y: bot.y } : {
-            x: seen.x + (rng() * 2 - 1) * seen.halfWidth * risk,
-            y: seen.y + (rng() * 2 - 1) * seen.halfHeight * risk,
-          },
+          target: wait
+            ? { x: bot.x, y: bot.y }
+            : {
+                x: seen.x + (rng() * 2 - 1) * seen.halfWidth * risk,
+                y: seen.y + (rng() * 2 - 1) * seen.halfHeight * risk,
+              },
           dash: rng() < level.awareness,
         };
+        // Pick an open spot once per turn. Recomputing separation every
+        // tick makes two bots facing each other oscillate in place.
+        if (!wait && seen.halfHeight > 1.5) {
+          const target = plan.target;
+          for (const other of room.players) {
+            if (other === bot || !other.alive || !other.eligible || !other.playing) continue;
+            const dx = target.x - other.x,
+              dy = target.y - other.y;
+            const d = Math.hypot(dx, dy);
+            if (d >= 1.6) continue;
+            const push = (1.6 - d) * 0.86;
+            target.x += push * (d > 0.05 ? dx / d : decision.side);
+            target.y += push * (d > 0.05 ? dy / d : 0);
+          }
+        }
         zonePlans.set(bot, plan);
       }
       const zone = safeZone(Math.max(0, elapsed - plan.delay), room.vote!.selected);
-      const nearEdge = Math.abs(bot.x - zone.x) > zone.halfWidth * 0.68 ||
+      const nearEdge =
+        Math.abs(bot.x - zone.x) > zone.halfWidth * 0.68 ||
         Math.abs(bot.y - zone.y) > zone.halfHeight * 0.68;
       // React to danger in the last observed zone, never to its future trajectory.
       if (nearEdge) {
-        plan.target = { x: zone.x, y: zone.y };
+        const offset = decision.side * decision.risk * level.drift * 0.35;
+        plan.target = {
+          x: zone.x + (room.vote!.selected === 1 ? zone.halfWidth * offset : 0),
+          y: zone.y + (room.vote!.selected === 0 ? zone.halfHeight * offset : 0),
+        };
         plan.until = Math.min(plan.until, now + 450);
       }
       // Even cautious beginners stray off-centre on the slower vertical route.
       let limit = Math.min(0.82, Math.min(zone.halfWidth, zone.halfHeight) * 0.28);
       if (wanders) limit = style === 'reckless' ? 0.85 : 0.72;
       else if (style === 'cautious' && room.vote!.selected === 1) limit = Math.max(0.55, limit);
-      const dx = Math.max(zone.x - zone.halfWidth * limit,
-        Math.min(plan.target.x, zone.x + zone.halfWidth * limit)) - bot.x;
-      const dy = Math.max(zone.y - zone.halfHeight * limit,
-        Math.min(plan.target.y, zone.y + zone.halfHeight * limit)) - bot.y;
+      const { x, y } = plan.target;
+      const dx =
+        Math.max(zone.x - zone.halfWidth * limit, Math.min(x, zone.x + zone.halfWidth * limit)) -
+        bot.x;
+      const dy =
+        Math.max(zone.y - zone.halfHeight * limit, Math.min(y, zone.y + zone.halfHeight * limit)) -
+        bot.y;
       const dist = Math.hypot(dx, dy);
-      const reach = CONFIG.speed * level.pace * (level.thinkMs / 1000);
+      const reach = CONFIG.speed * level.pace * ((decision.next - now + 16) / 1000);
       const scale = dist < 0.08 ? 0 : 1 / Math.max(dist, reach);
       move(bot, { x: dx * scale, y: dy * scale }, now);
-      if (nearEdge && difficulty !== 'easy' && dist > CONFIG.dashDistance && plan.dash) {
+      if (nearEdge && ready && difficulty !== 'easy' && dist > CONFIG.dashDistance && plan.dash) {
         plan.dash = false;
         bot.faceX = dx / dist;
         bot.faceY = dy / dist;
-        try {
-          tryDash(room, bot, now);
-        } catch {
-          /* Dash on cooldown */
-        }
+        tryDash(room, bot, now);
       }
       continue;
     }
     if (room.game === 'tiles') {
-      const bucket = Math.floor(elapsed / 240);
-      const rng = seeded(room.seed + room.round * 59 + bot.color * 41 + bucket);
-      const curX = Math.floor(bot.x),
-        curY = Math.floor(bot.y);
-      const currentTile = room.tiles.find((t) => t.x === curX && t.y === curY);
-      const urgent = !currentTile || currentTile.fallsAt - now < 520;
-
-      const noticeMs = easy
-        ? Math.min(CONFIG.tileWarningMs, crowded || style === 'reckless' ? 1000 : 1250)
-        : CONFIG.tileWarningMs;
-      let best: { x: number; y: number; score: number; dist: number } | null = null;
-      for (const tile of room.tiles) {
-        const timeLeft = tile.fallsAt - now;
-        if (timeLeft <= 350) continue;
-        const cx = tile.x + 0.5,
-          cy = tile.y + 0.5;
-        const dist = Math.hypot(cx - bot.x, cy - bot.y);
-        if (dist > 4.2) continue;
-        const edgeMargin = Math.min(tile.x, 11 - tile.x, tile.y, 7 - tile.y);
-        const crowdPenalty = room.players.reduce((acc, other) => {
-          if (other.id === bot.id || !other.alive || !other.playing) return acc;
-          const d = Math.hypot(other.x - cx, other.y - cy);
-          return d < 1.2 ? acc + (1.2 - d) * 2.5 : acc;
-        }, 0);
-        // Tiles outside the visible warning window should all look equally safe.
-        const safety = Math.min(timeLeft, noticeMs) / 1000;
-        const score = safety * 1.8 + edgeMargin * 0.35 - dist * 1.15 - crowdPenalty + rng() * level.tileNoise;
-        if (!best || score > best.score) best = { x: cx, y: cy, score, dist };
+      const slow = crowded || style === 'reckless';
+      const noticeMs = CONFIG.tileWarningMs - Math.min(750, decision.lag * (slow ? 1 : 0.68));
+      const choice = tileGoal(room, bot, decision, level, now, noticeMs);
+      if (!choice) {
+        move(bot, { x: 0, y: 0 }, now);
+        continue;
       }
-
-      if (best) {
-        steerTo(bot, best, now, 0.18);
-        const midX = Math.floor((bot.x + best.x) / 2),
-          midY = Math.floor((bot.y + best.y) / 2);
-        const midTile = room.tiles.find((t) => t.x === midX && t.y === midY);
-        const gapAhead = !midTile || midTile.fallsAt <= now + 120;
-        const shouldDash = difficulty === 'hard' ? urgent || gapAhead : difficulty === 'medium' && gapAhead;
-        if (shouldDash && best.dist >= 1.1) {
-          const dir = normalize(best.x - bot.x, best.y - bot.y);
-          if (dir.x || dir.y) {
-            bot.faceX = dir.x;
-            bot.faceY = dir.y;
-          }
-          try {
-            tryDash(room, bot, now);
-            maybeReact(room, bot, now, bucket);
-          } catch {
-            /* Dash on cooldown */
-          }
-        }
-      } else move(bot, { x: 0, y: 0 }, now);
+      const { target, urgent, gap } = choice;
+      steerTo(bot, target, now, 0.12);
+      const jump = difficulty === 'hard' ? urgent || gap : difficulty === 'medium' && gap;
+      const dx = target.x - bot.x,
+        dy = target.y - bot.y;
+      if (ready && jump && Math.hypot(dx, dy) >= 1.1) {
+        bot.faceX = dx;
+        bot.faceY = dy;
+        tryDash(room, bot, now);
+        maybeReact(room, bot, now, Math.floor(elapsed / 240));
+      }
       continue;
     }
 
@@ -337,11 +306,13 @@ export function stepBots(
         continue;
       }
       const paceScale = easy ? 0.83 : 1;
-      const dock = batteryDock(elapsed);
+      const seen = Math.max(0, elapsed - decision.lag * 0.65);
+      const dock = batteryDock(seen);
       const roundLeft = room.endsAt - now;
-      const dockOffset = (bot.color - 2.5) * 0.18;
+      const dockOffset = decision.lane * 1.09;
       const distToCurrentDock = Math.hypot(dock.x + dockOffset - bot.x, 6.95 - bot.y);
-      const timeToCurrentDockMs = (distToCurrentDock / (CONFIG.speed * level.pace * paceScale)) * 1000;
+      const timeToCurrentDockMs =
+        (distToCurrentDock / (CONFIG.speed * level.pace * paceScale)) * 1000;
       const useNextDock =
         dock.remainingMs < Math.min(1100, timeToCurrentDockMs + 150) * level.awareness;
       const targetDockX = useNextDock ? dock.nextX : dock.x;
@@ -353,54 +324,17 @@ export function stepBots(
         (style !== 'greedy' && bot.carried.length >= 2 && distToCurrentDock < 4.5) ||
         (bot.carried.length >= 1 && roundLeft < 6500);
 
-      let goal: Point | null = shouldDeposit ? dockGoal : null;
-      if (!goal) {
-        let bestScore = -Infinity;
-        for (const b of room.batteries) {
-          if (!b.active || now < (b.pickupAt ?? 0)) continue;
-          const dist = Math.hypot(b.x - bot.x, b.y - bot.y);
-          const nearDanger = BATTERY_TRAPS.some(
-            (t) =>
-              trapPhase(elapsed, t.offset) !== 'safe' && Math.hypot(b.x - t.x, b.y - t.y) < 0.85,
-          );
-          const contested = room.players.some(
-            (other) =>
-              other.id !== bot.id &&
-              other.playing &&
-              other.alive &&
-              other.carried.length < 3 &&
-              Math.hypot(b.x - other.x, b.y - other.y) + 0.35 < dist,
-          );
-          const value = easy && style !== 'greedy' ? 1 : b.value;
-          const score =
-            (value * 2.4) / (dist + 0.55) -
-            (nearDanger ? 3 * level.awareness : 0) -
-            (contested ? 0.9 * level.awareness : 0);
-          if (score > bestScore) {
-            bestScore = score;
-            goal = { x: b.x, y: b.y };
-          }
-        }
-      }
-
-      if (!goal) {
-        if (bot.carried.length > 0) {
-          goal = dockGoal;
-        } else {
-          let soonest: { x: number; y: number; readyAt: number } | null = null;
-          for (const b of room.batteries) {
-            if (b.dropped && !b.active) continue;
-            const readyAt = b.active ? (b.pickupAt ?? now) : b.respawnAt;
-            if (!soonest || readyAt < soonest.readyAt) soonest = { x: b.x, y: b.y, readyAt };
-          }
-          const anchor = soonest ?? { x: 6, y: 3.4 };
-          const roamAngle = elapsed / 650 + (room.seed + bot.color) * 1.05;
-          goal = {
-            x: Math.max(0.8, Math.min(11.2, anchor.x + Math.cos(roamAngle) * 0.75)),
-            y: Math.max(0.8, Math.min(6.0, anchor.y + Math.sin(roamAngle) * 0.65)),
-          };
-        }
-      }
+      const goal = batteryGoal(
+        room,
+        bot,
+        decision,
+        level,
+        now,
+        seen,
+        shouldDeposit,
+        !easy || style === 'greedy',
+        dockGoal,
+      );
 
       const gx = goal.x - bot.x,
         gy = goal.y - bot.y;
@@ -408,7 +342,7 @@ export function stepBots(
       let moveX = distToGoal > 1e-4 ? gx / distToGoal : 0,
         moveY = distToGoal > 1e-4 ? gy / distToGoal : 0;
       for (const trap of BATTERY_TRAPS) {
-        if (trapPhase(elapsed, trap.offset) === 'safe') continue;
+        if (trapPhase(seen, trap.offset) === 'safe') continue;
         const tx = bot.x - trap.x,
           ty = bot.y - trap.y,
           td = Math.hypot(tx, ty);
@@ -436,21 +370,21 @@ export function stepBots(
         distToGoal < 0.12 || moveLen <= 1e-4
           ? { x: 0, y: 0 }
           : { x: moveX / moveLen, y: moveY / moveLen };
-      move(bot, { x: dir.x * paceScale, y: dir.y * paceScale }, now);
+      const arrival = Math.min(1, distToGoal / 0.54);
+      move(bot, { x: dir.x * paceScale * arrival, y: dir.y * paceScale * arrival }, now);
 
-      const clearOfTraps = BATTERY_TRAPS.every(
-        (t) =>
-          trapPhase(elapsed, t.offset) === 'safe' ||
-          Math.hypot(bot.x + dir.x * 1.2 - t.x, bot.y + dir.y * 1.2 - t.y) > 0.9,
-      );
-      if (distToGoal > level.dashRange && clearOfTraps && (dir.x || dir.y)) {
+      const clearOfTraps =
+        ready &&
+        distToGoal > level.dashRange &&
+        BATTERY_TRAPS.every(
+          (t) =>
+            trapPhase(seen, t.offset) === 'safe' ||
+            Math.hypot(bot.x + dir.x * 1.2 - t.x, bot.y + dir.y * 1.2 - t.y) > 0.9,
+        );
+      if (clearOfTraps && (dir.x || dir.y)) {
         bot.faceX = dir.x;
         bot.faceY = dir.y;
-        try {
-          tryDash(room, bot, now);
-        } catch {
-          /* Dash on cooldown */
-        }
+        tryDash(room, bot, now);
       }
       continue;
     }
@@ -459,46 +393,53 @@ export function stepBots(
       const stage = room.doors[bot.doorStage];
       if (!stage) continue;
       const stageAge = now - bot.doorStageAt;
+      const swaps = room.vote!.selected === 1;
+      const clue = swaps || stageAge <= CONFIG.doorClueMs ? stage.target : undefined;
       let memory = doorMemory.get(bot);
       if (memory?.stage !== stage) {
         const rng = seeded(room.seed + room.round * 73 + bot.color * 29 + bot.doorStage * 17);
-        const missedClue = easy && room.vote?.selected === 0 && stageAge > CONFIG.doorClueMs;
-        const alternatives = missedClue ? stage.symbols : stage.symbols.filter((s) => s !== stage.target);
-        const firstPick = missedClue || rng() < level.doorError
-          ? alternatives[Math.floor(rng() * alternatives.length)]
-          : stage.target;
-        memory = { stage, pick: firstPick, rejected: [] };
+        const alternatives = stage.symbols.filter((s) => s !== clue);
+        const firstPick =
+          clue === undefined || rng() < level.doorError
+            ? alternatives[Math.floor(rng() * alternatives.length)]
+            : clue;
+        memory = { stage, pick: firstPick, rejected: [], approach: 0, readMs: 0 };
         doorMemory.set(bot, memory);
-        if (bot.feedback?.kind === 'correctDoor') maybeReact(room, bot, now, bot.doorStage);
       }
       const retry = bot.feedback?.kind === 'wrongDoor' && bot.feedback.at >= bot.doorStageAt;
       const thinkingSince = retry ? bot.feedback!.at : bot.doorStageAt;
-      const swaps = room.vote?.selected === 1;
       if (retry && memory.lastErrorAt !== thinkingSince) {
         memory.lastErrorAt = thinkingSince;
         memory.rejected.push(memory.pick);
+        memory.readMs = 0;
         // With a faded clue, eliminate rejected symbols instead of recovering
         // the correct answer from the referee after a mistake.
-        if (easy && !swaps && stageAge > CONFIG.doorClueMs) {
+        if (clue === undefined) {
           const remaining = stage.symbols.filter((symbol) => !memory.rejected.includes(symbol));
-          const roll = seeded(room.seed + bot.color * 139 + bot.doorStage * 59 + room.round)();
-          memory.pick = remaining[Math.floor(roll * remaining.length)];
+          memory.pick = remaining[Math.floor(decision.roll() * remaining.length)];
         } else {
-          memory.pick = stage.target;
+          memory.pick = clue;
         }
       }
-      let readMs = level.reactionMs * 1.5 + bot.color * 65;
-      if (easy) {
-        const roll = seeded(room.seed + bot.color * 79 + bot.doorStage * 233 + memory.rejected.length * 1109);
-        readMs = (style === 'focused' ? 1550 : 1750) + (crowded ? 550 : 0) + 1050 * roll();
+      if (!memory.readMs) {
+        memory.readMs = easy
+          ? (style === 'focused' ? 1550 : 1750) + (crowded ? 550 : 0) + 1050 * decision.roll()
+          : level.reactionMs * (1.3 + decision.roll() * 1.35);
+        memory.approach = (decision.roll() * 2 - 1) * 0.52;
       }
-      if (now - thinkingSince < readMs) continue;
-      if (swaps && stageAge < CONFIG.doorSwapMs + level.reactionMs) {
-        steerTo(bot, { x: 6 + (bot.color - 2.5) * 0.5, y: 3.6 }, now, 0.25);
+      if (now - thinkingSince < memory.readMs) {
+        // Stage resets return everyone to the same point. Take a step aside
+        // while reading, without advancing towards the answer.
+        if (thinkingSince > room.phaseStartedAt && now - thinkingSince > decision.lag * 0.5)
+          steerTo(bot, { x: 6 + decision.lane * 2.2, y: 6.8 }, now);
+        continue;
+      }
+      if (swaps && stageAge < CONFIG.doorSwapMs + decision.lag) {
+        steerTo(bot, { x: 6 + decision.lane * 1.8, y: 3.6 }, now, 0.25);
         continue;
       }
       const chosenIdx = doorSymbols(stage, swaps).indexOf(memory.pick);
-      const doorX = [3, 6, 9][chosenIdx];
+      const doorX = [3, 6, 9][chosenIdx] + memory.approach;
       const xDiff = Math.abs(bot.x - doorX);
       const target = xDiff > 0.55 ? { x: doorX, y: Math.min(bot.y, 3.2) } : { x: doorX, y: 1.1 };
       steerTo(bot, target, now, 0.1);

@@ -1284,18 +1284,25 @@ export default function GameBoard(props: Props) {
               data-bomb-holder={props.state.bomb?.holder === p.color ? p.color : undefined}
               className={
                 p.id === props.playerId
-                  ? 'player-label local-player absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap flex flex-col items-center rounded-[5px] border border-[#ccf59e] bg-[#172019ed] px-1.5 text-[clamp(8px,0.85vw,11px)] font-extrabold leading-snug !text-[#f4ffdb] z-[1]'
+                  ? 'player-label local-player absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap flex flex-col items-center rounded-[5px] border border-[#ccf59e] bg-[#172019ed] px-1.5 text-[clamp(8px,0.85vw,11px)] font-extrabold leading-snug z-[1]'
                   : 'player-label absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap flex flex-col items-center text-[clamp(7px,0.8vw,11px)] [text-shadow:0_2px_4px_#000]'
               }
               style={{
                 left: p.id === props.playerId ? undefined : `${(X + p.x * T) / 9.6}%`,
                 top: p.id === props.playerId ? undefined : `${(Y + p.y * T - 48) / 6}%`,
-                color: COLORS[p.color],
+                color: p.id === props.playerId ? '#f4ffdb' : COLORS[p.color],
                 '--seat': COLORS[p.color],
                 '--connection': p.connected ? 'solid' : 'dashed',
               } as CSSProperties}
             >
-              {!props.settings.mute && p.emoji && p.emojiUntil > props.state.serverTime ? (
+              {p.bot && props.state.phase === 'playing' && p.feedback &&
+              props.state.serverTime - p.feedback.at < 900 &&
+              (p.feedback.kind === 'correctDoor' || p.feedback.kind === 'wrongDoor' || p.feedback.kind === 'deposit') ? (
+                <b className={arenaStyles.botOutcome} data-outcome={p.feedback.kind}>
+                  {p.feedback.kind === 'deposit' ? `+${p.feedback.value}` :
+                    p.feedback.kind === 'correctDoor' ? '✓' : '×'}
+                </b>
+              ) : !props.settings.mute && p.emoji && p.emojiUntil > props.state.serverTime ? (
                 <b className="emoji-bubble absolute bottom-full mb-2 rounded-lg bg-[#eff2e7] p-1 text-[22px] [text-shadow:none]">
                   {p.emoji}
                 </b>

@@ -43,6 +43,25 @@ export function startOffset(p: PublicPlayer, players: PublicPlayer[]) {
   return (stack.findIndex((other) => other.id === p.id) - (stack.length - 1) / 2) * 0.98;
 }
 
+// Hundredths of a percent of the board. A little extra clearance on release
+// keeps crowded tags from bouncing as two runners travel side by side.
+type Tag = { x: number; y: number };
+export function botLabelY(x: number, y: number, placed: Tag[], lifted: boolean) {
+  let top = y;
+  for (let row = 0; row < 2; row++) {
+    let next = top;
+    for (const tag of placed) {
+      if (Math.abs(x - tag.x) < (lifted ? 1380 : 1210) &&
+          Math.abs(top - tag.y) < (lifted && top === y ? 540 : 485)) {
+        next = Math.min(next, tag.y - 560);
+      }
+    }
+    if (next === top || next < 310 || y - next > 1450) break;
+    top = next;
+  }
+  return top;
+}
+
 // Each seat has independent animation state. The geometry and shaders are shared.
 function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
   const fx = particles(scene);
@@ -146,11 +165,25 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
   load.count = 0;
   scene.add(load);
   const anchor = new T.Vector3();
-  const positions = new WeakMap<HTMLSpanElement, { x: number; y: number }>();
+  type Label = Tag & { node: HTMLSpanElement; sx: number; sy: number; lifted: boolean };
+  const positions = new WeakMap<HTMLSpanElement, Label>();
+  const placed: Tag[] = [];
+  const pending: Label[] = [];
+  function place(tag: Label, bot: boolean) {
+    const { node, sx, sy } = tag;
+    const y = bot ? botLabelY(sx, sy, placed, tag.lifted) : sy;
+    if (sx !== tag.x) node.style.setProperty('--sx', sx / 100 + '%');
+    if (y !== tag.y) node.style.setProperty('--sy', y / 100 + '%');
+    tag.x = sx;
+    tag.y = y;
+    tag.lifted = y !== sy;
+    placed.push(tag);
+  }
   let phase = '';
   return (frame: Frame, camera: T.Camera) => {
     const { state, serverNow, delta, playerId, dashing, labels, predicted, reduced } = frame;
     load.count = 0;
+    placed.length = pending.length = 0;
     const key = state.matchId + ':' + state.round + ':' + state.phase;
     camera.position.x = fx.draw(state, serverNow, playerId, reduced);
     camera.updateMatrixWorld();
@@ -251,16 +284,18 @@ function crew(scene: T.Scene, bolt: GLTF, looks?: GLTF) {
       // Ignore sub-pixel settling instead of rewriting every name tag on idle frames.
       const sx = Math.round(Math.max(6, Math.min(94, (1 + anchor.x) * 50)) * 100);
       const sy = Math.round(Math.max(5, (1 - anchor.y) * 50 - 1.3) * 100);
-      let previous = positions.get(label);
-      if (!previous) {
-        previous = { x: NaN, y: NaN };
-        positions.set(label, previous);
+      let tag = positions.get(label);
+      if (!tag) {
+        tag = { node: label, x: NaN, y: NaN, sx, sy, lifted: false };
+        positions.set(label, tag);
       }
-      if (sx !== previous.x) label.style.setProperty('--sx', sx / 100 + '%');
-      if (sy !== previous.y) label.style.setProperty('--sy', sy / 100 + '%');
-      previous.x = sx;
-      previous.y = sy;
+      tag.sx = sx;
+      tag.sy = sy;
+      if (p.bot && state.phase === 'playing') pending.push(tag);
+      else place(tag, false);
     }
+    // Give human labels priority without measuring layout or moving the models.
+    for (const tag of pending) place(tag, true);
     if (load.count > 0) {
       load.instanceMatrix.clearUpdateRanges();
       load.instanceMatrix.addUpdateRange(0, load.count * 16);

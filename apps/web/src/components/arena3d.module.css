@@ -15,6 +15,27 @@
 .meter:empty {
   display: none;
 }
+.botOutcome {
+  position: absolute;
+  left: calc(100% + 2px);
+  top: 50%;
+  transform: translateY(-50%);
+  min-width: 1.45em;
+  padding: 0 3px;
+  border-radius: 5px;
+  background: #b9ff66;
+  color: #102036;
+  box-shadow: 0 0 0 1px #090b20;
+  text-shadow: none;
+  font: 900 clamp(10px, 1vw, 13px)/1.45 system-ui, sans-serif;
+  text-align: center;
+}
+.botOutcome[data-outcome='wrongDoor'] {
+  background: #ff8e80;
+}
+.botOutcome[data-outcome='deposit'] {
+  background: #ffdb72;
+}
 .board[data-world] :global(.player-label) {
   left: var(--sx) !important;
   top: var(--sy) !important;

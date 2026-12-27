@@ -14,13 +14,25 @@ import {
 } from 'three';
 import { particles } from '../apps/web/src/components/arenaEffects';
 import { ballot, buildWorld } from '../apps/web/src/components/arenaWorlds';
-import { startOffset } from '../apps/web/src/components/onlineArena';
+import { botLabelY, startOffset } from '../apps/web/src/components/onlineArena';
 import { createRoom } from '../apps/server/src/engine';
 import { makePlayer, safeZone, snapshot, type GameKind } from '../packages/shared/src/index';
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it('stacks nearby bot names without moving the player label or flickering at the boundary', () => {
+  const placed = [{ x: 4000, y: 5000 }];
+  const first = botLabelY(4100, 5000, placed, false);
+  expect(first).toBeLessThan(4500);
+  expect(botLabelY(5300, 5000, placed, true)).toBe(first);
+  expect(botLabelY(5500, 5000, placed, true)).toBe(5000);
+  placed.push({ x: 4100, y: first });
+  expect(botLabelY(4200, 5000, placed, false)).toBeLessThan(first - 500);
+  expect(placed[0].y).toBe(5000);
+  expect(botLabelY(4100, 500, [{ x: 4000, y: 500 }], false)).toBeGreaterThanOrEqual(310);
 });
 
 async function arena(kind: GameKind) {

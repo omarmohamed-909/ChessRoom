@@ -10,6 +10,7 @@ import { beginRound, closeVote, createRoom, finishRound, startMatch, step } from
 import {
   CONFIG,
   ARCADE_GAMES,
+  CLASSIC_GAMES,
   GAMES,
   DANCES,
   TRAILS,
@@ -152,6 +153,50 @@ it('broadcasts the same five arcade boards to six compact clients in a Friends C
   }
   expect(room.history.map(r => r.game)).toEqual(ARCADE_GAMES);
   expect(room.tournament?.completed).toBe(1);
+}, 12000);
+
+it('keeps two guests synchronized with four classic bots, including private door clues', async () => {
+  await openServer();
+  const peers = await Promise.all([guest(), guest()]);
+  const [host, friend] = peers;
+  const { code } = await send(host, 'create', profile);
+  expect((await send(friend, 'join', { ...profile, code, name: 'Friend' })).ok).toBe(true);
+  for (const difficulty of ['easy', 'medium', 'hard', 'easy']) {
+    expect((await send(host, 'addBot', { lang: 'en', difficulty })).ok).toBe(true);
+  }
+  expect((await send(host, 'playlist', { playlist: CLASSIC_GAMES })).ok).toBe(true);
+  for (const peer of peers) await send(peer, 'ready', { ready: true });
+  expect((await send(host, 'start')).ok).toBe(true);
+  const room = server.rooms.get(code)!;
+  for (const game of CLASSIC_GAMES) {
+    const frames = peers.map(peer => new Promise<Snapshot>(resolve => {
+      const listen = (frame: ReturnType<typeof compactFrame>) => {
+        if (frame.phase !== 'playing' || frame.game !== game) return;
+        peer.off('frame', listen);
+        resolve(expandFrame(frame));
+      };
+      peer.on('frame', listen);
+    }));
+    const now = Date.now();
+    closeVote(room, now - 3200);
+    room.vote!.selected = 0;
+    beginRound(room, now - 2000);
+    if (game === 'doors') room.players[1].doorStage = 1;
+    const previous = room.players.map(p => p.lastSeq);
+    step(room, now, 1 / CONFIG.tickRate);
+    const [a, b] = await Promise.all(frames);
+    expect(a.players).toEqual(b.players);
+    expect(a.players.filter(p => p.bot)).toHaveLength(4);
+    expect(a.players.some((p, i) => p.bot && p.lastSeq > previous[i])).toBe(true);
+    if (game === 'doors') {
+      expect(a.doors[0].clue).not.toBeNull();
+      expect(b.doors[0].clue).toBeNull();
+      expect(b.doors[1].clue).not.toBeNull();
+    }
+    finishRound(room, Date.now());
+    step(room, room.endsAt, 0);
+  }
+  expect(room.history.map(r => r.game)).toEqual(CLASSIC_GAMES);
 }, 12000);
 
 it('releases capacity after the last human reservation expires even with bots', async () => {

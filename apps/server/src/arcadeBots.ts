@@ -1,7 +1,6 @@
 import {
   BRIDGE_HALF_WIDTH,
   COIN_SLOTS,
-  CONFIG,
   ICE_RADIUS,
   RACE_GATES,
   icePad,
@@ -9,13 +8,12 @@ import {
   meteorField,
   raceBridge,
   raceSaw,
-  seeded,
   type Player,
   type Point,
   type Room,
 } from '../../../packages/shared/src/index.js';
+import { botHabits, decisionInterval, type BotLevel as Level } from './botPlan.js';
 
-type Level = { reactionMs: number; thinkMs: number; drift: number; awareness: number };
 type Dash = (room: Room, player: Player, now: number) => void;
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
@@ -23,16 +21,10 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 // One private controller per seat. A fresh round changes its habits. Decisions and
 // aim errors last several ticks, so the player sees a turn, not frame-by-frame noise.
 function newPlan(room: Room, bot: Player, level: Level) {
-  const roll = seeded(
-    room.seed ^ Math.imul(bot.color + 1, 7919) ^ Math.imul(room.round + 1, 65537),
-  );
+  const habits = botHabits(room, bot, level);
   return {
-    round: room.vote,
-    roll,
-    risk: roll(),
-    side: roll() < 0.5 ? -1 : 1,
-    lag: level.reactionMs * (0.46 + roll() * 0.45),
-    next: room.phaseStartedAt + level.reactionMs * (0.78 + roll() * 0.72),
+    ...habits,
+    next: room.phaseStartedAt + level.reactionMs * (0.78 + habits.roll() * 0.72),
     until: 0,
     offset: { x: 0, y: 0 },
     speed: 1,
@@ -239,7 +231,7 @@ export function planArcadeMove(
   }
   if (now < plan.next || (room.game === 'racing' && now < bot.trapUntil)) return;
   const { roll } = plan;
-  plan.next = now + Math.min(CONFIG.inputTtl - 30, level.thinkMs * (0.82 + roll() * 0.54));
+  plan.next = now + decisionInterval(level, roll);
   const rethink = now >= plan.until;
   if (rethink) {
     plan.until = now + 420 + level.drift * 360 + roll() * 640;

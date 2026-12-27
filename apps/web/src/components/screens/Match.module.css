@@ -933,6 +933,13 @@
   display: none;
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+  .match[data-arena='batteries'] .rulePrefix { display: none; }
+  .match[data-arena='batteries'] :global(.match-top) h1 { font-size: 13px; line-height: 1.22; }
+  .match[data-arena='batteries'] :global(.match-top) p { line-height: 1.25; }
+  .match[data-arena='bomb'] :global(.arena-panel) > [role='log'] {
+    top: auto;
+    bottom: 1%;
+  }
   .match[data-arena='bomb'] .rulePrefix { display: none; }
   .match[data-arena='bomb'] :global(.match-top) h1 { font-size: 12px; }
   .match[data-arena='bomb'] :global(.match-top) p { line-height: 1.2; }
