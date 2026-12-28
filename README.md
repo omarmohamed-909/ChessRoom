@@ -4,7 +4,7 @@
 
 [![Play CHAOS ROOM — three Bolt robots racing across the glowing Skyfall tiles on the Arabic home screen](docs/previews/skyfall-home-6c24970c.png)](https://chaos-room-omar-909.vercel.app/)
 
-A browser party game for 2–6 friends. Move to vote on the next rule. Players on the losing side earn one extra dash. Compete across falling tiles, battery collection, symbol doors and a shrinking safe zone.
+A browser party game for 2–6 players (free-for-all or 2v2/3v3 teams), plus solo practice with bots. Move to vote on the next rule. Players on the losing side earn one extra dash. Compete across falling tiles, battery collection, symbol doors, and a shrinking safe zone.
 
 - **Playing solo?** Pick an arena card to practice one game, or choose **Try solo** (جرّب لوحدك) for the original four.
 - **Bomb Rush (القنبلة الموقوتة)** starts with a random carrier. Tag another player to pass the bomb. The 5- or 8-second fuse keeps running through every pass. Each explosion eliminates the holder, then a new fuse starts among survivors until only one remains. Practice with three bots or play with 2–6 players. The carrier runs 20% faster. Separate after a tag and wait 550 ms before passing again.
@@ -13,7 +13,7 @@ A browser party game for 2–6 friends. Move to vote on the next rule. Players o
   - KO totals track opponents you knocked out. They don't change survival points. A decisive hit gets a short slow-motion replay during the results countdown when enough recent positions are available.
   - **Impact vibration** gives one short tap on supported touch devices. **Reduce motion** skips replays, falls and vibration. Lite mode skips the Effekseer atlas while keeping the basic fall.
 - **Playing with friends?** Choose **Create a room** (افتح أوضة), share the invite link and have everyone mark themselves ready. The host starts the match.
-- **Want a bot opponent?** In the lobby, choose Easy (default), Medium or Hard, then select **Add bot** (ضيف بوت). The host can change each bot’s level under its name before starting.
+- **Want a bot opponent?** In the lobby, choose Easy (default), Medium or Hard, then select **Add bot** (ضيف بوت). The host can change each bot's level under its name before starting.
 
 Select **EN** in the header for English. Live rooms are temporary. Completed matches are stored in MongoDB. Keep your guest cookie to access your history.
 
