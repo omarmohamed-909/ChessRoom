@@ -4,12 +4,46 @@
 
 [![Play CHAOS ROOM — three Bolt robots racing across the glowing Skyfall tiles on the Arabic home screen](docs/previews/skyfall-home-6c24970c.png)](https://chaos-room-omar-909.vercel.app/)
 
-A browser party game for 2–6 players (free-for-all or 2v2/3v3 teams), plus solo practice with bots. Move to vote on the next rule. Players on the losing side earn one extra dash. Compete across falling tiles, battery collection, symbol doors, and a shrinking safe zone.
+**١١ لعبة في المتصفح لشلة من ٢ لـ٦ لاعبين.** افتح أوضة، ابعت اللينك لصحابك واختار فردي أو فريقين. على الموبايل لفّ الشاشة بالعرض، حرّك لاعبك بالعصاية واضغط «اندفاع» بإصبعك التاني. قبل كل جولة، قف على A أو B عشان تصوّت. لو اختيارك خسر، ليك اندفاع زيادة.
+
+**11 browser games for 2–6 players.** Share a room link, play free-for-all or split into teams. Stand on A or B to vote for the next rule. Players in the minority get an extra dash. On a phone, rotate to landscape and use one thumb to steer and the other to dash.
+
+## Teams & Friends Cup · الفرق وبطولة الشلة
+
+![Six players in Laser Escape with blue diamonds and orange triangles marking the two teams on a phone](docs/previews/teams-laser-3v3.png)
+
+1. **افتح أوضة خاصة** واختار **2v2** أو **3v3** من «نظام اللعب». اختار الأزرق ◆ أو البرتقالي ▲. المضيف يقدر يوزّع عشوائي أو يبدّل لاعبين بالضغط على اسم من كل فريق.
+2. **كمّل الفريقين** بأصحابك أو بوتات، وبعدين كل لاعب يدوس «أنا جاهز». لو غيّرتوا التقسيمة، أكّدوا الجاهزية تاني.
+3. **للبطولة** اختاروا ٢ أو ٣ أو ٥ ماتشات من «بطولة الشلة» من غير بوتات. نقط كل لاعب بتتحسب لفريقه، وأعلى مجموع في نهاية البطولة يكسب الكأس. لو اتعادلتم، الكأس مشتركة.
+
+In a private room, choose **2v2** or **3v3** under **Game mode**. Pick a side or shuffle. The host can swap players by tapping one name on each team. Fill both teams and confirm readiness after any changes. Bots can fill seats in single matches.
+
+**Friends Cup** locks the same human teams for 2, 3 or 5 matches. Individual points add up across matches. Tied teams share the title. Each champion earns 50 bonus XP and other finishers earn 15. A player leaving or missing the 20-second reconnect window cancels the active team match and unfinished cup. Completed matches still count.
+
+## Choose a game · اختار لعبتك
+
+| Game | اللعبة | How to play |
+| --- | --- | --- |
+| Floor is falling | البلاط بيقع | Dash across gaps and land on solid tiles. |
+| Battery Bandits | خطف البطاريات | Carry up to three batteries to the lit dock. |
+| Fake Door | الباب المزيف | Match the clue to the correct door three times. |
+| Shrinking Safe Zone | المنطقة الآمنة | Follow the moving boundary as it shrinks. |
+| Push Arena | حلبة الدفع | Dash into opponents to knock them off the platform. |
+| Bomb Rush | القنبلة الموقوتة | Tag a rival before the fuse runs out. |
+| Laser Escape | الهروب من الليزر | Line up with the green gap or dash through a beam. |
+| Racing Chaos | سباق الفوضى | Cross moving bridges and dodge the saw for three laps. |
+| Coin Heist | سرقة العملات | Collect coins or dash into a rival to steal gold. |
+| Ice Arena | حلبة التلج | Brake against your slide to stay in the moving ring. |
+| Meteor Rain | مطر النيازك | Leave the warning circles before impact. |
+
+Teammates can pass through each other in Push Arena, Ice Arena and Bomb Rush. You can only pass the bomb to opponents or steal their coins. Bots also look for pickups away from teammates.
+
+## Quick start · أول ماتش
 
 - **Playing solo?** Pick an arena card to practice one game, or choose **Try solo** (جرّب لوحدك) for the original four.
-- **Bomb Rush (القنبلة الموقوتة)** starts with a random carrier. Tag another player to pass the bomb. The 5- or 8-second fuse keeps running through every pass. Each explosion eliminates the holder, then a new fuse starts among survivors until only one remains. Practice with three bots or play with 2–6 players. The carrier runs 20% faster. Separate after a tag and wait 550 ms before passing again.
+- **Bomb Rush (القنبلة الموقوتة)** starts with a random carrier. The 5- or 8-second fuse keeps running through every pass. Each explosion eliminates the holder. The round ends when one player or team remains. Practice with three bots or play with 2–6 players. The carrier runs 20% faster. Separate after a tag and wait 550 ms before passing again.
   - Ticks accelerate toward the server's deadline. The final explosion plays back at half speed during the results countdown when enough recent positions are available. Fire, smoke and the airborne character are local visual effects. Lite mode limits the burst to nine sprites. Reduce motion skips the launch, burst and replay. Sound effects can be muted separately.
-- **Push Arena (حلبة الدفع)** has its own practice card with a bot. Hosts can select it in the lobby or choose **All games (6)**. Aim your dash to knock rivals off the shrinking platform. Vote for stronger impacts or slippery movement. The last player inside wins, with a 30-second time limit.
+- **Push Arena (حلبة الدفع)** has its own practice card with a bot. Hosts can select it in the lobby or choose **Original six**. Vote for stronger impacts or slippery movement. The round ends when one player or team remains or the 30-second timer expires.
   - KO totals track opponents you knocked out. They don't change survival points. A decisive hit gets a short slow-motion replay during the results countdown when enough recent positions are available.
   - **Impact vibration** gives one short tap on supported touch devices. **Reduce motion** skips replays, falls and vibration. Lite mode skips the Effekseer atlas while keeping the basic fall.
 - **Playing with friends?** Choose **Create a room** (افتح أوضة), share the invite link and have everyone mark themselves ready. The host starts the match.
@@ -71,7 +105,7 @@ To configure services, copy each app's `.env.example` to `.env` (server) or `.en
 - Guest play is available immediately. Optional Google sign-in from Account merges guest matches and unlocks. Each match counts once, with the original Google result taking priority. Signing out starts a new guest session. Configure the production server with Google web credentials and register the exact callback URL `https://chaos-room-omar-909.vercel.app/auth/google/callback`.
 - Admin page at `/admin`, authenticated server metrics, match admission pause and room cancellation.
 
-Six characters are free from the start. Achievements unlock additional cosmetics. All characters share the same hitbox. Purchases, payments and in-game currency are disabled.
+Eight characters are free from the start. Achievements unlock additional cosmetics. All characters share the same hitbox. Purchases, payments and in-game currency are disabled.
 
 ## Commands
 
