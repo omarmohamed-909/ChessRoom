@@ -1,6 +1,7 @@
 'use client';
 import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
+import { retryRoomLookup } from './roomLookup';
 import { CONFIG, expandFrame } from '@chaos/shared';
 import type { Ack, Command, Snapshot, ClientEvents, ServerEvents } from '@chaos/shared';
 export function serverUrl() {
@@ -222,6 +223,7 @@ export function useConnection() {
       }
       const command = { ...data, id: commandId() } as Command;
       let tries = 0, lookups = 0;
+      const lookupDeadline = Date.now() + CONFIG.reconnectMs;
       function emit() {
         s!.timeout(3500).emit('command', command, (err: Error | null, result: Ack) => {
           if (err) {
@@ -229,20 +231,14 @@ export function useConnection() {
             else resolve({ ok: false, error: 'OFFLINE' });
           } else if (
             process.env.NEXT_PUBLIC_VERCEL_TRIAL === '1' && command.type === 'join' &&
-            result.error === 'ROOM_NOT_FOUND' && !room.current && lookups++ < 2
+            result.error === 'ROOM_NOT_FOUND' && !room.current
           ) {
-            // A fresh transport can reach the instance hosting the requested room.
             const client = s!;
-            const retryJoin = () => {
-              clearTimeout(deadline);
-              if (socket.current === client && !room.current) emit();
+            void retryRoomLookup(client, () => socket.current === client && !room.current &&
+              navigator.onLine, lookups++, lookupDeadline).then((retry) => {
+              if (retry) emit();
               else resolve(result);
-            };
-            const deadline = setTimeout(() => {
-              client.off('connect', retryJoin);
-              resolve(result);
-            }, 4000);
-            client.disconnect().once('connect', retryJoin).connect();
+            });
           } else resolve(result);
         });
       }
